@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { IoAdd, IoFlag, IoHome, IoSettings, IoTime } from 'react-icons/io5';
 import { monthOf } from './lib/dates.ts';
 import { getState, refresh, useStore } from './lib/store.ts';
 import type { Entry } from './lib/types.ts';
@@ -15,16 +14,14 @@ import { BigButton, Empty } from './ui/List.tsx';
 import { AlertHost } from './ui/Sheet.tsx';
 import { ToastHost } from './ui/Toast.tsx';
 import './ui/keyboard.ts';
+import { TabBar } from './ui/TabBar.tsx';
 import { UIContext, type Filter, type Tab, type UI } from './ui/nav.ts';
 
-const TABS: { id: Tab; label: string; Icon: (p: any) => any }[] = [
-  { id: 'home', label: 'Home', Icon: IoHome }, { id: 'history', label: 'History', Icon: IoTime },
-  { id: 'goals', label: 'Goals', Icon: IoFlag }, { id: 'settings', label: 'Settings', Icon: IoSettings },
-];
+const TABS: Tab[] = ['home', 'history', 'goals', 'settings'];
 const PAGES = ['recurring', 'categories', 'accounts'];
 function readRoute(): { tab: Tab; page: string } {
   const [tab = '', page = ''] = location.hash.replace(/^#\/?/, '').split('/');
-  const known = TABS.find((t) => t.id === tab)?.id ?? 'home';
+  const known = TABS.find((t) => t === tab) ?? 'home';
   return { tab: known, page: known === 'settings' && PAGES.includes(page) ? page : '' };
 }
 
@@ -70,7 +67,7 @@ function App() {
       </Empty></main>
     );
   }
-  if (!data.settings.onboarded) return <Welcome />;
+  if (!data.settings.onboarded) return <><Welcome /><ToastHost /><AlertHost /></>;
   const Screen = route.page === 'recurring' ? RecurringList : route.page === 'categories' ? Categories : route.page === 'accounts' ? Accounts
     : route.tab === 'history' ? History : route.tab === 'goals' ? Goals : route.tab === 'settings' ? Settings : Home;
   return (
@@ -81,27 +78,6 @@ function App() {
       <ToastHost />
       <AlertHost />
     </UIContext>
-  );
-}
-
-function TabBar({ tab, goTab, add }: { tab: Tab; goTab: (t: Tab) => void; add: () => void }) {
-  const index = TABS.findIndex((t) => t.id === tab);
-  return (
-    <>
-      <div aria-hidden className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-[calc(64px+env(safe-area-inset-bottom))] bg-linear-to-t from-bg to-transparent" />
-      <div className="tabbar-pos pointer-events-none fixed inset-x-0 z-30 mx-auto flex max-w-[560px] items-center gap-2.5 px-4">
-        <nav aria-label="Tabs" className="glass group/tabs pointer-events-auto relative flex h-[62px] flex-1 rounded-full p-1">
-          <span aria-hidden className="lens absolute top-1 bottom-1 left-1 rounded-full transition-[transform,scale] duration-[460ms] ease-spring" style={{ width: 'calc((100% - 8px) / 4)', transform: `translateX(${index * 100}%)` }} />
-          {TABS.map(({ id, label, Icon }) => (
-            <button key={id} type="button" aria-current={id === tab ? 'page' : undefined} onClick={() => goTab(id)}
-              className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[10.5px] transition-[color] duration-150 ${id === tab ? 'font-semibold text-label' : 'font-medium text-second'}`}>
-              <Icon className="text-[24px]" aria-hidden />{label}
-            </button>
-          ))}
-        </nav>
-        <button type="button" onClick={add} aria-label="Add expense" className="pointer-events-auto flex size-[62px] shrink-0 items-center justify-center rounded-full glass-tint text-[34px] text-ontint transition-[scale] duration-300 ease-spring active:scale-90"><IoAdd aria-hidden /></button>
-      </div>
-    </>
   );
 }
 

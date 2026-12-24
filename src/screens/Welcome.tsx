@@ -1,9 +1,12 @@
 import { useState } from 'react';
-import { IoAdd, IoCloseCircle } from 'react-icons/io5';
-import { typedToPaise } from '../lib/money.ts';
-import { addAccount, patchSettings, setBudget } from '../lib/store.ts';
-import { BigButton, Group, MoneyField } from '../ui/List.tsx';
+import { budgetFor } from '../lib/budget.ts';
+import { monthOf } from '../lib/dates.ts';
+import { formatINR } from '../lib/money.ts';
+import { patchSettings, useStore } from '../lib/store.ts';
+import { BigButton, Group, Row } from '../ui/List.tsx';
 import { Sheet, SheetBody, TextButton } from '../ui/Sheet.tsx';
+import { AccountList } from './Manage.tsx';
+import { BudgetSheet } from './Settings.tsx';
 
 const isIPhone = /iPhone|iPod|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const installed = () => matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
@@ -27,23 +30,13 @@ export const InstallSheet = ({ onClose }: { onClose: () => void }) => (
 );
 
 export function Welcome() {
+  const { today, data } = useStore();
   const [install, setInstall] = useState(needsInstall());
-  const [budget, setBudgetText] = useState('');
-  const [names, setNames] = useState<string[]>(['']);
-  const [busy, setBusy] = useState(false);
-  const finish = async (save: boolean) => {
-    if (busy) return;
-    setBusy(true);
-    window.scrollTo(0, 0);
-    if (save) {
-      const amount = typedToPaise(budget);
-      if (amount > 0) await setBudget(amount);
-      for (const name of new Set(names.map((n) => n.trim()).filter(Boolean))) await addAccount(name);
-    }
-    if (!(await patchSettings({ onboarded: true }))) setBusy(false);
-  };
+  const [budgetOpen, setBudgetOpen] = useState(false);
+  const budget = budgetFor(data.settings.budgets, monthOf(today));
+  const start = () => { window.scrollTo(0, 0); void patchSettings({ onboarded: true }); };
   return (
-    <main className="mx-auto flex min-h-dvh max-w-[560px] flex-col px-5 pt-[calc(28px+env(safe-area-inset-top))] pb-[calc(20px+env(safe-area-inset-bottom)+var(--kb,0px))]">
+    <main className="mx-auto flex min-h-dvh max-w-[560px] flex-col px-5 pt-[calc(28px+env(safe-area-inset-top))] pb-[calc(20px+env(safe-area-inset-bottom))]">
       <img src="icon-192.png" alt="" width="68" height="68" className="mb-5 rounded-[16px]" />
       {install ? (
         <>
@@ -55,21 +48,13 @@ export function Welcome() {
       ) : (
         <>
           <h1 className="text-large font-bold">Welcome to Kharchly</h1>
-          <p className="mt-2 mb-6 text-second">Two quick things, and you can change both later in Settings.</p>
-          <Group footer="The most you want to spend in a month, including rent and bills."><MoneyField label="Monthly budget" value={budget} onChange={setBudgetText} /></Group>
-          <Group title="Bank accounts" footer="Just names, such as the bank. Never account numbers.">
-            {names.map((n, i) => (
-              <div key={i} data-field="" className="relative flex min-h-[52px] items-center pl-4 after:absolute after:right-4 after:bottom-0 after:left-4 after:h-px after:origin-bottom after:scale-y-50 after:bg-line">
-                <input type="text" value={n} onChange={(e: any) => setNames(names.map((x, j) => (j === i ? e.target.value : x)))} onKeyDown={(e: any) => { if (e.key === 'Enter') e.target.blur(); }} placeholder="Account name" aria-label={`Account ${i + 1} name`} maxLength={24} autoComplete="off" autoCapitalize="words" enterKeyHint="done" className="min-h-11 min-w-0 flex-1 bg-transparent pr-3 outline-none" />
-                {names.length > 1 && <button type="button" aria-label={`Remove account ${i + 1}`} onClick={() => setNames(names.filter((_, j) => j !== i))} className="flex size-11 items-center justify-center text-[20px] text-second"><IoCloseCircle aria-hidden /></button>}
-              </div>
-            ))}
-            <button type="button" onClick={() => setNames([...names, ''])} className="flex min-h-[52px] w-full items-center gap-1.5 px-4 font-medium text-tint active:bg-press"><IoAdd className="text-[20px]" aria-hidden />Add another</button>
+          <p className="mt-2 mb-6 text-second">Two quick things. You can skip them, or change them later in Settings.</p>
+          <Group footer="The most you want to spend in a month, including rent and bills.">
+            <Row title="Monthly budget" value={<span className="text-second">{budget === null ? 'Not set' : formatINR(budget)}</span>} onClick={() => setBudgetOpen(true)} chevron />
           </Group>
-          <div className="mt-auto flex flex-col gap-1">
-            <BigButton disabled={busy} onClick={() => void finish(true)}>Start</BigButton>
-            <div className="flex justify-center"><TextButton onClick={() => void finish(false)}>Skip for now</TextButton></div>
-          </div>
+          <AccountList title="Bank accounts" />
+          <div className="mt-auto"><BigButton onClick={start}>Start</BigButton></div>
+          {budgetOpen && <BudgetSheet onClose={() => setBudgetOpen(false)} />}
         </>
       )}
     </main>

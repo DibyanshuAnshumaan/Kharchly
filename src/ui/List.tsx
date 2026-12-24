@@ -41,7 +41,7 @@ export function Row({ icon, title, subtitle, value, onClick, chevron, children, 
   );
   const cls = icon ? rowIcon : rowBase;
   return onClick
-    ? <button type="button" onClick={onClick} aria-label={label} className={`${cls} transition-colors active:bg-press`}>{body}</button>
+    ? <button type="button" onClick={onClick} aria-label={label} className={`${cls} transition-colors active:bg-press active:delay-75`}>{body}</button>
     : <div className={cls}>{body}</div>;
 }
 

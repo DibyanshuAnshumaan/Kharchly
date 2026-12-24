@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.0 (25 December 2026)
+
+New
+- Slide along the bottom bar to change tabs. The glass droplet follows your finger and opens the tab when you let go.
+
+Fixes
+- Sheets no longer fly off the top of the screen when they open. They now slide up from the bottom to their place.
+- The iPhone keyboard can't cover a text field any more: every one now sits in the top part of the screen. The welcome page has no text boxes at all.
+- The line under the clock when a sheet is open is gone.
+
 ## 1.2.0 (25 December 2026)
 
 Fixes

@@ -1,5 +1,4 @@
 import { IoCheckmark, IoClose } from 'react-icons/io5';
-import { keyboardGone } from './keyboard.ts';
 import { createContext, useCallback, useContext, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 const CloseContext = createContext<() => void>(() => {});
@@ -7,14 +6,11 @@ const CloseContext = createContext<() => void>(() => {});
 export const useCloseSheet = () => useContext(CloseContext);
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// While a sheet is open the page behind stays still, and the strip behind the clock dims with it.
-const metas = [...document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]')].map((el) => ({ el, normal: el.content }));
-const dimmed = (hex: string) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.68).toString(16).padStart(2, '0')).join('');
+// While a sheet is open the page behind stays still.
 let open = 0;
 function setOpen(by: number) {
   open += by;
   document.documentElement.classList.toggle('locked', open > 0);
-  for (const { el, normal } of metas) el.content = open > 0 ? dimmed(normal) : normal;
 }
 
 function useDialog(onClosed: () => void) {
@@ -27,13 +23,15 @@ function useDialog(onClosed: () => void) {
     d.showModal();
     setOpen(1);
     panel.current?.focus({ preventScroll: true }); // never pops the keyboard up by itself
-    return () => { if (d.open) d.close(); if (!closing.current) setOpen(-1); before?.focus?.({ preventScroll: true }); };
+    // Draw it below the screen first, then let it slide in.
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => d.setAttribute('data-open', '')); });
+    return () => { cancelAnimationFrame(frame); if (d.open) d.close(); if (!closing.current) setOpen(-1); before?.focus?.({ preventScroll: true }); };
   }, []);
   const close = useCallback(() => {
     if (closing.current) return;
     closing.current = true;
     const typing = document.activeElement as HTMLElement | null;
-    if (typing?.matches?.('input')) { typing.blur(); keyboardGone(); }
+    if (typing?.matches?.('input')) typing.blur();
     ref.current?.setAttribute('data-closing', '');
     setOpen(-1);
     window.setTimeout(onClosed, still() ? 10 : 210);
@@ -51,7 +49,7 @@ export function Sheet({ title, onClose, leading, trailing, children, tall = fals
   const { ref, panel, close } = useDialog(onClose);
   const titleId = useId();
   const drag = useRef<{ y: number; t: number } | null>(null);
-  const move = (dy: number) => { if (panel.current) { panel.current.style.transition = 'none'; panel.current.style.animation = 'none'; panel.current.style.transform = `translateY(${Math.max(0, dy)}px)`; } };
+  const move = (dy: number) => { if (panel.current) { panel.current.style.transition = 'none'; panel.current.style.transform = `translateY(${Math.max(0, dy)}px)`; } };
   const end = (e: any) => {
     const d = drag.current; drag.current = null;
     if (!d || !panel.current) return;

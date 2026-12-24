@@ -104,7 +104,6 @@
 }
 /* The droplet behind the selected tab or option */
 .lens { background: var(--lens, var(--pill)); box-shadow: inset 0 0 0 0.5px var(--rim), inset 0.6px 1px 0.6px -0.4px var(--shine), 0 1px 5px color-mix(in srgb, var(--drop) 60%, transparent); }
-nav:active .lens { scale: 1.07 1.1; }
 
 /* The page fades out under the clock instead of meeting a hard bar */
 .top-fade { height: calc(76px + env(safe-area-inset-top)); background: linear-gradient(to bottom, var(--bg) 46%, transparent); }
@@ -112,27 +111,24 @@ nav:active .lens { scale: 1.07 1.1; }
 @utility pb-tabbar { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
 
 /* ---------- sheets and alerts ---------- */
-dialog { margin: 0; padding: 0; border: 0; background: transparent; color: inherit; width: 100vw; height: 100dvh; max-width: none; max-height: none; overflow: hidden; }
-dialog::backdrop { background: rgb(0 0 0 / 0.32); animation: fade 220ms both; }
+/* clip, not hidden: opening a dialog focuses its first button while the sheet is still below the screen, and a
+   'hidden' box would scroll down to reach it. The sheet would then slide up from the wrong place, off the top. */
+dialog { margin: 0; padding: 0; border: 0; background: transparent; color: inherit; width: 100vw; height: 100dvh; max-width: none; max-height: none; overflow: clip; }
+/* Clear at the very top, so it meets the strip behind the clock without a line. */
+dialog::backdrop { background: linear-gradient(to bottom, transparent, rgb(0 0 0 / 0.34) 130px); animation: fade 220ms both; }
 dialog[data-closing] { pointer-events: none; }
 dialog[data-closing]::backdrop { animation: fade 200ms reverse both; }
-.sheet { position: absolute; max-width: 560px; will-change: transform; }
-.sheet-tall { inset-inline: 0; bottom: 0; height: calc(100dvh - 10px - env(safe-area-inset-top)); border-radius: 38px 38px 0 0; background: var(--bg); animation: sheet-in 340ms cubic-bezier(0.32, 0.72, 0, 1) both; }
-.sheet-float {
-  @apply glass-panel;
-  inset-inline: 8px; bottom: max(8px, calc(env(safe-area-inset-bottom) - 18px)); border-radius: 40px;
-  max-height: calc(100dvh - 48px - env(safe-area-inset-top) - var(--kb, 0px));
-  translate: 0 calc(var(--kb, 0px) * -1); transition: translate 260ms cubic-bezier(0.32, 0.72, 0, 1);
-  animation: sheet-in 420ms var(--spring) both;
-}
+.sheet { position: absolute; max-width: 560px; transform: translateY(110%); transition: transform 360ms cubic-bezier(0.32, 0.72, 0, 1); }
+.sheet-tall { inset-inline: 0; bottom: 0; height: calc(100dvh - 10px - env(safe-area-inset-top)); border-radius: 38px 38px 0 0; background: var(--bg); box-shadow: inset 0 1px 0 var(--shine2), 0 -6px 40px rgb(0 0 0 / 0.22); }
+.sheet-float { @apply glass-panel; inset-inline: 8px; bottom: max(8px, calc(env(safe-area-inset-bottom) - 18px)); border-radius: 40px; max-height: calc(100dvh - 48px - env(safe-area-inset-top)); }
 .sheet-tall .sheet-body { padding-bottom: calc(28px + env(safe-area-inset-bottom) + var(--kb, 0px)); }
 .sheet-float .sheet-body { padding-bottom: 2px; }
 .sheet .glass-flat { backdrop-filter: none; background: var(--fill); }
-dialog[data-closing] .sheet { animation: none; transition: transform 210ms cubic-bezier(0.4, 0, 0.6, 1); transform: translateY(calc(100% + 40px)) !important; }
-.alert { animation: alert-in 240ms cubic-bezier(0.32, 0.72, 0, 1) both; }
-dialog[data-closing] .alert { animation: none; transition: opacity 140ms; opacity: 0; }
-@keyframes sheet-in { from { transform: translateY(calc(100% + 40px)); } }
-@keyframes alert-in { from { opacity: 0; transform: scale(1.1); } }
+dialog[data-open] > .sheet { transform: translateY(0); }
+dialog[data-closing] > .sheet { transition: transform 210ms cubic-bezier(0.4, 0, 0.6, 1); transform: translateY(110%) !important; }
+.alert { opacity: 0; transform: scale(1.1); transition: opacity 180ms, transform 240ms cubic-bezier(0.32, 0.72, 0, 1); }
+dialog[data-open] > .alert { opacity: 1; transform: scale(1); }
+dialog[data-closing] > .alert { opacity: 0; }
 @keyframes fade { from { opacity: 0; } }
 
 .no-bar { scrollbar-width: none; }

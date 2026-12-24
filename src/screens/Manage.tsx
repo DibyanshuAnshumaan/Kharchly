@@ -94,16 +94,19 @@ export function CategorySheet({ category, onClose, onSaved }: { category?: Categ
 // ---------- accounts ----------
 export function Accounts() {
   const { back } = useUI();
+  return <Page title="Bank Accounts" back={toSettings(back)}><AccountList /></Page>;
+}
+export function AccountList({ title }: { title?: string }) {
   const { active } = useAccounts();
   const [open, setOpen] = useState<Account | 'new' | null>(null);
   return (
-    <Page title="Bank Accounts" back={toSettings(back)}>
-      <Group footer="Use any name you like, such as the bank's name. Never enter an account number.">
+    <>
+      <Group {...(title ? { title } : {})} footer="Use any name you like, such as the bank's name. Never enter an account number.">
         {active.map((a) => <Row key={a.id} icon={<span className="flex size-[38px] shrink-0 items-center justify-center rounded-full bg-fill text-[19px]"><Glyph name="bank" /></span>} title={a.name} onClick={() => setOpen(a)} chevron />)}
         <AddRow label="Add Account" onClick={() => setOpen('new')} />
       </Group>
       {open && <AccountSheet account={open === 'new' ? undefined : open} onClose={() => setOpen(null)} />}
-    </Page>
+    </>
   );
 }
 export function AccountSheet({ account, onClose, onSaved }: { account?: Account | undefined; onClose: () => void; onSaved?: (id: string) => void }) {
@@ -118,7 +121,7 @@ export function AccountSheet({ account, onClose, onSaved }: { account?: Account 
     return made !== null;
   };
   return (
-    <Sheet title={account ? 'Edit Account' : 'Add Account'} onClose={onClose} trailing={<SaveButton disabled={!clean || taken} save={save} />}>
+    <Sheet tall title={account ? 'Edit Account' : 'Add Account'} onClose={onClose} trailing={<SaveButton disabled={!clean || taken} save={save} />}>
       <SheetBody>
         <Group footer={taken ? <span className="text-danger">You already have an account called {clean}.</span> : 'Just a name, such as the bank. Never an account number.'}><TextField label="Name" value={name} onChange={setName} placeholder="Savings" maxLength={24} /></Group>
         {account && (
@@ -166,6 +169,8 @@ const PRESETS: { value: string; label: string; repeat: Repeat | null }[] = [
   { value: 'custom', label: 'Custom', repeat: null },
 ];
 
+const DAY_CHOICES = Array.from({ length: 365 }, (_, i) => ({ value: String(i + 1), label: i === 0 ? '1 day' : `${i + 1} days` }));
+
 function RecurringSheet({ rule, onClose }: { rule?: Recurring | undefined; onClose: () => void }) {
   const { today, data: { settings, accounts } } = useStore();
   const [name, setName] = useState(rule?.name ?? '');
@@ -204,12 +209,7 @@ function RecurringSheet({ rule, onClose }: { rule?: Recurring | undefined; onClo
         <Group title="Schedule" footer={preview}>
           <Row title={rule ? 'Due date' : 'First due date'} value={<DatePill value={start} onChange={setStart} label="First due date" format={(d) => shortDate(d)} />} />
           <SelectField label="Repeats" value={preset} options={PRESETS.map(({ value, label }) => ({ value, label }))} onChange={setPreset} />
-          {customDays && (
-            <label className="flex min-h-[52px] items-center justify-between gap-3 px-4 py-2">
-              <span>Number of days</span>
-              <input type="text" inputMode="numeric" value={every} onChange={(e: any) => setEvery(e.target.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 3))} placeholder="30" className="min-h-11 w-20 bg-transparent text-right outline-none" />
-            </label>
-          )}
+          {customDays && <SelectField label="Every" value={every} options={DAY_CHOICES} onChange={setEvery} />}
         </Group>
         <h3 className="px-4 pb-1.5 text-sub font-semibold text-second">Category</h3>
         <div className="mb-5"><CategoryPicker value={categoryId} onChange={setCategoryId} /></div>
