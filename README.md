@@ -2,6 +2,8 @@
 
 A private expense tracker for iPhone that works offline and feels like a native app. No login, no server and no ads: everything you enter stays on your own phone.
 
+**Try it live:** https://kharchly-07.netlify.app
+
 ![Kharchly screens: Home, Quick Add, History, Goals and dark mode](screenshots/preview.png)
 
 *The data in the screenshots is made up.*
@@ -32,7 +34,7 @@ A private expense tracker for iPhone that works offline and feels like a native 
 
 ## Install it on an iPhone
 
-Open the live site in Safari, tap **Share**, then **Add to Home Screen**. The live link is in the **About** box on this page.
+Open https://kharchly-07.netlify.app in Safari, tap **Share**, then **Add to Home Screen**.
 
 ## Run it yourself
 
