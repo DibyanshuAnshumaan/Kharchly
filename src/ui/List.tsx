@@ -31,7 +31,7 @@ export function Row({ icon, title, subtitle, value, onClick, chevron, children, 
     <>
       {icon}
       <span className={`min-w-0 flex-1 ${muted ? 'opacity-55' : ''}`}>
-        <span className={`block wrap-anywhere ${danger ? 'text-danger' : tint ? 'text-tint' : ''}`}>{title}</span>
+        <span className={`block wrap-anywhere ${danger ? 'text-danger' : tint ? 'font-medium text-tint' : ''}`}>{title}</span>
         {subtitle && <span className="block wrap-anywhere text-sub text-second">{subtitle}</span>}
         {children}
       </span>
@@ -93,7 +93,7 @@ export function SelectField({ label, value, options, onChange }: { label: string
     <label className={rowBase}>
       <span className="shrink-0">{label}</span>
       <span className="relative flex min-h-11 min-w-0 flex-1 items-center justify-end">
-        <span className="truncate text-tint">{options.find((o) => o.value === value)?.label}</span>
+        <span className="truncate font-medium text-tint">{options.find((o) => o.value === value)?.label}</span>
         <select value={value} onChange={(e: any) => onChange(e.target.value)} aria-label={label} className="absolute inset-0 w-full appearance-none text-[17px] opacity-0">
           {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>

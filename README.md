@@ -1,8 +1,10 @@
+<img src="docs/icon-192.png" alt="Kharchly app icon" width="96">
+
 # Kharchly
 
 A private expense tracker for iPhone that works offline and feels like a native app. No login, no server and no ads: everything you enter stays on your own phone.
 
-**Try it live:** https://kharchly-07.netlify.app
+**Try it live:** https://dibyanshuanshumaan.github.io/Kharchly/
 
 ![Kharchly screens: Home, Quick Add, History, Goals and dark mode](screenshots/preview.png)
 
@@ -34,7 +36,7 @@ A private expense tracker for iPhone that works offline and feels like a native 
 
 ## Install it on an iPhone
 
-Open https://kharchly-07.netlify.app in Safari, tap **Share**, then **Add to Home Screen**.
+Open https://dibyanshuanshumaan.github.io/Kharchly/ in Safari, tap **Share**, then **Add to Home Screen**.
 
 ## Run it yourself
 
@@ -55,7 +57,7 @@ Then open http://localhost:4173.
 | `src/screens`, `src/ui` | The screens and the shared iOS-style parts |
 | `tests` | Tests for the money, date, budget, recurring and backup logic |
 | `scripts` | Build tools and the app icon |
-| `docs` | The finished app, which Netlify publishes |
+| `docs` | The finished app, which GitHub Pages publishes |
 
 ## Versions
 
@@ -63,4 +65,4 @@ Every release is listed in [CHANGELOG.md](CHANGELOG.md). The app shows its own v
 
 ## Credits
 
-The idea, features and rules are mine. The code was written with Claude, Anthropic's AI assistant. Icons are from [Ionicons](https://ionic.io/ionicons) (MIT licence).
+The idea, features and rules are mine. The code was written with Claude, Anthropic's AI assistant. Colours are from Color Hunt ([light](https://colorhunt.co/palette/6f5849a78b71e5bf89f6ebce), [dark](https://colorhunt.co/palette/222831393e46948979dfd0b8)). Icons are from [Ionicons](https://ionic.io/ionicons) (MIT licence).

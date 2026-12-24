@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0 (25 December 2026)
+
+A new look.
+
+- New app icon: a wallet with a rupee receipt
+- New light mode in warm cream and brown, and a new dark mode in slate and sand
+- Category colours adjusted to suit both modes and stay easy to tell apart
+- The selected tab stands out more clearly
+- The app moved to GitHub Pages
+
 ## 1.0.0 (25 December 2026)
 
 First release.

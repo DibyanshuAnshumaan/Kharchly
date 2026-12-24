@@ -54,7 +54,7 @@ export function PaymentPicker({ mode, accountId, onChange }: { mode: Mode; accou
           );
         })}
         {!shown.length && (
-          <button type="button" onClick={() => setAdding(true)} className="flex min-h-11 shrink-0 items-center gap-1 text-sub text-tint active:opacity-40"><IoAdd className="text-[18px]" aria-hidden />Add a bank account</button>
+          <button type="button" onClick={() => setAdding(true)} className="flex min-h-11 shrink-0 items-center gap-1 text-sub font-medium text-tint active:opacity-40"><IoAdd className="text-[18px]" aria-hidden />Add a bank account</button>
         )}
       </div>
       {adding && <AccountSheet onClose={() => setAdding(false)} onSaved={(id) => onChange(mode, id)} />}

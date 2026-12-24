@@ -33,7 +33,7 @@ export function CategoryChart({ entries, onPick }: { entries: Entry[]; onPick: (
           </button>
         );
       })}
-      {shown.length < rows.length && <button type="button" onClick={() => setAll(true)} className="min-h-[52px] w-full px-4 text-left text-tint active:bg-press">Show all {rows.length} categories</button>}
+      {shown.length < rows.length && <button type="button" onClick={() => setAll(true)} className="min-h-[52px] w-full px-4 text-left font-medium text-tint active:bg-press">Show all {rows.length} categories</button>}
     </>
   );
 }

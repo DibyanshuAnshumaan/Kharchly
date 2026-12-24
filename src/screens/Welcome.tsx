@@ -64,7 +64,7 @@ export function Welcome() {
                 {names.length > 1 && <button type="button" aria-label={`Remove account ${i + 1}`} onClick={() => setNames(names.filter((_, j) => j !== i))} className="flex size-11 items-center justify-center text-[20px] text-second"><IoCloseCircle aria-hidden /></button>}
               </div>
             ))}
-            <button type="button" onClick={() => setNames([...names, ''])} className="flex min-h-[52px] w-full items-center gap-1.5 px-4 text-tint active:bg-press"><IoAdd className="text-[20px]" aria-hidden />Add another</button>
+            <button type="button" onClick={() => setNames([...names, ''])} className="flex min-h-[52px] w-full items-center gap-1.5 px-4 font-medium text-tint active:bg-press"><IoAdd className="text-[20px]" aria-hidden />Add another</button>
           </Group>
           <div className="mt-auto flex flex-col gap-1">
             <BigButton disabled={busy} onClick={() => void finish(true)}>Start</BigButton>

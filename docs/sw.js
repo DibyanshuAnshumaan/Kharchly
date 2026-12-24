@@ -1,6 +1,6 @@
 // Keeps the whole app on the phone, so it opens with no internet connection.
 // The build fills in the version and the file list.
-const CACHE = 'kharchly-d3d6a204e060';
+const CACHE = 'kharchly-fd9ef3ab687b';
 const FILES = ["./","app.css","app.js","apple-touch-icon.png","icon-192.png","icon-512.png","manifest.webmanifest"];
 
 self.addEventListener('install', (event) => {

@@ -16,7 +16,7 @@ export function Page({ title, back, trailing, children }: { title: string; back?
         <div aria-hidden className={`absolute inset-0 border-b border-line navglass transition-opacity duration-200 ${small ? 'opacity-100' : 'opacity-0'}`} />
         <div className="relative grid min-h-12 grid-cols-[1fr_auto_1fr] items-center px-1.5">
           <div className="justify-self-start">
-            {back && <button type="button" onClick={back.go} className="flex min-h-11 items-center gap-0.5 pr-3 pl-1 text-tint active:opacity-40"><IoChevronBack className="text-[24px]" aria-hidden />{back.label}</button>}
+            {back && <button type="button" onClick={back.go} className="flex min-h-11 items-center gap-0.5 pr-3 pl-1 font-medium text-tint active:opacity-40"><IoChevronBack className="text-[24px]" aria-hidden />{back.label}</button>}
           </div>
           <span aria-hidden className={`truncate px-2 font-semibold transition-opacity duration-200 ${small ? 'opacity-100' : 'opacity-0'}`}>{title}</span>
           <div className="justify-self-end">{trailing}</div>

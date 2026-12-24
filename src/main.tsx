@@ -90,10 +90,10 @@ function TabBar({ tab, goTab, add }: { tab: Tab; goTab: (t: Tab) => void; add: (
       <div aria-hidden className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-[calc(76px+env(safe-area-inset-bottom))] bg-linear-to-t from-bg to-transparent" />
       <div className="tabbar-pos pointer-events-none fixed inset-x-0 z-30 mx-auto flex max-w-[560px] items-center gap-2.5 px-4">
         <nav aria-label="Tabs" className="glass pointer-events-auto relative flex h-[62px] flex-1 rounded-full p-1">
-          <span aria-hidden className="absolute top-1 bottom-1 left-1 rounded-full bg-fill transition-transform duration-[420ms] ease-ios" style={{ width: 'calc((100% - 8px) / 4)', transform: `translateX(${index * 100}%)` }} />
+          <span aria-hidden className="absolute top-1 bottom-1 left-1 rounded-full bg-pill transition-transform duration-[420ms] ease-ios" style={{ width: 'calc((100% - 8px) / 4)', transform: `translateX(${index * 100}%)` }} />
           {TABS.map(({ id, label, Icon }) => (
             <button key={id} type="button" aria-current={id === tab ? 'page' : undefined} onClick={() => goTab(id)}
-              className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[10.5px] font-medium transition-[color,scale] duration-200 active:scale-95 ${id === tab ? 'text-tint' : 'text-label'}`}>
+              className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[10.5px] transition-[color,scale] duration-200 active:scale-95 ${id === tab ? 'font-semibold text-label' : 'font-medium text-second'}`}>
               <Icon className="text-[24px]" aria-hidden />{label}
             </button>
           ))}

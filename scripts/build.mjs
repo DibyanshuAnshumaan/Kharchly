@@ -7,7 +7,7 @@ import { compile } from 'tailwindcss';
 import { makeImages } from './images.mjs';
 
 const require = createRequire(import.meta.url);
-const OUT = 'docs'; // the folder Netlify publishes
+const OUT = 'docs'; // the folder GitHub Pages publishes
 const target = ['safari16.4'];
 const { version } = JSON.parse(await readFile('package.json', 'utf8'));
 await rm(OUT, { recursive: true, force: true });

@@ -71,7 +71,7 @@ export function Sheet({ title, onClose, leading, trailing, children, tall = fals
 export function TextButton({ children, onClick, disabled, strong, danger, label }: { children: ReactNode; onClick: () => void; disabled?: boolean; strong?: boolean; danger?: boolean; label?: string }) {
   return (
     <button type="button" onClick={onClick} disabled={disabled} aria-label={label}
-      className={`flex min-h-11 min-w-11 items-center justify-center px-2.5 text-body transition-opacity active:opacity-40 disabled:text-second disabled:opacity-60 ${strong ? 'font-semibold' : ''} ${danger ? 'text-danger' : 'text-tint'}`}>
+      className={`flex min-h-11 min-w-11 items-center justify-center px-2.5 text-body transition-opacity active:opacity-40 disabled:text-second disabled:opacity-60 ${strong ? 'font-semibold' : 'font-medium'} ${danger ? 'text-danger' : 'text-tint'}`}>
       {children}
     </button>
   );
