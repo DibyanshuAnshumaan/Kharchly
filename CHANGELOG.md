@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0 (25 December 2026)
+
+Fixes
+- The iPhone keyboard no longer covers text fields. Budget and goal amounts now use the app's own number pad.
+- Expenses appear, and sheets close, without waiting for storage. Repeated animations are gone and the rest are shorter.
+
+New
+- Every expense records its time, which you can change. Expenses are sorted by time within each day.
+- A Liquid Glass look for the tab bar, corner buttons, sheets, alerts and messages
+- The strip behind the clock dims together with the page when a sheet opens
+
 ## 1.1.0 (25 December 2026)
 
 A new look.

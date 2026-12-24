@@ -1,5 +1,6 @@
 import type { ISODate } from './dates.ts';
 import { emptyData } from './defaults.ts';
+import { withTime } from './entries.ts';
 import { catchUp } from './recurring.ts';
 import type { Account, Category, Data, Entry, Goal, Recurring, Settings } from './types.ts';
 
@@ -63,7 +64,7 @@ async function readAll(tx: IDBTransaction): Promise<Data | null> {
   if (!settings?.[0]) return null;
   return {
     settings: { ...emptyData().settings, ...(settings[0] as Settings) }, categories: categories as Category[], accounts: accounts as Account[],
-    entries: entries as Entry[], recurring: recurring as Recurring[], goals: goals as Goal[],
+    entries: (entries as Entry[]).map(withTime), recurring: recurring as Recurring[], goals: goals as Goal[],
   };
 }
 

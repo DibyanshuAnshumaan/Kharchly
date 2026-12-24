@@ -55,7 +55,7 @@ export function EntryRow({ entry }: { entry: Entry }) {
           <span className="block truncate">{entry.note || category.name}</span>
           <span className="flex items-center gap-1 text-sub text-second">{entry.recurringId && <IoRepeat className="shrink-0 text-[15px]" aria-label="Recurring" />}<span className="truncate">{details}</span></span>
         </span>
-        <span className="shrink-0 tabular-nums">{formatINR(entry.amount)}</span>
+        <span className="shrink-0 text-right tabular-nums"><span className="block">{formatINR(entry.amount)}</span>{entry.time && <span className="block text-sub text-second">{entry.time}</span>}</span>
       </button>
       <span aria-hidden className="absolute right-4 bottom-0 left-[66px] h-px origin-bottom scale-y-50 bg-line group-last/row:hidden" />
     </div>

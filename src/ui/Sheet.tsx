@@ -1,9 +1,21 @@
+import { IoCheckmark, IoClose } from 'react-icons/io5';
+import { keyboardGone } from './keyboard.ts';
 import { createContext, useCallback, useContext, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 const CloseContext = createContext<() => void>(() => {});
 /** Slides the surrounding sheet away. */
 export const useCloseSheet = () => useContext(CloseContext);
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// While a sheet is open the page behind stays still, and the strip behind the clock dims with it.
+const metas = [...document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]')].map((el) => ({ el, normal: el.content }));
+const dimmed = (hex: string) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.68).toString(16).padStart(2, '0')).join('');
+let open = 0;
+function setOpen(by: number) {
+  open += by;
+  document.documentElement.classList.toggle('locked', open > 0);
+  for (const { el, normal } of metas) el.content = open > 0 ? dimmed(normal) : normal;
+}
 
 function useDialog(onClosed: () => void) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -13,19 +25,26 @@ function useDialog(onClosed: () => void) {
     const d = ref.current!;
     const before = document.activeElement as HTMLElement | null;
     d.showModal();
+    setOpen(1);
     panel.current?.focus({ preventScroll: true }); // never pops the keyboard up by itself
-    return () => { if (d.open) d.close(); before?.focus?.({ preventScroll: true }); };
+    return () => { if (d.open) d.close(); if (!closing.current) setOpen(-1); before?.focus?.({ preventScroll: true }); };
   }, []);
   const close = useCallback(() => {
     if (closing.current) return;
     closing.current = true;
+    const typing = document.activeElement as HTMLElement | null;
+    if (typing?.matches?.('input')) { typing.blur(); keyboardGone(); }
     ref.current?.setAttribute('data-closing', '');
-    window.setTimeout(onClosed, still() ? 10 : 270);
+    setOpen(-1);
+    window.setTimeout(onClosed, still() ? 10 : 210);
   }, []);
   return { ref, panel, close };
 }
 
-/** iOS bottom sheet: swipe the top edge down, tap outside, press Escape or use Cancel to close. */
+/**
+ * iOS sheet. Short ones float on glass above the bottom edge; tall ones fill the screen.
+ * Swipe the top edge down, tap outside, press Escape or use the cross to close.
+ */
 export function Sheet({ title, onClose, leading, trailing, children, tall = false }: {
   title: string; onClose: () => void; leading?: ReactNode; trailing?: ReactNode; children: ReactNode; tall?: boolean;
 }) {
@@ -40,46 +59,59 @@ export function Sheet({ title, onClose, leading, trailing, children, tall = fals
     const speed = dy / Math.max(1, e.timeStamp - d.t);
     panel.current.style.transition = '';
     if (e.type !== 'pointercancel' && (dy > 130 || (dy > 24 && speed > 0.55))) { close(); return; }
-    panel.current.style.transition = 'transform 320ms cubic-bezier(0.32,0.72,0,1)';
+    panel.current.style.transition = 'transform 280ms cubic-bezier(0.32,0.72,0,1)';
     panel.current.style.transform = '';
   };
   return (
     <CloseContext value={close}>
-    <dialog ref={ref} aria-labelledby={titleId}
-      onCancel={(e: any) => { if (e.target !== ref.current) return; e.preventDefault(); close(); }}
-      onMouseDown={(e: any) => { if (e.target === ref.current) close(); }}>
-      <div ref={panel} tabIndex={-1}
-        className={`sheet absolute inset-x-0 bottom-0 mx-auto flex max-w-[560px] flex-col rounded-t-[34px] bg-bg outline-none ${tall ? 'h-[calc(100dvh-10px-env(safe-area-inset-top))]' : 'max-h-[calc(100dvh-10px-env(safe-area-inset-top))]'}`}>
-        <div className="shrink-0 touch-none select-none"
-          onPointerDown={(e: any) => { if (e.target.closest('button,input,label')) return; drag.current = { y: e.clientY, t: e.timeStamp }; e.currentTarget.setPointerCapture(e.pointerId); }}
-          onPointerMove={(e: any) => { if (drag.current) move(e.clientY - drag.current.y); }}
-          onPointerUp={end} onPointerCancel={end}>
-          <div className="mx-auto mt-1.5 h-[5px] w-9 rounded-full bg-fill2" />
-          <div className="grid min-h-12 grid-cols-[1fr_auto_1fr] items-center px-2">
-            <div className="justify-self-start">{leading ?? <TextButton onClick={close}>Cancel</TextButton>}</div>
-            <h2 id={titleId} className="px-2 text-center text-body font-semibold">{title}</h2>
-            <div className="justify-self-end">{trailing}</div>
+      <dialog ref={ref} aria-labelledby={titleId}
+        onCancel={(e: any) => { if (e.target !== ref.current) return; e.preventDefault(); close(); }}
+        onMouseDown={(e: any) => { if (e.target === ref.current) close(); }}>
+        <div ref={panel} tabIndex={-1} className={`sheet mx-auto flex flex-col outline-none ${tall ? 'sheet-tall' : 'sheet-float'}`}>
+          <div className="shrink-0 touch-none select-none"
+            onPointerDown={(e: any) => { if (e.target.closest('button,input,label')) return; drag.current = { y: e.clientY, t: e.timeStamp }; e.currentTarget.setPointerCapture(e.pointerId); }}
+            onPointerMove={(e: any) => { if (drag.current) move(e.clientY - drag.current.y); }}
+            onPointerUp={end} onPointerCancel={end}>
+            <div className="mx-auto mt-1.5 h-[5px] w-9 rounded-full bg-fill2" />
+            <div className="grid min-h-13 grid-cols-[1fr_auto_1fr] items-center px-3.5">
+              <div className="justify-self-start">{leading ?? <CloseButton />}</div>
+              <h2 id={titleId} className="px-2 text-center text-body font-semibold">{title}</h2>
+              <div className="justify-self-end">{trailing}</div>
+            </div>
           </div>
+          {children}
         </div>
-        {children}
-      </div>
-    </dialog>
+      </dialog>
     </CloseContext>
   );
 }
 
+/** Round glass button for the top of a sheet or page. */
+export function RoundButton({ label, onClick, disabled, prominent, danger, children }: { label: string; onClick: () => void; disabled?: boolean; prominent?: boolean; danger?: boolean; children: ReactNode }) {
+  return (
+    <button type="button" aria-label={label} onClick={onClick} disabled={disabled}
+      className={`flex size-11 items-center justify-center rounded-full text-[23px] transition-[scale,opacity] duration-300 ease-spring active:scale-110 ${disabled ? 'glass-flat text-second opacity-55' : prominent ? 'glass-tint text-ontint' : `glass-flat ${danger ? 'text-danger' : 'text-label'}`}`}>{children}</button>
+  );
+}
+const CloseButton = () => <RoundButton label="Cancel" onClick={useCloseSheet()}><IoClose aria-hidden /></RoundButton>;
+export const DoneButton = () => <RoundButton prominent label="Done" onClick={useCloseSheet()}><IoCheckmark aria-hidden /></RoundButton>;
+
 export function TextButton({ children, onClick, disabled, strong, danger, label }: { children: ReactNode; onClick: () => void; disabled?: boolean; strong?: boolean; danger?: boolean; label?: string }) {
   return (
     <button type="button" onClick={onClick} disabled={disabled} aria-label={label}
-      className={`flex min-h-11 min-w-11 items-center justify-center px-2.5 text-body transition-opacity active:opacity-40 disabled:text-second disabled:opacity-60 ${strong ? 'font-semibold' : 'font-medium'} ${danger ? 'text-danger' : 'text-tint'}`}>
+      className={`flex min-h-11 min-w-11 items-center justify-center px-2.5 text-body active:opacity-40 disabled:text-second disabled:opacity-60 ${strong ? 'font-semibold' : 'font-medium'} ${danger ? 'text-danger' : 'text-tint'}`}>
       {children}
     </button>
   );
 }
+/** Text on a glass capsule, for the top corner of a page or sheet. */
+export const GlassTextButton = ({ children, onClick }: { children: ReactNode; onClick: () => void }) => (
+  <button type="button" onClick={onClick} className="glass-flat flex min-h-11 items-center rounded-full px-4 font-medium transition-[scale] duration-300 ease-spring active:scale-105">{children}</button>
+);
 
 /** Scrolling body for form sheets. Leaves room for the keyboard. */
 export const SheetBody = ({ children }: { children: ReactNode }) => (
-  <div className="flex-1 overflow-y-auto overscroll-contain px-4 pt-2 pb-[calc(28px+env(safe-area-inset-bottom)+var(--kb,0px))]">{children}</div>
+  <div data-scroll="" className="sheet-body flex-1 overflow-y-auto overscroll-contain px-4 pt-2">{children}</div>
 );
 
 // ---------- alerts ----------
@@ -100,12 +132,12 @@ function Alert({ ask }: { ask: Ask }) {
   const id = useId();
   return (
     <dialog ref={ref} role="alertdialog" aria-labelledby={id} onCancel={(e: any) => { e.preventDefault(); reply(false); }}>
-      <div ref={panel} tabIndex={-1} className="alert absolute inset-0 m-auto h-fit w-[300px] rounded-[30px] bg-cell p-4 outline-none">
+      <div ref={panel} tabIndex={-1} className="alert glass-panel absolute inset-0 m-auto h-fit w-[304px] rounded-[34px] p-4 outline-none">
         <h2 id={id} className="px-2 pt-1 text-body font-semibold">{ask.title}</h2>
         {ask.message && <p className="px-2 pt-1.5 text-sub text-second">{ask.message}</p>}
         <div className="mt-4 flex gap-2">
           {!ask.only && <button type="button" onClick={() => reply(false)} className="min-h-12 flex-1 rounded-full bg-fill font-medium active:opacity-60">Cancel</button>}
-          <button type="button" onClick={() => reply(true)} className={`min-h-12 flex-1 rounded-full font-semibold active:opacity-60 ${ask.danger ? 'bg-fill text-danger' : 'bg-tint text-ontint'}`}>{ask.confirm}</button>
+          <button type="button" onClick={() => reply(true)} className={`min-h-12 flex-1 rounded-full font-semibold active:opacity-60 ${ask.danger ? 'bg-fill text-danger' : 'glass-tint text-ontint'}`}>{ask.confirm}</button>
         </div>
       </div>
     </dialog>

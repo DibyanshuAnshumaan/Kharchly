@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { IoCheckmark } from 'react-icons/io5';
 import { shortDate } from '../lib/dates.ts';
 import { bgOf } from '../lib/look.ts';
 import { formatINR, paiseToTyped, typedToPaise } from '../lib/money.ts';
@@ -6,7 +7,8 @@ import { deleteGoal, newId, newMove, saveGoal, savedIn, useStore } from '../lib/
 import type { Color, Goal } from '../lib/types.ts';
 import { Badge, BigButton, Empty, Group, MoneyField, Row, Segmented, TextField } from '../ui/List.tsx';
 import { Page } from '../ui/Page.tsx';
-import { askConfirm, Sheet, SheetBody, TextButton, useCloseSheet } from '../ui/Sheet.tsx';
+import { askConfirm, DoneButton, GlassTextButton, RoundButton, Sheet, SheetBody, useCloseSheet } from '../ui/Sheet.tsx';
+import { AmountSheet } from './Amount.tsx';
 import { LookPicker } from './Manage.tsx';
 
 export function Goals() {
@@ -16,9 +18,9 @@ export function Goals() {
   const goals = [...data.goals].sort((a, b) => a.createdAt - b.createdAt);
   const open = goals.find((g) => g.id === openId);
   return (
-    <Page title="Goals" trailing={<TextButton onClick={() => setAdding(true)}>New Goal</TextButton>}>
+    <Page title="Goals" trailing={<GlassTextButton onClick={() => setAdding(true)}>New Goal</GlassTextButton>}>
       {goals.map((g) => (
-        <button key={g.id} type="button" onClick={() => setOpenId(g.id)} className="animate-rise mb-3 block w-full rounded-[24px] bg-cell p-4 text-left transition-transform duration-200 active:scale-[0.98]">
+        <button key={g.id} type="button" onClick={() => setOpenId(g.id)} className="mb-3 block w-full rounded-[24px] bg-cell p-4 text-left transition-[scale] duration-200 active:scale-[0.98]">
           <span className="flex items-center gap-3">
             <Badge icon={g.icon} color={g.color} size="lg" />
             <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{g.name}</span><span className="block text-sub text-second">{status(g)}</span></span>
@@ -61,7 +63,7 @@ function GoalSheet({ goal, onClose }: { goal: Goal; onClose: () => void }) {
   const [moving, setMoving] = useState(false);
   const moves = [...goal.moves].sort((a, b) => (a.date === b.date ? b.createdAt - a.createdAt : a.date < b.date ? 1 : -1));
   return (
-    <Sheet tall title={goal.name} onClose={onClose} leading={<TextButton onClick={() => setEditing(true)}>Edit</TextButton>} trailing={<DoneButton />}>
+    <Sheet tall title={goal.name} onClose={onClose} leading={<GlassTextButton onClick={() => setEditing(true)}>Edit</GlassTextButton>} trailing={<DoneButton />}>
       <SheetBody>
         <div className="mb-4 rounded-[24px] bg-cell p-4">
           <div className="flex items-center gap-3"><Badge icon={goal.icon} color={goal.color} size="lg" /><p className="text-title font-bold">{status(goal)}</p></div>
@@ -79,29 +81,22 @@ function GoalSheet({ goal, onClose }: { goal: Goal; onClose: () => void }) {
     </Sheet>
   );
 }
-function DoneButton() { return <TextButton strong onClick={useCloseSheet()}>Done</TextButton>; }
-
 function MoveSheet({ goal, onClose }: { goal: Goal; onClose: () => void }) {
   const [kind, setKind] = useState<'add' | 'out'>('add');
-  const [raw, setRaw] = useState('');
-  const amount = typedToPaise(raw);
   const saved = savedIn(goal);
-  const tooMuch = kind === 'out' && amount > saved;
   return (
-    <Sheet title={kind === 'add' ? 'Add Money' : 'Withdraw'} onClose={onClose}
-      trailing={<SaveButton disabled={amount <= 0 || tooMuch} save={() => saveGoal({ ...goal, moves: [...goal.moves, newMove(kind === 'add' ? amount : -amount)] })} />}>
-      <SheetBody>
-        <div className="mb-4"><Segmented label="Add or withdraw" value={kind} options={[{ id: 'add', label: 'Add' }, { id: 'out', label: 'Withdraw' }]} onChange={setKind} /></div>
-        <Group footer={tooMuch ? <span className="text-danger">You can withdraw up to {formatINR(saved)}.</span> : `${formatINR(saved)} saved so far.`}><MoneyField label="Amount" value={raw} onChange={setRaw} /></Group>
-      </SheetBody>
-    </Sheet>
+    <AmountSheet title={kind === 'add' ? 'Add Money' : 'Withdraw'} start={0} onClose={onClose}
+      top={<Segmented label="Add or withdraw" value={kind} options={[{ id: 'add', label: 'Add' }, { id: 'out', label: 'Withdraw' }]} onChange={setKind} />}
+      check={(amount) => (kind === 'out' && amount > saved ? `You can withdraw up to ${formatINR(saved)}.` : null)}
+      hint={`${formatINR(saved)} saved so far.`} action={(amount) => (amount === 0 ? 'Enter an amount' : `${kind === 'add' ? 'Add' : 'Withdraw'} ${formatINR(amount)}`)}
+      save={(amount) => void saveGoal({ ...goal, moves: [...goal.moves, newMove(kind === 'add' ? amount : -amount)] })} />
   );
 }
 
 export function SaveButton({ disabled, save, label = 'Save' }: { disabled: boolean; save: () => Promise<boolean>; label?: string }) {
   const close = useCloseSheet();
   const [busy, setBusy] = useState(false);
-  return <TextButton strong disabled={disabled || busy} onClick={async () => { setBusy(true); if (await save()) close(); else setBusy(false); }}>{label}</TextButton>;
+  return <RoundButton prominent label={label} disabled={disabled || busy} onClick={async () => { setBusy(true); if (await save()) close(); else setBusy(false); }}><IoCheckmark aria-hidden /></RoundButton>;
 }
 
 function GoalForm({ goal, onClose, onDeleted }: { goal?: Goal; onClose: () => void; onDeleted?: () => void }) {

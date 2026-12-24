@@ -20,6 +20,10 @@ export function isISODate(v: unknown): v is ISODate {
   return y >= 1970 && m >= 1 && m <= 12 && d >= 1 && d <= daysInMonth(y, m);
 }
 
+/** Clock time on this phone, 'HH:MM'. */
+export const clockTime = (now: Date = new Date()): string => `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+export const isClockTime = (v: unknown): v is string => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+
 /** Today on this phone's own calendar. */
 export const todayISO = (now: Date = new Date()): ISODate => makeISO(now.getFullYear(), now.getMonth() + 1, now.getDate());
 

@@ -9,7 +9,7 @@ import { COLORS, type Account, type Category, type Color, type Recurring, type R
 import { Badge, BigButton, Empty, Group, MoneyField, Row, SelectField, Switch, TextField } from '../ui/List.tsx';
 import { Page } from '../ui/Page.tsx';
 import { CategoryPicker, DatePill, PaymentPicker } from '../ui/Pickers.tsx';
-import { askConfirm, Sheet, SheetBody, TextButton, useCloseSheet } from '../ui/Sheet.tsx';
+import { askConfirm, GlassTextButton, Sheet, SheetBody, useCloseSheet } from '../ui/Sheet.tsx';
 import { Glyph, ICONS } from '../ui/icons.tsx';
 import { useUI } from '../ui/nav.ts';
 import { SaveButton } from './Goals.tsx';
@@ -138,7 +138,7 @@ export function RecurringList() {
   const [open, setOpen] = useState<Recurring | 'new' | null>(null);
   const rules = data.recurring.map((r) => ({ r, next: nextDue(r, r.processedThrough) })).sort((a, b) => Number(a.r.paused) - Number(b.r.paused) || (a.next < b.next ? -1 : 1));
   return (
-    <Page title="Recurring" back={toSettings(back)} trailing={rules.length ? <TextButton onClick={() => setOpen('new')}>Add</TextButton> : undefined}>
+    <Page title="Recurring" back={toSettings(back)} trailing={rules.length ? <GlassTextButton onClick={() => setOpen('new')}>Add</GlassTextButton> : undefined}>
       {rules.length > 0 ? (
         <Group footer="Each one is added on its due date. If the app was closed, it's added the next time you open Kharchly.">
           {rules.map(({ r, next }) => {

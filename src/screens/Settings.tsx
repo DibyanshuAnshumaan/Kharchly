@@ -2,14 +2,14 @@ import { useRef, useState } from 'react';
 import { budgetFor } from '../lib/budget.ts';
 import { monthName, monthOf, shortDate, todayISO } from '../lib/dates.ts';
 import { useAccounts, useCategories } from '../lib/look.ts';
-import { formatINR, paiseToTyped, typedToPaise } from '../lib/money.ts';
+import { formatINR } from '../lib/money.ts';
 import { exportBackup, parseBackup, patchSettings, restore, setBudget, useStore } from '../lib/store.ts';
-import { Group, MoneyField, Row, Switch } from '../ui/List.tsx';
+import { Group, Row, Switch } from '../ui/List.tsx';
 import { Page } from '../ui/Page.tsx';
-import { askConfirm, Sheet, SheetBody } from '../ui/Sheet.tsx';
+import { askConfirm } from '../ui/Sheet.tsx';
 import { toast } from '../ui/Toast.tsx';
 import { useUI } from '../ui/nav.ts';
-import { SaveButton } from './Goals.tsx';
+import { AmountSheet } from './Amount.tsx';
 import { InstallSheet, needsInstall } from './Welcome.tsx';
 
 export function Settings() {
@@ -56,7 +56,7 @@ export function Settings() {
         <Row tint title="Import Backup" onClick={() => file.current?.click()} />
       </Group>
       <input ref={file} type="file" accept=".json,application/json" aria-label="Backup file" hidden onChange={(e: any) => void importFile(e.target)} />
-      <p className="text-center text-foot text-second">Kharchly {__VERSION__}</p>
+      <p className="text-center text-foot text-second">Kharchly {__VERSION__} made with Love and Claude</p>
       {budgetOpen && <BudgetSheet onClose={() => setBudgetOpen(false)} />}
       {install && <InstallSheet onClose={() => setInstall(false)} />}
     </Page>
@@ -66,12 +66,9 @@ export function Settings() {
 export function BudgetSheet({ onClose }: { onClose: () => void }) {
   const { today, data } = useStore();
   const now = budgetFor(data.settings.budgets, monthOf(today));
-  const [raw, setRaw] = useState(paiseToTyped(now ?? 0));
   return (
-    <Sheet title="Monthly Budget" onClose={onClose} trailing={<SaveButton disabled={typedToPaise(raw) <= 0 && now === null} save={() => setBudget(typedToPaise(raw))} />}>
-      <SheetBody>
-        <Group footer={`Applies from ${monthName(monthOf(today))} and repeats every month until you change it.${now !== null ? ' Clear it to stop using a budget.' : ''}`}><MoneyField label="Budget" value={raw} onChange={setRaw} /></Group>
-      </SheetBody>
-    </Sheet>
+    <AmountSheet title="Monthly Budget" start={now ?? 0} allowZero={now !== null} onClose={onClose}
+      hint={`Applies from ${monthName(monthOf(today))} and repeats every month until you change it.`}
+      action={(amount) => (amount > 0 ? `Set ${formatINR(amount)}` : now !== null ? 'Remove Budget' : 'Enter an amount')} save={(amount) => void setBudget(amount)} />
   );
 }

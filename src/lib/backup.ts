@@ -1,5 +1,6 @@
 import { isISODate } from './dates.ts';
 import { defaultSettings } from './defaults.ts';
+import { withTime } from './entries.ts';
 import { COLORS, type Account, type Category, type Color, type Data, type Entry, type Goal, type Mode, type Recurring, type RepeatUnit } from './types.ts';
 
 export const BACKUP_VERSION = 1;
@@ -52,7 +53,7 @@ export function parseBackup(text: string): ParsedBackup {
     }), 'accounts');
     const entries = unique(list(d['entries'], 'expenses').map((v, i): Entry => {
       const w = `expense ${i + 1}`; const e = obj(v, w);
-      return { id: id(e['id'], w), amount: positive(e['amount'], w), categoryId: id(e['categoryId'], w), note: str(e['note'], w), mode: mode(e['mode'], w), accountId: orNull(e['accountId']), date: date(e['date'], w), createdAt: int(e['createdAt'], w), recurringId: orNull(e['recurringId']) };
+      return withTime({ id: id(e['id'], w), amount: positive(e['amount'], w), categoryId: id(e['categoryId'], w), note: str(e['note'], w), mode: mode(e['mode'], w), accountId: orNull(e['accountId']), date: date(e['date'], w), createdAt: int(e['createdAt'], w), recurringId: orNull(e['recurringId']), time: e['time'] });
     }), 'expenses');
     const recurring = unique(list(d['recurring'], 'recurring expenses').map((v, i): Recurring => {
       const w = `recurring expense ${i + 1}`; const r = obj(v, w); const rep = obj(r['repeat'], w);

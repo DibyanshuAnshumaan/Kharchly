@@ -11,16 +11,17 @@
   --text-sub: 0.882rem;     --text-sub--line-height: 1.33;
   --text-foot: 0.765rem;    --text-foot--line-height: 1.38;
   --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
-  --animate-rise: rise 420ms var(--ease-ios) both;
-  --animate-push: push 380ms var(--ease-ios) both;
+  --ease-spring: var(--spring);
+  --animate-rise: rise 260ms var(--ease-ios) both;
+  --animate-push: push 280ms var(--ease-ios) both;
   @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
-  @keyframes push { from { opacity: 0; transform: translateX(48px); } }
+  @keyframes push { from { opacity: 0; transform: translateX(32px); } }
 }
 @theme inline {
   --color-bg: var(--bg); --color-cell: var(--cell); --color-label: var(--label); --color-second: var(--second);
   --color-line: var(--line); --color-fill: var(--fill); --color-fill2: var(--fill2); --color-press: var(--press);
   --color-tint: var(--tint); --color-ontint: var(--ontint); --color-tintsoft: var(--tintsoft); --color-danger: var(--danger);
-  --color-pill: var(--pill); --color-bar: var(--bar); --color-thumb: var(--thumb);
+  --color-pill: var(--pill); --color-thumb: var(--thumb);
   --color-c-blue: var(--c-blue); --color-c-orange: var(--c-orange); --color-c-aqua: var(--c-aqua); --color-c-yellow: var(--c-yellow);
   --color-c-magenta: var(--c-magenta); --color-c-green: var(--c-green); --color-c-violet: var(--c-violet); --color-c-red: var(--c-red);
 }
@@ -31,7 +32,9 @@
   --bg: #f6ebce; --cell: #fffaee; --label: #33271f; --second: #77604f; --line: rgb(111 88 73 / 0.22);
   --fill: rgb(167 139 113 / 0.2); --fill2: rgb(167 139 113 / 0.42); --press: rgb(167 139 113 / 0.24);
   --tint: #6f5849; --ontint: #fffaee; --tintsoft: #e5bf89; --pill: rgb(229 191 137 / 0.55); --danger: #b3261e;
-  --bar: rgb(255 250 238 / 0.84); --bar-edge: rgb(255 255 255 / 0.7); --thumb: #fffaee;
+  --thumb: #fffaee; --glass: rgb(255 250 238 / 0.62); --panel: rgb(249 240 216 / 0.88);
+  --rim: rgb(111 88 73 / 0.16); --shine: rgb(255 255 255 / 0.95); --shine2: rgb(255 255 255 / 0.55); --drop: rgb(74 54 38 / 0.18);
+  --spring: cubic-bezier(0.32, 0.72, 0, 1);
   --c-blue: #2f6f9f; --c-orange: #cf6a2a; --c-aqua: #0a8b78; --c-yellow: #b07d12;
   --c-magenta: #b8497d; --c-green: #5b7f2e; --c-violet: #7a56a8; --c-red: #c0432f;
 }
@@ -41,7 +44,8 @@
     --bg: #222831; --cell: #393e46; --label: #f6f0e6; --second: #b8ad9b; --line: rgb(148 137 121 / 0.32);
     --fill: rgb(148 137 121 / 0.22); --fill2: rgb(148 137 121 / 0.45); --press: rgb(148 137 121 / 0.26);
     --tint: #dfd0b8; --ontint: #222831; --tintsoft: #948979; --pill: rgb(148 137 121 / 0.4); --danger: #ff9d8f;
-    --bar: rgb(57 62 70 / 0.86); --bar-edge: rgb(255 255 255 / 0.1); --thumb: #6b6a68;
+    --thumb: #6b6a68; --glass: rgb(72 79 90 / 0.56); --panel: rgb(42 48 57 / 0.88);
+    --rim: rgb(255 255 255 / 0.1); --shine: rgb(255 255 255 / 0.42); --shine2: rgb(255 255 255 / 0.16); --drop: rgb(0 0 0 / 0.34);
     --c-blue: #5b9bd0; --c-orange: #e08347; --c-aqua: #3fae9c; --c-yellow: #c5932d;
     --c-magenta: #d9749f; --c-green: #84a746; --c-violet: #a98ad6; --c-red: #e5705c;
   }
@@ -56,40 +60,80 @@
   button, a, label, select { touch-action: manipulation; cursor: pointer; }
   :focus-visible { outline: 3px solid color-mix(in srgb, var(--tint) 60%, transparent); outline-offset: 2px; }
   [tabindex='-1']:focus-visible { outline: none; }
-  html:has(dialog[open]) { overflow: hidden; }
+  html.locked { overflow: hidden; }
+}
+/* A light spring with a small overshoot, where the browser can draw one. */
+@supports (transition-timing-function: linear(0, 1)) {
+  :root { --spring: linear(0, 0.03678, 0.1259, 0.2421, 0.3675, 0.4901, 0.6027, 0.7011, 0.7838, 0.851, 0.9037, 0.9437, 0.9729, 0.9932, 1.007, 1.015, 1.019, 1.02, 1.019, 1.018, 1.015, 1.013, 1.01, 1.008, 1.006, 1.005, 1.003, 1.002, 1); }
 }
 /* iPhone and iPad only: follow the person's Text Size setting. */
 @supports (-webkit-touch-callout: none) and (font: -apple-system-body) {
   html { font: -apple-system-body; font-family: var(--font-sans); }
 }
 
-/* ---------- translucent bars ---------- */
+/* ---------- Liquid Glass ----------
+   Controls that float over the page: tab bar, corner buttons, short sheets, alerts and messages.
+   Lists and cards stay solid, which keeps them readable and quick to scroll.
+   Safari can't bend what's behind a web element, so this is blur, colour and light on the edges.
+   The filters are written out in full because older Safari ignores a blur that comes from a variable. */
+@utility glass-edge {
+  box-shadow:
+    inset 0 0 0 0.5px var(--rim),
+    inset 0.8px 1.2px 0.8px -0.5px var(--shine),
+    inset -0.8px -1.2px 0.8px -0.5px var(--shine2),
+    0 6px 22px var(--drop), 0 1px 3px rgb(0 0 0 / 0.07);
+}
 @utility glass {
-  background: var(--bar);
-  backdrop-filter: blur(22px) saturate(180%);
-  box-shadow: inset 0 0 0 0.5px var(--bar-edge), 0 0 0 0.5px rgb(0 0 0 / 0.06), 0 8px 28px rgb(0 0 0 / 0.12);
+  @apply glass-edge;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--shine2) 40%, transparent), transparent 55%), var(--glass);
+  backdrop-filter: blur(16px) saturate(190%);
 }
-/* Written out in full: older Safari ignores a blur that comes from a CSS variable. */
-@utility navglass {
-  background: color-mix(in srgb, var(--bg) 86%, transparent);
-  backdrop-filter: blur(22px) saturate(180%);
+@utility glass-flat {
+  background: var(--glass);
+  backdrop-filter: blur(12px) saturate(180%);
+  box-shadow: inset 0 0 0 0.5px var(--rim), inset 0.8px 1.2px 0.8px -0.5px var(--shine), inset -0.8px -1.2px 0.8px -0.5px var(--shine2), 0 2px 10px color-mix(in srgb, var(--drop) 55%, transparent);
 }
+@utility glass-tint {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0) 60%), var(--tint);
+  box-shadow: inset 0.8px 1.2px 0.8px -0.5px rgb(255 255 255 / 0.55), inset -0.8px -1.2px 0.8px -0.5px rgb(255 255 255 / 0.22), 0 4px 16px var(--drop);
+}
+@utility glass-panel {
+  background: var(--panel);
+  backdrop-filter: blur(26px) saturate(180%);
+  box-shadow: inset 0 0 0 0.5px var(--rim), inset 1px 1.4px 1px -0.6px var(--shine), inset -1px -1.4px 1px -0.6px var(--shine2), 0 18px 60px rgb(0 0 0 / 0.28);
+}
+/* The droplet behind the selected tab or option */
+.lens { background: var(--lens, var(--pill)); box-shadow: inset 0 0 0 0.5px var(--rim), inset 0.6px 1px 0.6px -0.4px var(--shine), 0 1px 5px color-mix(in srgb, var(--drop) 60%, transparent); }
+nav:active .lens { scale: 1.07 1.1; }
+
+/* The page fades out under the clock instead of meeting a hard bar */
+.top-fade { height: calc(76px + env(safe-area-inset-top)); background: linear-gradient(to bottom, var(--bg) 46%, transparent); }
 @utility tabbar-pos { bottom: max(14px, calc(env(safe-area-inset-bottom) - 12px)); }
 @utility pb-tabbar { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
 
 /* ---------- sheets and alerts ---------- */
 dialog { margin: 0; padding: 0; border: 0; background: transparent; color: inherit; width: 100vw; height: 100dvh; max-width: none; max-height: none; overflow: hidden; }
-dialog::backdrop { background: rgb(0 0 0 / 0.36); animation: fade 300ms both; }
-dialog[data-closing]::backdrop { animation: fade 260ms reverse both; }
-.sheet { animation: sheet-in 440ms cubic-bezier(0.32, 0.72, 0, 1) both; }
-dialog[data-closing] .sheet { animation: none; transition: transform 280ms cubic-bezier(0.32, 0.72, 0, 1); transform: translateY(105%) !important; }
-.alert { animation: alert-in 260ms cubic-bezier(0.32, 0.72, 0, 1) both; }
-dialog[data-closing] .alert { animation: none; transition: opacity 160ms; opacity: 0; }
-@keyframes sheet-in { from { transform: translateY(100%); } }
-@keyframes alert-in { from { opacity: 0; transform: scale(1.12); } }
+dialog::backdrop { background: rgb(0 0 0 / 0.32); animation: fade 220ms both; }
+dialog[data-closing] { pointer-events: none; }
+dialog[data-closing]::backdrop { animation: fade 200ms reverse both; }
+.sheet { position: absolute; max-width: 560px; will-change: transform; }
+.sheet-tall { inset-inline: 0; bottom: 0; height: calc(100dvh - 10px - env(safe-area-inset-top)); border-radius: 38px 38px 0 0; background: var(--bg); animation: sheet-in 340ms cubic-bezier(0.32, 0.72, 0, 1) both; }
+.sheet-float {
+  @apply glass-panel;
+  inset-inline: 8px; bottom: max(8px, calc(env(safe-area-inset-bottom) - 18px)); border-radius: 40px;
+  max-height: calc(100dvh - 48px - env(safe-area-inset-top) - var(--kb, 0px));
+  translate: 0 calc(var(--kb, 0px) * -1); transition: translate 260ms cubic-bezier(0.32, 0.72, 0, 1);
+  animation: sheet-in 420ms var(--spring) both;
+}
+.sheet-tall .sheet-body { padding-bottom: calc(28px + env(safe-area-inset-bottom) + var(--kb, 0px)); }
+.sheet-float .sheet-body { padding-bottom: 2px; }
+.sheet .glass-flat { backdrop-filter: none; background: var(--fill); }
+dialog[data-closing] .sheet { animation: none; transition: transform 210ms cubic-bezier(0.4, 0, 0.6, 1); transform: translateY(calc(100% + 40px)) !important; }
+.alert { animation: alert-in 240ms cubic-bezier(0.32, 0.72, 0, 1) both; }
+dialog[data-closing] .alert { animation: none; transition: opacity 140ms; opacity: 0; }
+@keyframes sheet-in { from { transform: translateY(calc(100% + 40px)); } }
+@keyframes alert-in { from { opacity: 0; transform: scale(1.1); } }
 @keyframes fade { from { opacity: 0; } }
-@keyframes grow { from { transform: scaleX(0); } }
-.grow { transform-origin: left; animation: grow 700ms cubic-bezier(0.32, 0.72, 0, 1) both; }
 
 .no-bar { scrollbar-width: none; }
 .no-bar::-webkit-scrollbar { display: none; }
@@ -99,6 +143,5 @@ dialog[data-closing] .alert { animation: none; transition: opacity 160ms; opacit
   *, *::before, *::after, dialog::backdrop { animation-duration: 1ms !important; transition-duration: 1ms !important; }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .glass { background: var(--cell); backdrop-filter: none; }
-  .navglass { background: var(--bg); backdrop-filter: none; }
+  .glass, .glass-flat, .glass-panel, .sheet-float { background: var(--cell); backdrop-filter: none; }
 }

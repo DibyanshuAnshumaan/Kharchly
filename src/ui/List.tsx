@@ -108,7 +108,7 @@ export function Switch({ label, detail, checked, onChange }: { label: string; de
     <label className={rowBase}>
       <span className="min-w-0 flex-1">{label}{detail && <span id={id} className="block text-sub text-second">{detail}</span>}</span>
       <input type="checkbox" role="switch" checked={checked} aria-describedby={detail ? id : undefined} onChange={(e: any) => onChange(e.target.checked)} className="peer sr-only" />
-      <span aria-hidden className="relative h-7 w-16 shrink-0 rounded-full bg-fill2 transition-colors duration-300 peer-checked:bg-tint peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-tint after:absolute after:top-0.5 after:left-0.5 after:h-6 after:w-[38px] after:rounded-full after:bg-white after:shadow-[0_2px_6px_rgb(0_0_0/0.2)] after:transition-transform after:duration-300 after:ease-ios peer-checked:after:translate-x-[22px]" />
+      <span aria-hidden className="relative h-7 w-16 shrink-0 rounded-full bg-fill2 transition-colors duration-300 peer-checked:bg-tint peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-tint after:absolute after:top-0.5 after:left-0.5 after:h-6 after:w-[38px] after:rounded-full after:bg-white after:shadow-[0_2px_6px_rgb(0_0_0/0.2)] after:transition-transform after:duration-300 after:ease-spring peer-checked:after:translate-x-[22px]" />
     </label>
   );
 }
@@ -117,9 +117,9 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
   const name = useId();
   const index = Math.max(0, options.findIndex((o) => o.id === value));
   return (
-    <fieldset className="relative flex h-11 min-w-0 rounded-full bg-fill">
+    <fieldset className="relative flex h-11 [--lens:var(--thumb)] min-w-0 rounded-full bg-fill">
       <legend className="sr-only">{label}</legend>
-      <span aria-hidden className="absolute top-[3px] bottom-[3px] left-[3px] rounded-full bg-thumb shadow-[0_1px_4px_rgb(0_0_0/0.14)] transition-transform duration-300 ease-ios"
+      <span aria-hidden className="absolute top-[3px] bottom-[3px] left-[3px] lens rounded-full transition-transform duration-[420ms] ease-spring"
         style={{ width: `calc((100% - 6px) / ${options.length})`, transform: `translateX(${index * 100}%)` }} />
       {options.map((o) => (
         <label key={o.id} className="relative flex flex-1 items-center justify-center rounded-full text-sub font-medium has-checked:font-semibold has-focus-visible:outline-3 has-focus-visible:outline-tint">
@@ -133,7 +133,7 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
 
 export const BigButton = ({ children, onClick, disabled }: { children: ReactNode; onClick: () => void; disabled?: boolean }) => (
   <button type="button" onClick={onClick} disabled={disabled}
-    className="flex min-h-[52px] w-full items-center justify-center rounded-full bg-tint px-5 font-semibold text-ontint transition-[scale,opacity,background-color] duration-200 active:scale-[0.98] active:opacity-85 disabled:bg-fill disabled:text-second">{children}</button>
+    className={`flex min-h-[52px] w-full items-center justify-center rounded-full px-5 font-semibold transition-[scale] duration-300 ease-spring active:scale-[1.02] ${disabled ? 'bg-fill text-second' : 'glass-tint text-ontint'}`}>{children}</button>
 );
 
 export function Empty({ icon, title, children }: { icon: string; title: string; children?: ReactNode }) {

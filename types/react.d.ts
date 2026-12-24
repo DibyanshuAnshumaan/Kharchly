@@ -15,6 +15,7 @@ declare module 'react' {
   export function useMemo<T>(fn: () => T, deps: readonly unknown[]): T;
   export function useCallback<T extends (...args: any[]) => any>(fn: T, deps: readonly unknown[]): T;
   export function useId(): string;
+  export function memo<P>(component: (props: P) => any, same?: (a: P, b: P) => boolean): (props: P & { key?: string | number }) => any;
   export function useContext<T>(ctx: Context<T>): T;
   export function createContext<T>(value: T): Context<T>;
   export function useSyncExternalStore<T>(subscribe: (cb: () => void) => () => void, get: () => T): T;

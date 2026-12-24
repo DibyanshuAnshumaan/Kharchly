@@ -43,7 +43,7 @@ export function Welcome() {
     if (!(await patchSettings({ onboarded: true }))) setBusy(false);
   };
   return (
-    <main className="mx-auto flex min-h-dvh max-w-[560px] flex-col px-5 pt-[calc(28px+env(safe-area-inset-top))] pb-[calc(20px+env(safe-area-inset-bottom))]">
+    <main className="mx-auto flex min-h-dvh max-w-[560px] flex-col px-5 pt-[calc(28px+env(safe-area-inset-top))] pb-[calc(20px+env(safe-area-inset-bottom)+var(--kb,0px))]">
       <img src="icon-192.png" alt="" width="68" height="68" className="mb-5 rounded-[16px]" />
       {install ? (
         <>
@@ -59,7 +59,7 @@ export function Welcome() {
           <Group footer="The most you want to spend in a month, including rent and bills."><MoneyField label="Monthly budget" value={budget} onChange={setBudgetText} /></Group>
           <Group title="Bank accounts" footer="Just names, such as the bank. Never account numbers.">
             {names.map((n, i) => (
-              <div key={i} className="relative flex min-h-[52px] items-center pl-4 after:absolute after:right-4 after:bottom-0 after:left-4 after:h-px after:origin-bottom after:scale-y-50 after:bg-line">
+              <div key={i} data-field="" className="relative flex min-h-[52px] items-center pl-4 after:absolute after:right-4 after:bottom-0 after:left-4 after:h-px after:origin-bottom after:scale-y-50 after:bg-line">
                 <input type="text" value={n} onChange={(e: any) => setNames(names.map((x, j) => (j === i ? e.target.value : x)))} onKeyDown={(e: any) => { if (e.key === 'Enter') e.target.blur(); }} placeholder="Account name" aria-label={`Account ${i + 1} name`} maxLength={24} autoComplete="off" autoCapitalize="words" enterKeyHint="done" className="min-h-11 min-w-0 flex-1 bg-transparent pr-3 outline-none" />
                 {names.length > 1 && <button type="button" aria-label={`Remove account ${i + 1}`} onClick={() => setNames(names.filter((_, j) => j !== i))} className="flex size-11 items-center justify-center text-[20px] text-second"><IoCloseCircle aria-hidden /></button>}
               </div>

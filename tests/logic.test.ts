@@ -5,13 +5,14 @@ import * as M from '../src/lib/money.ts';
 import * as R from '../src/lib/recurring.ts';
 import * as B from '../src/lib/budget.ts';
 import { makeBackup, parseBackup } from '../src/lib/backup.ts';
+import { newestFirst, withTime } from '../src/lib/entries.ts';
 import { emptyData } from '../src/lib/defaults.ts';
 import type { Entry, Recurring, RepeatUnit } from '../src/lib/types.ts';
 
 const rs = (n: number) => Math.round(n * 100);
 let seq = 0;
 const entry = (amount: number, date: string, categoryId = 'food'): Entry =>
-  ({ id: `e${++seq}`, amount: rs(amount), categoryId, note: '', mode: 'upi', accountId: null, date, createdAt: seq, recurringId: null });
+  ({ id: `e${++seq}`, amount: rs(amount), categoryId, note: '', mode: 'upi', accountId: null, date, createdAt: seq, recurringId: null, time: null });
 const rule = (start: string, unit: RepeatUnit, every = 1, amount = 8000, over: Partial<Recurring> = {}): Recurring =>
   ({ id: `r${++seq}`, name: 'Rent', amount: rs(amount), categoryId: 'rent', mode: 'upi', accountId: null, start, repeat: { unit, every }, paused: false, createdAt: seq, processedThrough: null, ...over });
 
@@ -169,7 +170,37 @@ test('category totals add up to the month total', () => {
   assert.equal(B.total(cats), B.total(es));
 });
 
+// ---------- time ----------
+test('clock time is 24-hour and local', () => {
+  assert.equal(D.clockTime(new Date(2026, 11, 25, 4, 8)), '04:08');
+  assert.equal(D.clockTime(new Date(2026, 11, 25, 23, 59)), '23:59');
+  for (const good of ['00:00', '09:30', '23:59']) assert.ok(D.isClockTime(good));
+  for (const bad of ['24:00', '9:30', '12:60', '', null, 5]) assert.ok(!D.isClockTime(bad));
+});
+test('latest first: by day, then time, with untimed expenses last in their day', () => {
+  const at = (date: string, time: string | null, createdAt: number): Entry => ({ ...entry(1, date), time, createdAt });
+  const list = [at('2026-12-24', '23:00', 9), at('2026-12-25', null, 8), at('2026-12-25', '09:15', 1), at('2026-12-25', '18:40', 2), at('2026-12-25', '09:15', 3)];
+  assert.deepEqual(newestFirst(list).map((e) => [e.date.slice(8), e.time, e.createdAt]), [['25', '18:40', 2], ['25', '09:15', 3], ['25', '09:15', 1], ['25', null, 8], ['24', '23:00', 9]]);
+});
+test('expenses from older versions get the time they were logged, when that is known', () => {
+  const { time: _, ...old } = { ...entry(5, '2026-12-25'), createdAt: new Date(2026, 11, 25, 4, 48).getTime() };
+  assert.equal(withTime(old).time, '04:48');
+  assert.equal(withTime({ ...old, date: '2026-12-20' }).time, null); // logged later for an earlier day
+  assert.equal(withTime({ ...old, recurringId: 'r' }).time, null);
+  assert.equal(withTime({ ...old, time: '10:00' }).time, '10:00');
+  assert.equal(withTime({ ...old, time: null }).time, null);
+});
+test('recurring expenses are added without a time', () => {
+  assert.equal(R.catchUp([rule('2026-12-25', 'month')], '2026-12-25').entries[0]!.time, null);
+});
+
 // ---------- backup ----------
+test('a backup made before 1.2.0 still imports', () => {
+  const e = { ...entry(5, '2026-12-25'), createdAt: new Date(2026, 11, 25, 7, 5).getTime() };
+  const file = JSON.parse(makeBackup({ ...emptyData(), entries: [e] })); delete file.data.entries[0].time;
+  const back = parseBackup(JSON.stringify(file));
+  assert.ok(back.ok); assert.equal(back.data.entries[0]!.time, '07:05');
+});
 test('backup round trip keeps everything', () => {
   const data = emptyData();
   data.settings.onboarded = true;

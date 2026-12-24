@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { IoCloseCircle, IoSearch } from 'react-icons/io5';
 import { inMonth, total } from '../lib/budget.ts';
 import { dayLabel, monthLabel } from '../lib/dates.ts';
+import { newestFirst } from '../lib/entries.ts';
 import { useAccounts, useCategories } from '../lib/look.ts';
 import { formatINR } from '../lib/money.ts';
 import { useStore } from '../lib/store.ts';
@@ -10,7 +11,7 @@ import { EntryRow } from '../ui/EntryRow.tsx';
 import { Empty } from '../ui/List.tsx';
 import { Page } from '../ui/Page.tsx';
 import { useUI } from '../ui/nav.ts';
-import { MonthButtons, newestFirst } from './Home.tsx';
+import { MonthButtons } from './Home.tsx';
 
 const LIMIT = 200;
 

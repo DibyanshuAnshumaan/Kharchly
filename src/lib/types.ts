@@ -16,6 +16,8 @@ export interface Account { id: string; name: string; order: number; archived: bo
 export interface Entry {
   id: string; amount: Paise; categoryId: string; note: string;
   mode: Mode; accountId: string | null; date: ISODate; createdAt: number;
+  /** 'HH:MM'. Empty for recurring expenses, which are added for a day and not a moment. */
+  time: string | null;
   /** Set when a recurring expense added this entry. */
   recurringId: string | null;
 }

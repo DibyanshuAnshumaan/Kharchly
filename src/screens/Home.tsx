@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { IoChevronBack, IoChevronForward, IoInformationCircleOutline } from 'react-icons/io5';
 import { budgetFor, inMonth, safeToSpend, total, type SafeToSpend } from '../lib/budget.ts';
 import { dayLabel, endOfMonth, monthLabel, monthName, monthOf, shiftMonth, shortDate, type MonthKey } from '../lib/dates.ts';
+import { newestFirst } from '../lib/entries.ts';
 import { useCategories } from '../lib/look.ts';
 import { formatINR } from '../lib/money.ts';
 import { useStore } from '../lib/store.ts';
@@ -9,20 +10,17 @@ import { CategoryChart } from '../ui/Chart.tsx';
 import { EntryRow } from '../ui/EntryRow.tsx';
 import { Badge, BigButton, Empty, Group, Row } from '../ui/List.tsx';
 import { Page } from '../ui/Page.tsx';
-import { Sheet, SheetBody, TextButton, useCloseSheet } from '../ui/Sheet.tsx';
+import { DoneButton, Sheet, SheetBody, TextButton } from '../ui/Sheet.tsx';
 import { useUI } from '../ui/nav.ts';
 import { BudgetSheet } from './Settings.tsx';
-
-export const newestFirst = <T extends { date: string; createdAt: number }>(rows: T[]): T[] =>
-  [...rows].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.createdAt - a.createdAt));
 
 export function MonthButtons({ month, onChange }: { month: MonthKey; onChange: (m: MonthKey) => void }) {
   const { today, data } = useStore();
   const now = monthOf(today);
   const first = data.entries.reduce((m, e) => (monthOf(e.date) < m ? monthOf(e.date) : m), now);
-  const cls = 'flex size-11 items-center justify-center rounded-full text-[22px] text-tint active:opacity-40 disabled:text-second disabled:opacity-35';
+  const cls = 'flex size-11 items-center justify-center rounded-full text-[21px] active:opacity-40 disabled:opacity-30';
   return (
-    <div className="flex">
+    <div className="glass-flat flex rounded-full px-0.5">
       <button type="button" className={cls} disabled={month <= first} aria-label={`Show ${monthLabel(shiftMonth(month, -1))}`} onClick={() => onChange(shiftMonth(month, -1))}><IoChevronBack aria-hidden /></button>
       <button type="button" className={cls} disabled={month >= now} aria-label={`Show ${monthLabel(shiftMonth(month, 1))}`} onClick={() => onChange(shiftMonth(month, 1))}><IoChevronForward aria-hidden /></button>
     </div>
@@ -49,7 +47,7 @@ export function Home() {
 
   return (
     <Page title={title} trailing={<MonthButtons month={month} onChange={(m) => setPicked(m === now ? null : m)} />}>
-      <section key={month} className="animate-rise mb-7 rounded-[28px] bg-cell p-5">
+      <section key={month} className="mb-7 rounded-[28px] bg-cell p-5">
         {safe ? <Hero safe={safe} today={today} onMath={() => setMathOpen(true)} /> : (
           <>
             <h2 className="text-sub text-second">Spent in {monthName(month)}</h2>
@@ -142,7 +140,7 @@ function BudgetBar({ budget, spent, held }: { budget: number; spent: number; hel
   const label = `${formatINR(spent)} spent${held ? `, ${formatINR(held)} in bills still due` : ''}, of a ${formatINR(budget)} budget`;
   return (
     <div role="img" aria-label={label} className="mt-4 flex h-2.5 gap-0.5 overflow-hidden rounded-full">
-      {spent > 0 && <span className={`grow min-w-1.5 ${spent > budget ? 'bg-danger' : 'bg-tint'}`} style={{ width: `${(spent / whole) * 100}%` }} />}
+      {spent > 0 && <span className={`min-w-1.5 ${spent > budget ? 'bg-danger' : 'bg-tint'}`} style={{ width: `${(spent / whole) * 100}%` }} />}
       {held > 0 && <span className="min-w-1.5 bg-tintsoft" style={{ width: `${(held / whole) * 100}%` }} />}
       <span className="flex-1 bg-fill" />
     </div>
@@ -151,7 +149,7 @@ function BudgetBar({ budget, spent, held }: { budget: number; spent: number; hel
 
 function MathSheet({ safe, today, onClose, onBudget }: { safe: SafeToSpend; today: string; onClose: () => void; onBudget: () => void }) {
   return (
-    <Sheet title="Safe to Spend" onClose={onClose} leading={<span />} trailing={<Done />}>
+    <Sheet title="Safe to Spend" onClose={onClose} leading={<span />} trailing={<DoneButton />}>
       <SheetBody>
         <Group>
           <Row title="Monthly budget" value={formatINR(safe.budget)} onClick={onBudget} chevron />
@@ -172,4 +170,3 @@ function MathSheet({ safe, today, onClose, onBudget }: { safe: SafeToSpend; toda
     </Sheet>
   );
 }
-function Done() { return <TextButton strong onClick={useCloseSheet()}>Done</TextButton>; }

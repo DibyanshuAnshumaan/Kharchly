@@ -26,32 +26,46 @@ export const newId = (): string => {
 const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('kharchly');
 if (channel) channel.onmessage = () => { void refresh(); };
 
-export async function refresh(): Promise<void> {
-  const today = todayISO();
+// Everything that touches storage runs one after another, in the order it was asked for.
+let queue: Promise<unknown> = Promise.resolve();
+const inOrder = <T>(job: () => Promise<T>): Promise<T> => { const run = queue.then(job); queue = run.catch(() => {}); return run; };
+/** Changes already on screen that storage hasn't confirmed yet. */
+const pending = new Set<(d: Data) => Data>();
+
+export async function refresh(): Promise<boolean> {
   try {
-    const { data, added } = await db.loadAndCatchUp(today);
-    set({ status: 'ready', today, data });
+    const today = todayISO();
+    const { data, added } = await inOrder(() => db.loadAndCatchUp(today));
+    set({ status: 'ready', today, data: [...pending].reduce((d, change) => change(d), data) });
     if (added.length) {
       channel?.postMessage(1);
       const sum = added.reduce((n, e) => n + e.amount, 0);
       toast(added.length === 1 ? `Added ${added[0]!.note}, ${formatINR(sum)}` : `Added ${added.length} recurring expenses, ${formatINR(sum)}`);
     }
+    return true;
   } catch (e) {
     console.error(e);
     if (state.status !== 'ready') set({ status: 'failed' });
+    return false;
   }
 }
 
-/** Saves to the phone first, then updates the screen. Returns false, and says so, if it could not save. */
+let askedToKeep = false;
+/** Updates the screen at once and saves behind it. If saving fails, the screen goes back to what is stored. */
 async function commit(ops: db.Op[], change: (d: Data) => Data): Promise<boolean> {
-  try { await db.write(ops); } catch (e) {
+  const before = state.data;
+  pending.add(change);
+  set({ data: change(before) });
+  try { await inOrder(() => db.write(ops)); } catch (e) {
     console.error(e);
-    toast("Couldn't save. Check that your iPhone has free storage, then try again.");
+    pending.delete(change);
+    if (!(await refresh())) set({ data: before });
+    toast("Couldn't save that. Check that your iPhone has free storage, then try again.");
     return false;
   }
-  set({ data: change(state.data) });
+  pending.delete(change);
   channel?.postMessage(1);
-  void navigator.storage?.persist?.().catch(() => {});
+  if (!askedToKeep) { askedToKeep = true; void navigator.storage?.persist?.().catch(() => {}); }
   return true;
 }
 
@@ -71,7 +85,7 @@ export const setBudget = (amount: Paise): Promise<boolean> =>
   patchSettings({ budgets: withBudget(state.data.settings.budgets, monthOf(state.today), amount) });
 
 // ----- expenses -----
-export type EntryDraft = { amount: Paise; categoryId: string; note: string; mode: Mode; accountId: string | null; date: ISODate };
+export type EntryDraft = { amount: Paise; categoryId: string; note: string; mode: Mode; accountId: string | null; date: ISODate; time: string | null };
 /** A new expense also becomes the starting point for the next one: same payment mode, same account. */
 export function addEntry(draft: EntryDraft): Promise<boolean> {
   const entry: Entry = { ...draft, id: newId(), createdAt: Date.now(), recurringId: null };
@@ -141,7 +155,7 @@ function download(file: File, name: string) {
 }
 export { parseBackup };
 export async function restore(data: Data): Promise<boolean> {
-  try { await db.replaceAll(data); } catch (e) { console.error(e); return false; }
+  try { await inOrder(() => db.replaceAll(data)); } catch (e) { console.error(e); return false; }
   channel?.postMessage(1);
   await refresh();
   return true;

@@ -15,7 +15,7 @@ export function CategoryChart({ entries, onPick }: { entries: Entry[]; onPick: (
   const shown = all || rows.length <= 6 ? rows : rows.slice(0, 5);
   return (
     <>
-      {shown.map(({ categoryId, amount }, i) => {
+      {shown.map(({ categoryId, amount }) => {
         const c = find(categoryId);
         const share = (amount / sum) * 100;
         const percent = share < 1 ? 'Under 1%' : `${Math.round(share)}%`;
@@ -26,7 +26,7 @@ export function CategoryChart({ entries, onPick }: { entries: Entry[]; onPick: (
             <span className="min-w-0 flex-1">
               <span className="flex items-baseline gap-2"><span className="min-w-0 flex-1 truncate">{c.name}</span><span className="tabular-nums">{formatINR(amount)}</span></span>
               <span className="mt-1.5 flex items-center gap-3">
-                <span className="min-w-0 flex-1"><span className={`grow block h-2 min-w-2 rounded-full ${bgOf[c.color]}`} style={{ width: `${(amount / most) * 100}%`, animationDelay: `${i * 45}ms` }} /></span>
+                <span className="min-w-0 flex-1"><span className={`block h-2 min-w-2 rounded-full ${bgOf[c.color]}`} style={{ width: `${(amount / most) * 100}%` }} /></span>
                 <span className="w-[4.6em] shrink-0 text-right text-foot text-second tabular-nums">{percent}</span>
               </span>
             </span>

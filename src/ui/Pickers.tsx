@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { IoAdd, IoCalendarOutline } from 'react-icons/io5';
-import { dayLabel, isISODate, type ISODate } from '../lib/dates.ts';
+import { clockTime, dayLabel, isClockTime, isISODate, type ISODate } from '../lib/dates.ts';
 import { bgOf, useAccounts, useCategories } from '../lib/look.ts';
 import { useStore } from '../lib/store.ts';
 import { MODES, type Mode } from '../lib/types.ts';
@@ -8,7 +8,7 @@ import { AccountSheet, CategorySheet } from '../screens/Manage.tsx';
 import { Segmented } from './List.tsx';
 import { Glyph } from './icons.tsx';
 
-export function CategoryPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+export const CategoryPicker = memo(({ value, onChange }: { value: string; onChange: (id: string) => void }) => {
   const { active, find } = useCategories();
   const [adding, setAdding] = useState(false);
   const chosen = value ? find(value) : null;
@@ -20,7 +20,7 @@ export function CategoryPicker({ value, onChange }: { value: string; onChange: (
         return (
           <button key={c.id} type="button" aria-pressed={on} onClick={() => onChange(c.id)}
             className="flex w-[59px] shrink-0 snap-start flex-col items-center gap-1 rounded-[16px] py-1 active:opacity-60">
-            <span className={`flex size-11 items-center justify-center rounded-full text-[21px] transition-[background-color,color,box-shadow] duration-200 ${on ? `${bgOf[c.color]} text-white shadow-[0_0_0_2.5px_var(--bg),0_0_0_4.5px_var(--label)]` : 'bg-fill text-label'}`}><Glyph name={c.icon} /></span>
+            <span className={`flex size-11 items-center justify-center rounded-full text-[21px] ${on ? `${bgOf[c.color]} text-white shadow-[0_0_0_2.5px_var(--bg),0_0_0_4.5px_var(--label)]` : 'bg-fill text-label'}`}><Glyph name={c.icon} /></span>
             <span className={`w-full truncate text-center text-[11.5px] leading-4 ${on ? 'font-semibold' : 'text-second'}`}>{c.name}</span>
           </button>
         );
@@ -32,9 +32,9 @@ export function CategoryPicker({ value, onChange }: { value: string; onChange: (
       {adding && <CategorySheet onClose={() => setAdding(false)} onSaved={onChange} />}
     </div>
   );
-}
+});
 
-export function PaymentPicker({ mode, accountId, onChange }: { mode: Mode; accountId: string | null; onChange: (mode: Mode, accountId: string | null) => void }) {
+export const PaymentPicker = memo(({ mode, accountId, onChange }: { mode: Mode; accountId: string | null; onChange: (mode: Mode, accountId: string | null) => void }) => {
   const { active, find } = useAccounts();
   const last = useStore().data.settings.lastAccount;
   const [adding, setAdding] = useState(false);
@@ -60,7 +60,7 @@ export function PaymentPicker({ mode, accountId, onChange }: { mode: Mode; accou
       {adding && <AccountSheet onClose={() => setAdding(false)} onSaved={(id) => onChange(mode, id)} />}
     </div>
   );
-}
+});
 
 /** Opens the iPhone's own date picker. */
 export function DatePill({ value, max, onChange, label = 'Date', format }: { value: ISODate; max?: ISODate; onChange: (d: ISODate) => void; label?: string; format?: (d: ISODate) => string }) {
@@ -71,6 +71,24 @@ export function DatePill({ value, max, onChange, label = 'Date', format }: { val
       <input type="date" aria-label={label} value={value} max={max} required
         onClick={(e: any) => { if (matchMedia('(pointer: fine)').matches) try { e.currentTarget.showPicker?.(); } catch { /* not allowed here: type the date instead */ } }}
         onChange={(e: any) => { const v = e.target.value; if (isISODate(v)) onChange(max && v > max ? max : v); }}
+        className="clear-date absolute inset-0 size-full text-[17px] opacity-0" />
+    </span>
+  );
+}
+
+/** Date and time together, in the iPhone's own picker. Nothing later than now. */
+export function WhenPill({ date, time, onChange }: { date: ISODate; time: string | null; onChange: (date: ISODate, time: string) => void }) {
+  const { today } = useStore();
+  return (
+    <span className="relative flex min-h-11 shrink-0 items-center has-focus-visible:rounded-full has-focus-visible:outline-3 has-focus-visible:outline-tint">
+      <span className="flex h-11 items-center rounded-full bg-fill px-4 text-sub font-medium">{dayLabel(date, today)}{time && <span className="ml-1.5 text-second tabular-nums">{time}</span>}</span>
+      <input type="datetime-local" aria-label="Date and time" value={`${date}T${time ?? '12:00'}`} max={`${today}T23:59`} required
+        onClick={(e: any) => { if (matchMedia('(pointer: fine)').matches) try { e.currentTarget.showPicker?.(); } catch { /* not allowed here: type it instead */ } }}
+        onChange={(e: any) => {
+          const [d = '', t = ''] = String(e.target.value).split('T');
+          const clock = t.slice(0, 5);
+          if (isISODate(d) && isClockTime(clock)) onChange(d > today ? today : d, d > today ? clockTime() : clock);
+        }}
         className="clear-date absolute inset-0 size-full text-[17px] opacity-0" />
     </span>
   );

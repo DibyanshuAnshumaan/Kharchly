@@ -12,14 +12,14 @@ A private expense tracker for iPhone that works offline and feels like a native 
 
 ## What it does
 
-- **Quick Add:** a large number pad that remembers your last payment mode and bank account
+- **Quick Add:** a large number pad that fills in the date and time, and remembers your last payment mode and bank account
 - **Safe to spend:** how much you can spend each day for the rest of the month, after holding back bills that are still due
 - **Recurring expenses:** rent, subscriptions and 28-day or 84-day recharges are added on their due dates, including any missed while the app was closed
 - **Monthly summary:** total spent, budget left and spending by category
 - **History:** search every expense, tap to edit, swipe to delete, with undo
 - **Savings goals:** a target, a progress bar, and money added or withdrawn
 - **Backup:** export and import everything as one JSON file
-- **iPhone details:** light and dark mode, Text Size support, and Indian number format (₹1,23,456)
+- **iPhone details:** a Liquid Glass look, light and dark mode, Text Size support, and Indian number format (₹1,23,456)
 
 ## How it works
 
@@ -30,6 +30,7 @@ A private expense tracker for iPhone that works offline and feels like a native 
 | A bill due on the 31st in a short month | Each date is counted from the first due date: 31 Jan, 28 Feb, 31 Mar |
 | Web apps can't run while closed on iPhone | The app catches up on missed bills when it opens |
 | The same bill being added twice | Checking and adding happen in one database transaction |
+| The iPhone keyboard covering fields in an installed web app | The app remembers the full screen height and lifts the field above the keyboard |
 | No internet connection | A service worker keeps a full copy of the app on the phone |
 
 **Built with:** React, TypeScript, Tailwind CSS, IndexedDB, esbuild

@@ -1,0 +1,72 @@
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { IoBackspaceOutline } from 'react-icons/io5';
+import { formatTyped, paiseToTyped, pressKey, typedToPaise, type PadKey, type Paise } from '../lib/money.ts';
+
+const KEYS: PadKey[] = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'];
+
+/** The typed amount, plus the pad and the real keyboard that change it. */
+export function useAmount(start: Paise) {
+  const [raw, setRaw] = useState(paiseToTyped(start));
+  const [untouched, setUntouched] = useState(start > 0); // the first digit replaces the old amount
+  const fresh = useRef(start > 0);
+  const press = useCallback((key: PadKey) => {
+    const replace = fresh.current && key !== 'back';
+    fresh.current = false;
+    setUntouched(false);
+    setRaw((r) => pressKey(replace ? '' : r, key));
+  }, []);
+  const clear = useCallback(() => { fresh.current = false; setUntouched(false); setRaw(''); }, []);
+  return { raw, untouched, press, clear, amount: typedToPaise(raw) };
+}
+
+/** Lets a real keyboard type into the pad of the front sheet. Put the returned ref on something inside that sheet. */
+export function useTypedKeys(press: (k: PadKey) => void, enter: () => void) {
+  const inside = useRef<HTMLDivElement>(null);
+  const latest = useRef(enter); latest.current = enter;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      const front = [...document.querySelectorAll('dialog[open]')].at(-1);
+      if (e.metaKey || e.ctrlKey || e.altKey || el.matches('input:not([type=radio])') || inside.current?.closest('dialog') !== front) return;
+      if (/^[0-9.]$/.test(e.key)) press(e.key as PadKey);
+      else if (e.key === 'Backspace') press('back');
+      else if (e.key === 'Enter' && el.tagName !== 'BUTTON') latest.current();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  return inside;
+}
+
+export function AmountDisplay({ raw, untouched }: { raw: string; untouched: boolean }) {
+  const shown = formatTyped(raw);
+  const size = shown.length > 10 ? 'text-[38px]' : shown.length > 7 ? 'text-[48px]' : 'text-[60px]';
+  return (
+    <output aria-label="Amount" aria-live="polite" className={`${size} rounded-[18px] px-3 leading-none font-semibold tracking-tight ${raw ? '' : 'text-second/60'} ${untouched ? 'bg-fill' : ''}`}>
+      <span className="mr-0.5 align-[0.14em] text-[0.62em] font-medium">₹</span>{shown}
+    </output>
+  );
+}
+
+export const AmountPad = memo(({ press, clear, className = '' }: { press: (k: PadKey) => void; clear: () => void; className?: string }) => (
+  <div className={`grid touch-manipulation grid-cols-3 grid-rows-4 gap-1.5 ${className}`}>
+    {KEYS.map((k) => <PadButton key={k} k={k} press={press} clear={clear} />)}
+  </div>
+));
+
+/** Reacts as the finger lands, so fast typing with two thumbs never drops a digit. */
+function PadButton({ k, press, clear }: { k: PadKey; press: (k: PadKey) => void; clear: () => void }) {
+  const hold = useRef(0);
+  const stop = () => clearTimeout(hold.current);
+  return (
+    <button type="button" aria-label={k === 'back' ? 'Delete digit' : k === '.' ? 'Decimal point' : k}
+      onPointerDown={(e: any) => { if (e.button !== 0) return; press(k); if (k === 'back') hold.current = window.setTimeout(clear, 500); }}
+      onPointerUp={stop} onPointerCancel={stop} onPointerLeave={stop}
+      onClick={(e: any) => { if (e.detail === 0) press(k); }}
+      className="flex min-h-11 touch-manipulation items-center justify-center rounded-[20px] bg-cell text-[26px] font-medium active:bg-fill2">
+      {k === 'back' ? <IoBackspaceOutline aria-hidden /> : k}
+    </button>
+  );
+}
