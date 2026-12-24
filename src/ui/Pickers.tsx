@@ -1,0 +1,77 @@
+import { useState } from 'react';
+import { IoAdd, IoCalendarOutline } from 'react-icons/io5';
+import { dayLabel, isISODate, type ISODate } from '../lib/dates.ts';
+import { bgOf, useAccounts, useCategories } from '../lib/look.ts';
+import { useStore } from '../lib/store.ts';
+import { MODES, type Mode } from '../lib/types.ts';
+import { AccountSheet, CategorySheet } from '../screens/Manage.tsx';
+import { Segmented } from './List.tsx';
+import { Glyph } from './icons.tsx';
+
+export function CategoryPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const { active, find } = useCategories();
+  const [adding, setAdding] = useState(false);
+  const chosen = value ? find(value) : null;
+  const shown = chosen?.archived && chosen.id ? [chosen, ...active] : active; // editing something in a removed category
+  return (
+    <div role="group" aria-label="Category" className="no-bar -mx-4 flex snap-x scroll-px-3 gap-0.5 overflow-x-auto px-3">
+      {shown.map((c) => {
+        const on = c.id === value;
+        return (
+          <button key={c.id} type="button" aria-pressed={on} onClick={() => onChange(c.id)}
+            className="flex w-[59px] shrink-0 snap-start flex-col items-center gap-1 rounded-[16px] py-1 active:opacity-60">
+            <span className={`flex size-11 items-center justify-center rounded-full text-[21px] transition-[background-color,color,box-shadow] duration-200 ${on ? `${bgOf[c.color]} text-white shadow-[0_0_0_2.5px_var(--bg),0_0_0_4.5px_var(--label)]` : 'bg-fill text-label'}`}><Glyph name={c.icon} /></span>
+            <span className={`w-full truncate text-center text-[11.5px] leading-4 ${on ? 'font-semibold' : 'text-second'}`}>{c.name}</span>
+          </button>
+        );
+      })}
+      <button type="button" onClick={() => setAdding(true)} aria-label="New category" className="flex w-[59px] shrink-0 snap-start flex-col items-center gap-1 py-1 active:opacity-60">
+        <span className="flex size-11 items-center justify-center rounded-full border border-dashed border-second/60 text-[22px] text-second"><IoAdd aria-hidden /></span>
+        <span className="text-[11.5px] leading-4 text-second">New</span>
+      </button>
+      {adding && <CategorySheet onClose={() => setAdding(false)} onSaved={onChange} />}
+    </div>
+  );
+}
+
+export function PaymentPicker({ mode, accountId, onChange }: { mode: Mode; accountId: string | null; onChange: (mode: Mode, accountId: string | null) => void }) {
+  const { active, find } = useAccounts();
+  const last = useStore().data.settings.lastAccount;
+  const [adding, setAdding] = useState(false);
+  const usable = (id: string | null) => (id && active.some((a) => a.id === id) ? id : null);
+  const chosen = find(accountId);
+  const shown = chosen?.archived ? [chosen, ...active] : active;
+  return (
+    <div>
+      <Segmented label="Payment mode" value={mode} options={MODES} onChange={(m) => onChange(m, m === 'cash' ? null : usable(last[m]) ?? usable(accountId) ?? active[0]?.id ?? null)} />
+      <div role="group" aria-label="Bank account" aria-hidden={mode === 'cash'} className={`no-bar -mx-4 mt-1 flex gap-2 overflow-x-auto px-4 transition-opacity duration-200 ${mode === 'cash' ? 'invisible opacity-0' : ''}`}>
+        {shown.map((a) => {
+          const on = a.id === accountId;
+          return (
+            <button key={a.id} type="button" aria-pressed={on} onClick={() => onChange(mode, on ? null : a.id)} className="flex min-h-11 shrink-0 items-center active:opacity-60">
+              <span className={`flex h-[34px] max-w-44 items-center rounded-full px-3.5 text-sub transition-colors duration-200 ${on ? 'bg-label font-semibold text-bg' : 'bg-fill'}`}><span className="truncate">{a.name}</span></span>
+            </button>
+          );
+        })}
+        {!shown.length && (
+          <button type="button" onClick={() => setAdding(true)} className="flex min-h-11 shrink-0 items-center gap-1 text-sub text-tint active:opacity-40"><IoAdd className="text-[18px]" aria-hidden />Add a bank account</button>
+        )}
+      </div>
+      {adding && <AccountSheet onClose={() => setAdding(false)} onSaved={(id) => onChange(mode, id)} />}
+    </div>
+  );
+}
+
+/** Opens the iPhone's own date picker. */
+export function DatePill({ value, max, onChange, label = 'Date', format }: { value: ISODate; max?: ISODate; onChange: (d: ISODate) => void; label?: string; format?: (d: ISODate) => string }) {
+  const { today } = useStore();
+  return (
+    <span className="relative flex min-h-11 shrink-0 items-center has-focus-visible:rounded-full has-focus-visible:outline-3 has-focus-visible:outline-tint">
+      <span className="flex h-[34px] items-center gap-1.5 rounded-full bg-fill px-3.5 text-sub font-medium"><IoCalendarOutline className="text-[16px]" aria-hidden />{(format ?? ((d) => dayLabel(d, today)))(value)}</span>
+      <input type="date" aria-label={label} value={value} max={max} required
+        onClick={(e: any) => { if (matchMedia('(pointer: fine)').matches) try { e.currentTarget.showPicker?.(); } catch { /* not allowed here: type the date instead */ } }}
+        onChange={(e: any) => { const v = e.target.value; if (isISODate(v)) onChange(max && v > max ? max : v); }}
+        className="clear-date absolute inset-0 size-full text-[17px] opacity-0" />
+    </span>
+  );
+}

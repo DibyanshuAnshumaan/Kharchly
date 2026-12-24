@@ -1,0 +1,102 @@
+@import 'tailwindcss';
+
+@theme {
+  --spacing: 4px;
+  --font-sans: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  /* Apple text styles. 1rem is Body (17pt) and follows the iPhone's own Text Size setting. */
+  --text-large: 2rem;       --text-large--line-height: 1.2;
+  --text-title: 1.294rem;   --text-title--line-height: 1.27;
+  --text-section: 1.177rem; --text-section--line-height: 1.25;
+  --text-body: 1rem;        --text-body--line-height: 1.3;
+  --text-sub: 0.882rem;     --text-sub--line-height: 1.33;
+  --text-foot: 0.765rem;    --text-foot--line-height: 1.38;
+  --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
+  --animate-rise: rise 420ms var(--ease-ios) both;
+  --animate-push: push 380ms var(--ease-ios) both;
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes push { from { opacity: 0; transform: translateX(48px); } }
+}
+@theme inline {
+  --color-bg: var(--bg); --color-cell: var(--cell); --color-label: var(--label); --color-second: var(--second);
+  --color-line: var(--line); --color-fill: var(--fill); --color-fill2: var(--fill2); --color-press: var(--press);
+  --color-tint: var(--tint); --color-ontint: var(--ontint); --color-tintsoft: var(--tintsoft); --color-danger: var(--danger);
+  --color-bar: var(--bar); --color-thumb: var(--thumb);
+  --color-c-blue: var(--c-blue); --color-c-orange: var(--c-orange); --color-c-aqua: var(--c-aqua); --color-c-yellow: var(--c-yellow);
+  --color-c-magenta: var(--c-magenta); --color-c-green: var(--c-green); --color-c-violet: var(--c-violet); --color-c-red: var(--c-red);
+}
+
+:root {
+  color-scheme: light dark;
+  --bg: #f2f2f7; --cell: #ffffff; --label: #000000; --second: #66666b; --line: rgb(60 60 67 / 0.16);
+  --fill: rgb(118 118 128 / 0.12); --fill2: rgb(118 118 128 / 0.2); --press: rgb(118 118 128 / 0.16);
+  --tint: #1e7e37; --ontint: #ffffff; --tintsoft: rgb(30 126 55 / 0.32); --danger: #c9001a;
+  --bar: rgb(255 255 255 / 0.8); --bar-edge: rgb(255 255 255 / 0.7); --thumb: #ffffff;
+  --c-blue: #257de0; --c-orange: #f47230; --c-aqua: #00a98a; --c-yellow: #e09600;
+  --c-magenta: #e5609a; --c-green: #008a17; --c-violet: #6a4ce2; --c-red: #ec4647;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #000000; --cell: #1c1c1e; --label: #ffffff; --second: #a0a0a8; --line: rgb(84 84 88 / 0.6);
+    --fill: rgb(118 118 128 / 0.26); --fill2: rgb(118 118 128 / 0.4); --press: rgb(118 118 128 / 0.3);
+    --tint: #30d158; --ontint: #00220a; --tintsoft: rgb(48 209 88 / 0.36); --danger: #ff6961;
+    --bar: rgb(40 40 43 / 0.8); --bar-edge: rgb(255 255 255 / 0.12); --thumb: #636366;
+    --c-blue: #338ced; --c-orange: #e76624; --c-aqua: #00a888; --c-yellow: #d28e05;
+    --c-magenta: #e24d8b; --c-green: #0aac23; --c-violet: #7f69ea; --c-red: #eb6263;
+  }
+  dialog { --bg: #1c1c1e; --cell: #2c2c2e; }
+}
+
+@layer base {
+  html { font-size: 17px; font-family: var(--font-sans); -webkit-text-size-adjust: 100%; background: var(--bg); overscroll-behavior-y: auto; }
+  body { background: var(--bg); color: var(--label); font-size: 1rem; line-height: 1.3; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-font-smoothing: antialiased; }
+  input { -webkit-user-select: text; user-select: text; }
+  input::placeholder { color: var(--second); opacity: 0.75; }
+  button, a, label, select { touch-action: manipulation; cursor: pointer; }
+  :focus-visible { outline: 3px solid color-mix(in srgb, var(--tint) 60%, transparent); outline-offset: 2px; }
+  [tabindex='-1']:focus-visible { outline: none; }
+  html:has(dialog[open]) { overflow: hidden; }
+}
+/* iPhone and iPad only: follow the person's Text Size setting. */
+@supports (-webkit-touch-callout: none) and (font: -apple-system-body) {
+  html { font: -apple-system-body; font-family: var(--font-sans); }
+}
+
+/* ---------- translucent bars ---------- */
+@utility glass {
+  background: var(--bar);
+  backdrop-filter: blur(22px) saturate(180%);
+  box-shadow: inset 0 0 0 0.5px var(--bar-edge), 0 0 0 0.5px rgb(0 0 0 / 0.06), 0 8px 28px rgb(0 0 0 / 0.12);
+}
+/* Written out in full: older Safari ignores a blur that comes from a CSS variable. */
+@utility navglass {
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
+  backdrop-filter: blur(22px) saturate(180%);
+}
+@utility tabbar-pos { bottom: max(14px, calc(env(safe-area-inset-bottom) - 12px)); }
+@utility pb-tabbar { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
+
+/* ---------- sheets and alerts ---------- */
+dialog { margin: 0; padding: 0; border: 0; background: transparent; color: inherit; width: 100vw; height: 100dvh; max-width: none; max-height: none; overflow: hidden; }
+dialog::backdrop { background: rgb(0 0 0 / 0.36); animation: fade 300ms both; }
+dialog[data-closing]::backdrop { animation: fade 260ms reverse both; }
+.sheet { animation: sheet-in 440ms cubic-bezier(0.32, 0.72, 0, 1) both; }
+dialog[data-closing] .sheet { animation: none; transition: transform 280ms cubic-bezier(0.32, 0.72, 0, 1); transform: translateY(105%) !important; }
+.alert { animation: alert-in 260ms cubic-bezier(0.32, 0.72, 0, 1) both; }
+dialog[data-closing] .alert { animation: none; transition: opacity 160ms; opacity: 0; }
+@keyframes sheet-in { from { transform: translateY(100%); } }
+@keyframes alert-in { from { opacity: 0; transform: scale(1.12); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes grow { from { transform: scaleX(0); } }
+.grow { transform-origin: left; animation: grow 700ms cubic-bezier(0.32, 0.72, 0, 1) both; }
+
+.no-bar { scrollbar-width: none; }
+.no-bar::-webkit-scrollbar { display: none; }
+.clear-date::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, dialog::backdrop { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass { background: var(--cell); backdrop-filter: none; }
+  .navglass { background: var(--bg); backdrop-filter: none; }
+}

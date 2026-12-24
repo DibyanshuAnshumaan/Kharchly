@@ -1,0 +1,64 @@
+# Kharchly
+
+A private expense tracker for iPhone that works offline and feels like a native app. No login, no server and no ads: everything you enter stays on your own phone.
+
+![Kharchly screens: Home, Quick Add, History, Goals and dark mode](screenshots/preview.png)
+
+*The data in the screenshots is made up.*
+
+## What it does
+
+- **Quick Add:** a large number pad that remembers your last payment mode and bank account
+- **Safe to spend:** how much you can spend each day for the rest of the month, after holding back bills that are still due
+- **Recurring expenses:** rent, subscriptions and 28-day or 84-day recharges are added on their due dates, including any missed while the app was closed
+- **Monthly summary:** total spent, budget left and spending by category
+- **History:** search every expense, tap to edit, swipe to delete, with undo
+- **Savings goals:** a target, a progress bar, and money added or withdrawn
+- **Backup:** export and import everything as one JSON file
+- **iPhone details:** light and dark mode, Text Size support, and Indian number format (₹1,23,456)
+
+## How it works
+
+| Problem | Solution |
+|---|---|
+| Decimal rounding errors in money | Every amount is stored as a whole number of paise |
+| Dates shifting by a day between time zones | Dates are plain calendar dates, with no clock time attached |
+| A bill due on the 31st in a short month | Each date is counted from the first due date: 31 Jan, 28 Feb, 31 Mar |
+| Web apps can't run while closed on iPhone | The app catches up on missed bills when it opens |
+| The same bill being added twice | Checking and adding happen in one database transaction |
+| No internet connection | A service worker keeps a full copy of the app on the phone |
+
+**Built with:** React, TypeScript, Tailwind CSS, IndexedDB, esbuild
+
+## Install it on an iPhone
+
+Open the live site in Safari, tap **Share**, then **Add to Home Screen**. The live link is in the **About** box on this page.
+
+## Run it yourself
+
+Needs [Node.js](https://nodejs.org) 22 or later.
+
+```
+npm install
+npm test
+npm run build
+npm run serve
+```
+
+Then open http://localhost:4173.
+
+| Folder | What's inside |
+|---|---|
+| `src/lib` | Money, dates, budget, recurring expenses, backup and storage |
+| `src/screens`, `src/ui` | The screens and the shared iOS-style parts |
+| `tests` | Tests for the money, date, budget, recurring and backup logic |
+| `scripts` | Build tools and the app icon |
+| `docs` | The finished app, which Netlify publishes |
+
+## Versions
+
+Every release is listed in [CHANGELOG.md](CHANGELOG.md). The app shows its own version at the bottom of Settings. In 1.2.3, the last number goes up for a fix, the middle one for a new feature, and the first for a major change.
+
+## Credits
+
+The idea, features and rules are mine. The code was written with Claude, Anthropic's AI assistant. Icons are from [Ionicons](https://ionic.io/ionicons) (MIT licence).

@@ -1,0 +1,47 @@
+import { createHash } from 'node:crypto';
+import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import * as esbuild from 'esbuild';
+import { compile } from 'tailwindcss';
+import { makeImages } from './images.mjs';
+
+const require = createRequire(import.meta.url);
+const OUT = 'docs'; // the folder Netlify publishes
+const target = ['safari16.4'];
+const { version } = JSON.parse(await readFile('package.json', 'utf8'));
+await rm(OUT, { recursive: true, force: true });
+await mkdir(OUT, { recursive: true });
+await cp('public', OUT, { recursive: true });
+const launchTags = await makeImages(OUT);
+
+const walk = async (dir) => (await Promise.all((await readdir(dir, { withFileTypes: true })).map((f) => (f.isDirectory() ? walk(join(dir, f.name)) : [join(dir, f.name)])))).flat();
+
+// Styles: Tailwind makes only the classes the app uses.
+const words = new Set();
+for (const f of await walk('src')) if (/\.tsx?$/.test(f)) for (const w of (await readFile(f, 'utf8')).split(/[\s"'`]+/)) words.add(w);
+const css = await compile(await readFile('src/styles.css', 'utf8'), {
+  base: 'src',
+  loadStylesheet: async (id, base) => {
+    const path = id === 'tailwindcss' ? require.resolve('tailwindcss/index.css') : join(base, id);
+    return { path, base: dirname(path), content: await readFile(path, 'utf8') };
+  },
+});
+const styles = await esbuild.transform(css.build([...words]), { loader: 'css', minify: true, target });
+await writeFile(`${OUT}/app.css`, styles.code);
+
+// App
+await esbuild.build({
+  entryPoints: ['src/main.tsx'], outfile: `${OUT}/app.js`, bundle: true, minify: true, format: 'esm', target, jsx: 'automatic', legalComments: 'none',
+  define: { 'process.env.NODE_ENV': '"production"', __VERSION__: JSON.stringify(version) },
+});
+const html = (await readFile('src/index.html', 'utf8')).replace('<!--LAUNCH-->', launchTags);
+await writeFile(`${OUT}/index.html`, html);
+
+// Offline copy: any changed file gives a new version, and phones pick it up by themselves.
+const files = (await walk(OUT)).filter((f) => !f.includes('/launch/')).sort();
+const hash = createHash('sha256');
+for (const f of files) hash.update(f).update(await readFile(f));
+const list = ['./', ...files.map((f) => f.slice(OUT.length + 1)).filter((f) => f !== 'index.html')];
+await writeFile(`${OUT}/sw.js`, (await readFile('src/sw.js', 'utf8')).replace('__HASH__', hash.digest('hex').slice(0, 12)).replace('__FILES__', JSON.stringify(list)));
+for (const f of ['app.js', 'app.css']) console.log(f, Math.round((await readFile(`${OUT}/${f}`)).length / 1024) + ' KB');

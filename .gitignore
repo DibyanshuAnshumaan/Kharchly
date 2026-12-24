@@ -1,0 +1,4 @@
+node_modules
+.DS_Store
+# Never publish personal backups
+Kharchly backup*.json

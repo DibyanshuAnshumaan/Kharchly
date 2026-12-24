@@ -1,0 +1,5 @@
+# The finished app is already in docs, so Netlify only has to publish it.
+# Changes outside docs, such as this README, don't trigger a new deploy.
+[build]
+  base = "docs"
+  publish = "."
