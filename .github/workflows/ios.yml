@@ -23,7 +23,7 @@ jobs:
           ONLY=(); for t in $(git log -1 --format=%B | sed -n 's/^Only: //p'); do ONLY+=("-only-testing:$t"); done
           xcodebuild test -project Kharchly.xcodeproj -scheme Kharchly -destination "id=$ID" -derivedDataPath build "${ONLY[@]}" CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | grep -E "error:|warning: .*Kharchly|Test Case.*(failed|passed)|Executed|BUILD|TEST|SEEN|AUDIT|PAID" || { tail -60 build.log; exit 1; }
       - name: Pictures
-        if: success() && !contains(github.event.head_commit.message, 'Only: ')
+        if: ${{ success() && !contains(github.event.head_commit.message, 'Only:') }}
         run: |
           mkdir -p shots; xcrun simctl bootstatus $ID -b
           xcrun simctl install $ID build/Build/Products/Debug-iphonesimulator/Kharchly.app
