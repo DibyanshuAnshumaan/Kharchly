@@ -159,7 +159,7 @@ struct EntryRow: View {
 struct TextButton: View {
     var title: String
     var action: () -> Void
-    var body: some View { Button(action: action) { Text(title).foregroundStyle(Look.accent).frame(minHeight: 44).padding(.horizontal, 8).contentShape(.rect) }.buttonStyle(.plain).padding(.horizontal, -8) }
+    var body: some View { Button(action: action) { Text(title).foregroundStyle(Look.accent).frame(minHeight: 46).padding(.horizontal, 8).contentShape(.rect) }.buttonStyle(.plain).padding(.horizontal, -8) }
 }
 
 /// The one button that finishes a screen.
