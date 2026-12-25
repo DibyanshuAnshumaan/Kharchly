@@ -1,4 +1,4 @@
-import { balanceOf } from './balance.ts';
+import { balanceOf, paidFrom } from './balance.ts';
 import { daysInMonth, makeISO, monthOf, parts, shiftMonth, type ISODate, type MonthKey } from './dates.ts';
 import type { Paise } from './money.ts';
 import type { Account, Data } from './types.ts';
@@ -18,38 +18,41 @@ export interface CardBill {
   billed: Paise | null; left: Paise | null;
 }
 export interface CardStatus {
-  /** What is owed now. Null when no amount has been entered. */
-  owed: Paise | null;
-  limit: Paise | null; free: Paise | null; percent: number | null;
+  /** What is owed now, below zero when too much was paid. */
+  owed: Paise;
+  /** `used` is a part of one, never rounded, so a small purchase still shows. */
+  limit: Paise | null; free: Paise | null; used: number | null;
   /** The next statement, and the bill from the one before it. */
   statement: ISODate | null; bill: CardBill | null;
 }
 
+/** "9%", or "Under 1%" instead of a nought that looks like nothing happened. */
+export const usedText = (used: number): string => (used > 0 && used < 0.01 ? 'Under 1%' : `${Math.round(used * 100)}%`);
+
 /** The card's limit, statement and bill, worked out from its expenses and payments. */
 export function cardStatus(a: Account, d: Data, today: ISODate): CardStatus {
-  const balance = balanceOf(a.id, d);
-  const owed = balance === null ? null : -balance;
+  const owed = -(balanceOf(a.id, d) ?? 0) || 0;
   const { limit = null, statementDay = null, dueDay = null } = a.card ?? {};
-  const known = limit !== null && owed !== null;
   return {
-    owed, limit, free: known ? limit - Math.max(0, owed) : null,
-    percent: known ? Math.max(0, Math.round((owed / limit) * 100)) : null,
+    owed, limit, free: limit === null ? null : limit - Math.max(0, owed), used: limit === null ? null : Math.max(0, owed / limit),
     statement: statementDay === null ? null : nextOn(statementDay, today),
     bill: dueDay === null ? null : billOf(a.id, d, today, statementDay, dueDay, owed),
   };
 }
 
-function billOf(id: string, d: Data, today: ISODate, statementDay: number | null, dueDay: number, owed: Paise | null): CardBill {
+function billOf(id: string, d: Data, today: ISODate, statementDay: number | null, dueDay: number, owed: Paise): CardBill {
   if (statementDay === null) {
     const now = lastOn(dueDay, today) === today;
-    return { due: now ? today : nextOn(dueDay, today), state: owed !== null && owed <= 0 ? 'paid' : now ? 'today' : 'due', billed: null, left: null };
+    return { due: now ? today : nextOn(dueDay, today), state: owed <= 0 ? 'paid' : now ? 'today' : 'due', billed: null, left: null };
   }
   const closed = lastOn(statementDay, today);
   const due = nextOn(dueDay, closed);
-  const then = balanceOf(id, d, closed);
+  // With no amount ever entered, only a card already in use by then can say what its bill was.
+  const known = d.accounts.find((a) => a.id === id)?.opening || d.entries.some((e) => paidFrom(e) === id && e.date <= closed);
+  const then = known ? balanceOf(id, d, closed) : null;
   const billed = then === null ? null : Math.max(0, -then);
   const paid = d.flows.reduce((n, f) => (f.to === id && f.date > closed ? n + f.amount : n), 0);
-  const left = owed !== null && owed <= 0 ? 0 : billed === null ? null : Math.max(0, billed - paid);
+  const left = owed <= 0 ? 0 : billed === null ? null : Math.max(0, billed - paid);
   // Past its date with no amount known, there is nothing to chase: the next bill is the one that matters.
   if (due < today && left === null) return { due: nextOn(dueDay, nextOn(statementDay, today)), state: 'due', billed: null, left: null };
   return { due, state: left === 0 ? 'paid' : due < today ? 'overdue' : due === today ? 'today' : 'due', billed, left };

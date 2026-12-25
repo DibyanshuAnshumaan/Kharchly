@@ -37,7 +37,7 @@ export function SwipeRow({ onOpen, onDelete, children }: { onOpen: () => void; o
         }}
         onPointerUp={finish} onPointerCancel={finish}
         onClick={() => { if (swiped.current) return; if (x !== 0) { setX(0); return; } onOpen(); }}
-        style={{ transform: `translateX(${x}px)`, transition: live ? 'none' : 'transform 300ms cubic-bezier(0.32,0.72,0,1)' }}
+        style={{ transform: x ? `translateX(${x}px)` : 'none', transition: live ? 'none' : 'transform 300ms cubic-bezier(0.32,0.72,0,1)' }}
         className="relative flex min-h-[60px] w-full touch-pan-y items-center gap-3 bg-cell px-4 py-2 text-left active:bg-[color-mix(in_srgb,var(--cell),var(--label)_7%)]">
         {children}
       </button>

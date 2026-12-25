@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { IoArrowDown, IoArrowUp, IoSwapHorizontal, IoTrashOutline } from 'react-icons/io5';
 import { activityOf, balanceOf, type Activity } from '../lib/balance.ts';
-import { cardStatus, type CardStatus } from '../lib/cards.ts';
+import { cardStatus, usedText, type CardStatus } from '../lib/cards.ts';
 import { clockTime, dayLabel, diffDays, shortDate } from '../lib/dates.ts';
 import { atOf, useAccounts } from '../lib/look.ts';
 import { formatINR } from '../lib/money.ts';
 import { tabs } from '../lib/people.ts';
-import { deleteFlow, saveFlow, setBalance, standingWith, useStore } from '../lib/store.ts';
+import { deleteFlow, putOnCard, saveFlow, setBalance, standingWith, useStore } from '../lib/store.ts';
 import { CASH, isCard, KINDS, type Account, type Flow, type Person, type Place } from '../lib/types.ts';
 import { AmountDisplay, AmountPad, useAmount, useTypedKeys } from '../ui/AmountPad.tsx';
 import { EntryRow } from '../ui/EntryRow.tsx';
@@ -82,7 +82,7 @@ export function Money() {
 
 function Tile({ icon, at, title, detail, amount, minus, onClick }: { icon: string; at: string; title: string; detail: string; amount: number | null; /** Money that is owed. */ minus?: boolean; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} aria-label={[title, amount === null ? '' : formatINR(amount), detail].filter(Boolean).join(', ')} className="card flex min-w-0 flex-col gap-4 rounded-[26px] p-4 text-left transition-[scale] duration-300 ease-spring active:scale-[0.97]">
+    <button type="button" onClick={onClick} aria-label={[title, amount === null ? '' : formatINR(amount), detail].filter(Boolean).join(', ')} className="card flex min-w-0 flex-col gap-4 rounded-[26px] p-4 text-left active:opacity-70">
       <span className={`text-[23px] ${at} text-(--at)`}><Glyph name={icon} /></span>
       <span className="w-full"><span className="block truncate text-sub text-second">{title}</span><span className={`block truncate ${amount === null ? 'text-second' : 'text-section font-semibold tracking-[-0.03em] tabular-nums'}`}>{amount === null ? detail : formatINR(minus ? -amount : amount)}</span></span>
     </button>
@@ -119,7 +119,8 @@ export function CardsPage() {
   const cards = data.accounts.filter((a) => isCard(a) && !a.archived).sort((a, b) => a.order - b.order);
   return (
     <Page title="Credit Cards" back={useBack()}>
-      {cards.map((a, i) => <button key={a.id} type="button" onClick={() => push(pageOf(a.id))} className="mb-4 block w-full rounded-[28px] text-left transition-[scale] duration-300 ease-spring active:scale-[0.98]"><CardFace account={a} at={i} /></button>)}
+      {cards.map((a, i) => <button key={a.id} type="button" onClick={() => push(pageOf(a.id))} className="mb-4 block w-full rounded-[28px] text-left active:opacity-70"><CardFace account={a} at={i} /></button>)}
+      {cards.length === 1 && <LooseExpenses account={cards[0]!} />}
       {cards.length
         ? <Group><AddRow label="Add Credit Card" onClick={() => setAdding(true)} /></Group>
         : <Empty icon="card" title="Keep an eye on your card"><p className="mb-6">Add a credit card with its limit, statement day and due day. Kharchly shows how much of the limit is used, and what to pay by when.</p><BigButton onClick={() => setAdding(true)}>Add Credit Card</BigButton></Empty>}
@@ -133,17 +134,17 @@ const FACES = ['card-indigo', 'card-teal', 'card-plum'];
 function CardFace({ account, at }: { account: Account; at?: number }) {
   const { today, data } = useStore();
   const place = at ?? data.accounts.filter((a) => isCard(a) && !a.archived).sort((a, b) => a.order - b.order).indexOf(account);
-  const { owed, limit, percent, bill } = cardStatus(account, data, today);
+  const { owed, limit, used, bill } = cardStatus(account, data, today);
   return (
     <span className={`relative flex min-h-[176px] flex-col justify-between gap-5 overflow-hidden rounded-[26px] p-5 text-white ${FACES[Math.max(0, place) % FACES.length]}`}>
       <span className="flex items-baseline justify-between gap-3"><span className="min-w-0 truncate font-medium">{account.name}</span>{bill && <span className="shrink-0 text-sub text-white/75">{bill.state === 'paid' ? 'Paid' : bill.state === 'overdue' ? 'Overdue' : bill.state === 'today' ? 'Due today' : `Due ${shortDate(bill.due, bill.due)}`}</span>}</span>
       <span className="block">
-        <span className="block text-foot text-white/75">{owed === null ? 'Amount owed' : owed < 0 ? 'In credit' : 'You owe'}</span>
-        <span className="block text-[32px] leading-[1.15] font-semibold tracking-[-0.04em] tabular-nums">{owed === null ? 'Not set' : formatINR(Math.abs(owed))}</span>
-        {limit !== null && percent !== null && (
+        <span className="block text-foot text-white/75">{owed < 0 ? 'In credit' : 'You owe'}</span>
+        <span className="block text-[32px] leading-[1.15] font-semibold tracking-[-0.04em] tabular-nums">{formatINR(Math.abs(owed))}</span>
+        {limit !== null && used !== null && (
           <>
-            <span aria-hidden className="mt-3 block h-1 overflow-hidden rounded-full bg-white/20"><span className={`block h-full animate-fillup rounded-full ${percent >= 90 ? 'bg-[#ffb4a8]' : 'bg-white'}`} style={{ width: `${Math.min(100, percent)}%`, minWidth: percent > 0 ? 4 : 0 }} /></span>
-            <span className="mt-2 block text-foot text-white/75 tabular-nums">{percent}% of {formatINR(limit)} used</span>
+            <span aria-hidden className="mt-3 block h-1 overflow-hidden rounded-full bg-white/20"><span className={`block h-full rounded-full ${used >= 0.9 ? 'bg-[#ffb4a8]' : 'bg-white'}`} style={{ width: `${Math.min(100, used * 100)}%`, minWidth: used > 0 ? 5 : 0 }} /></span>
+            <span className="mt-2 block text-foot text-white/75 tabular-nums">{usedText(used)} of {formatINR(limit)} used</span>
           </>
         )}
       </span>
@@ -180,9 +181,9 @@ export function PlacePage({ place }: { place: Place }) {
       <section className={`mb-7 ${card ? '' : 'px-1'}`}>
         {balance === null ? (
           <>
-            <h2 className="text-section font-bold tracking-[-0.02em]">{card ? `How much do you owe on ${title}?` : `How much is in ${place === CASH ? 'your wallet' : title}?`}</h2>
-            <p className="mt-1 mb-4 text-sub text-second">{card ? 'Enter what is due on it right now. Using the card raises this, and paying its bill lowers it.' : 'Enter what it holds right now. Kharchly keeps count from there.'}</p>
-            <BigButton onClick={() => setSetting(true)}>{card ? 'Set What You Owe' : 'Set Balance'}</BigButton>
+            <h2 className="text-section font-bold tracking-[-0.02em]">How much is in {place === CASH ? 'your wallet' : title}?</h2>
+            <p className="mt-1 mb-4 text-sub text-second">Enter what it holds right now. Kharchly keeps count from there.</p>
+            <BigButton onClick={() => setSetting(true)}>Set Balance</BigButton>
           </>
         ) : (
           <>
@@ -196,6 +197,7 @@ export function PlacePage({ place }: { place: Place }) {
           </>
         )}
       </section>
+      {account && card && <LooseExpenses account={account} />}
       {status && <CardDetails account={account!} status={status} today={today} onEdit={() => setEditing(true)} />}
       {[...days].map(([date, items]) => (
         <section key={date} className="mb-5">
@@ -209,7 +211,7 @@ export function PlacePage({ place }: { place: Place }) {
       ))}
       {activity.length > shown && <button type="button" onClick={() => setShown(shown + STEP)} className="mb-5 min-h-11 w-full font-medium text-tint active:opacity-40">Show More</button>}
       {activity.length === 0 && <Empty icon="receipt" title="Nothing here yet">Expenses paid from {place === CASH ? 'cash' : 'this account'}, and money that comes in, will show up here.</Empty>}
-      {balance !== null && (
+      {balance !== null && !card && (
         <Group><Row danger title="Stop Keeping Count" onClick={async () => {
           if (await askConfirm({ title: 'Stop keeping count?', message: `${title} won't show a balance. Its expenses and money in stay.`, confirm: 'Stop', danger: true })) void setBalance(place, null);
         }} /></Group>
@@ -222,6 +224,15 @@ export function PlacePage({ place }: { place: Place }) {
       {editing && account && <AccountSheet account={account} onClose={() => setEditing(false)} />}
     </Page>
   );
+}
+
+/** Expenses paid by credit card with no card chosen can't raise what is owed on one. This puts them where they belong. */
+function LooseExpenses({ account }: { account: Account }) {
+  const { entries } = useStore().data;
+  const loose = entries.filter((e) => e.mode === 'credit' && e.accountId === null && !e.paidBy);
+  if (!loose.length) return null;
+  const n = loose.length, sum = formatINR(loose.reduce((t, e) => t + e.amount, 0));
+  return <Group footer={`${n === 1 ? 'This was' : 'These were'} paid by credit card, but no card was chosen.`}><Row tint title={`Add ${n} ${n === 1 ? 'expense' : 'expenses'} to ${account.name}`} value={<span className="text-second tabular-nums">{sum}</span>} onClick={() => void putOnCard(loose, account)} /></Group>;
 }
 
 function CardDetails({ account, status: { limit, free, statement, bill }, today, onEdit }: { account: Account; status: CardStatus; today: string; onEdit: () => void }) {

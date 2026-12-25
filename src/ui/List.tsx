@@ -67,7 +67,7 @@ export function StateLabel({ state }: { state: BillState }) {
 /** How much of something is used up. `tone` says whether that's fine, close to the end, or past it. */
 export const Meter = ({ percent, tone = 'fine', label }: { percent: number; tone?: 'fine' | 'near' | 'over'; label: string }) => (
   <span role="img" aria-label={label} className="tube block h-1.5 rounded-full"><span className="block h-full overflow-hidden rounded-full">
-    <span className={`liquid block h-full animate-fillup rounded-full ${tone === 'over' ? 'bg-danger' : tone === 'near' ? 'bg-amber' : 'bg-pri'}`} style={{ width: `${Math.min(100, percent)}%`, minWidth: percent > 0 ? 6 : 0 }} />
+    <span className={`liquid block h-full rounded-full ${tone === 'over' ? 'bg-danger' : tone === 'near' ? 'bg-amber' : 'bg-pri'}`} style={{ width: `${Math.min(100, percent)}%`, minWidth: percent > 0 ? 6 : 0 }} />
   </span></span>
 );
 
@@ -145,7 +145,7 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
   return (
     <fieldset className="tube relative flex h-11 min-w-0 rounded-full [--lens:var(--thumb)]">
       <legend className="sr-only">{label}</legend>
-      <span aria-hidden className="absolute top-[3px] bottom-[3px] left-[3px] lens rounded-full transition-transform duration-[420ms] ease-spring"
+      <span aria-hidden className="absolute top-[3px] bottom-[3px] left-[3px] lens rounded-full transition-transform duration-[300ms] ease-spring"
         style={{ width: `calc((100% - 6px) / ${options.length})`, transform: `translateX(${index * 100}%)` }} />
       {options.map((o) => (
         <label key={o.id} className={`relative flex flex-1 items-center justify-center rounded-full ${options.length > 4 ? 'text-[13.5px]' : 'text-sub'} font-medium text-second transition-colors has-checked:font-semibold has-checked:text-label has-focus-visible:outline-3 has-focus-visible:outline-tint`}>
@@ -159,7 +159,7 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
 
 export const BigButton = ({ children, onClick, disabled }: { children: ReactNode; onClick: () => void; disabled?: boolean }) => (
   <button type="button" onClick={onClick} disabled={disabled}
-    className={`relative flex min-h-[54px] w-full items-center justify-center rounded-full px-5 short:min-h-[50px] font-semibold transition-[scale] duration-300 ease-spring active:scale-[0.98] ${disabled ? 'bg-fill text-second' : 'glass-tint text-onpri'}`}>{children}</button>
+    className={`relative flex min-h-[54px] w-full items-center justify-center rounded-full px-5 short:min-h-[50px] font-semibold active:opacity-70 ${disabled ? 'bg-fill text-second' : 'glass-tint text-onpri'}`}>{children}</button>
 );
 
 export function Empty({ icon, title, children }: { icon: string; title: string; children?: ReactNode }) {

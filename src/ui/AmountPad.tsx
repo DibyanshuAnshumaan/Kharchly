@@ -44,7 +44,7 @@ export function AmountDisplay({ raw, untouched }: { raw: string; untouched: bool
   const shown = formatTyped(raw);
   const size = shown.length > 10 ? 'text-[42px] short:text-[38px]' : shown.length > 7 ? 'text-[54px] short:text-[44px]' : 'text-[70px] short:text-[46px]';
   return (
-    <output aria-label="Amount" aria-live="polite" className={`${size} rounded-[22px] px-3.5 py-0.5 leading-none font-semibold tracking-[-0.045em] tabular-nums transition-colors ${raw ? '' : 'text-second/60'} ${untouched ? 'bg-fill' : ''}`}>
+    <output aria-label="Amount" aria-live="polite" className={`${size} rounded-[22px] px-3.5 py-0.5 leading-none font-semibold tracking-[-0.045em] tabular-nums ${raw ? '' : 'text-second/60'} ${untouched ? 'bg-fill' : ''}`}>
       <span className="mr-1 align-[0.3em] text-[0.56em] font-medium tracking-normal text-second">₹</span>{shown}
     </output>
   );

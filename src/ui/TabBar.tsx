@@ -78,7 +78,7 @@ export function TabBar({ tab, goTab, add }: { tab: Tab; goTab: (t: Tab) => void;
       <div className="tabbar-pos pointer-events-none fixed inset-x-0 z-30 mx-auto flex max-w-[560px] items-center gap-2.5 px-3.5">
         <nav ref={bar} aria-label="Tabs" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
           className="glass pointer-events-auto relative flex h-[62px] flex-1 touch-none rounded-full p-1 select-none">
-          <span ref={drop} aria-hidden className="lens absolute top-1 bottom-1 left-1 rounded-full transition-transform duration-[460ms] ease-spring"
+          <span ref={drop} aria-hidden className="lens absolute top-1 bottom-1 left-1 rounded-full transition-transform duration-[340ms] ease-spring"
             style={{ width: `calc((100% - ${PAD * 2}px) / ${TABS.length})` }} />
           {TABS.map(({ id, label }, i) => { const Icon = ICON[id][i === lit ? 1 : 0]; return (
             <button key={id} type="button" aria-current={id === tab ? 'page' : undefined} onClick={() => { if (!slid.current) goTab(id); slid.current = false; }}
@@ -87,7 +87,7 @@ export function TabBar({ tab, goTab, add }: { tab: Tab; goTab: (t: Tab) => void;
             </button>
           ); })}
         </nav>
-        <button type="button" onClick={add} aria-label="Add expense" className="glass-tint pointer-events-auto relative flex size-[62px] shrink-0 items-center justify-center rounded-full text-[32px] text-onpri transition-[scale] duration-300 ease-spring active:scale-90"><IoAdd aria-hidden /></button>
+        <button type="button" onClick={add} aria-label="Add expense" className="glass-tint pointer-events-auto relative flex size-[62px] shrink-0 items-center justify-center rounded-full text-[32px] text-onpri active:opacity-80"><IoAdd aria-hidden /></button>
       </div>
     </>
   );

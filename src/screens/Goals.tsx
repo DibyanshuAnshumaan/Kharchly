@@ -20,7 +20,7 @@ export function GoalsSection() {
     <section>
       <div className="flex min-h-11 items-center justify-between pl-1"><h2 className="text-body font-semibold">Goals</h2>{goals.length > 0 && <TextButton onClick={() => setAdding(true)}>New Goal</TextButton>}</div>
       {goals.map((g) => (
-        <button key={g.id} type="button" onClick={() => setOpenId(g.id)} className="card mb-3 block w-full rounded-[28px] p-4 text-left transition-[scale] duration-300 ease-spring active:scale-[0.98]">
+        <button key={g.id} type="button" onClick={() => setOpenId(g.id)} className="card mb-3 block w-full rounded-[28px] p-4 text-left active:opacity-70">
           <span className="flex items-center gap-3">
             <Badge icon={g.icon} color={g.color} />
             <span className="min-w-0 flex-1"><span className="block truncate">{g.name}</span><span className="block truncate text-sub text-second">{formatINR(savedIn(g))} of {formatINR(g.target)}</span></span>
@@ -50,7 +50,7 @@ function Progress({ goal, bare }: { goal: Goal; /** Only the bar. */ bare?: bool
   return (
     <span className="mt-4 block">
       <span role="progressbar" aria-label={`${goal.name} progress`} aria-valuenow={shown} aria-valuemin={0} aria-valuemax={100} className="tube block h-1.5 rounded-full"><span className="block h-full overflow-hidden rounded-full">
-        <span className={`liquid block h-full animate-fillup rounded-full transition-[width] duration-700 ease-ios ${bgOf[goal.color]}`} style={{ width: `${percent}%`, minWidth: saved > 0 ? 13 : 0 }} />
+        <span className={`liquid block h-full rounded-full transition-[width] duration-700 ease-ios ${bgOf[goal.color]}`} style={{ width: `${percent}%`, minWidth: saved > 0 ? 13 : 0 }} />
       </span></span>
       {!bare && <span className="mt-2 flex justify-between gap-3 text-sub"><span><b className="font-semibold">{formatINR(saved)}</b> <span className="text-second">of {formatINR(goal.target)}</span></span><span className="text-second tabular-nums">{shown}%</span></span>}
     </span>

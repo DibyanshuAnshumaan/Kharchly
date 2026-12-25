@@ -153,7 +153,7 @@ export function AccountSheet({ account, kind: first = 'savings', onClose, onSave
         </Group>
         {fresh && (
           <Group footer={card ? 'Optional. What you still have to pay on the card. Using it raises this, and paying its bill from your bank lowers it.' : 'Optional. Kharchly keeps count from there: expenses lower it, and money in raises it.'}>
-            <Row title={card ? 'Owed now' : 'Balance now'} value={<span className="text-second">{balance === null ? 'Not set' : formatINR(balance)}</span>} onClick={() => setAsking(true)} chevron />
+            <Row title={card ? 'Owed now' : 'Balance now'} value={<span className="text-second">{balance === null && !card ? 'Not set' : formatINR(balance ?? 0)}</span>} onClick={() => setAsking(true)} chevron />
           </Group>
         )}
         {card && (

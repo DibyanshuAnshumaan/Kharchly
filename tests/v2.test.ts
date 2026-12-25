@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { makeBackup, parseBackup } from '../src/lib/backup.ts';
 import { activityOf, balanceOf } from '../src/lib/balance.ts';
 import { total } from '../src/lib/budget.ts';
-import { cardStatus, dayIn } from '../src/lib/cards.ts';
+import { cardStatus, dayIn, usedText } from '../src/lib/cards.ts';
 import { emptyData } from '../src/lib/defaults.ts';
 import { workbook } from '../src/lib/excel.ts';
 import { byMode, changes, running } from '../src/lib/insights.ts';
@@ -97,7 +97,7 @@ test('limit used, statement and due date', () => {
   const d = make({ accounts: [card()], entries: [swipe(4000, '2026-12-01'), swipe(700, '2026-12-05'), swipe(300, '2026-12-06')] });
   const at = (today: string) => cardStatus(d.accounts[0]!, d, today);
   let s = at('2026-12-10');
-  assert.deepEqual([s.owed, s.free, s.percent, s.statement], [rs(6000), rs(44000), 12, '2027-01-05']);
+  assert.deepEqual([s.owed, s.free, s.used, s.statement], [rs(6000), rs(44000), 0.12, '2027-01-05']);
   assert.deepEqual(s.bill, { due: '2026-12-25', state: 'due', billed: rs(5700), left: rs(5700) }); // the 6th is on the next statement
   d.flows = [flow(5000, '2026-12-20', 'bank', 'cc')];
   assert.deepEqual([at('2026-12-25').bill!.state, at('2026-12-25').bill!.left], ['today', rs(700)]);
@@ -118,18 +118,35 @@ test('a card set up after its last statement does not guess what was billed', ()
   assert.deepEqual(bill('2026-12-22'), { due: '2026-12-25', state: 'due', billed: null, left: null });
   assert.deepEqual(bill('2026-12-26'), { due: '2027-01-25', state: 'due', billed: null, left: null }); // never nags about an amount it doesn't know
   assert.equal(bill('2027-01-26').state, 'overdue');
-  d.accounts = [card({ opening: null })];
-  const s = cardStatus(d.accounts[0]!, d, '2026-12-22');
-  assert.deepEqual([s.owed, s.free, s.percent, s.limit, s.bill!.due], [null, null, null, rs(50000), '2026-12-25']);
 });
 test('details left empty show nothing, and an overpaid card is paid', () => {
   const none = make({ accounts: [card({ card: null })] });
-  assert.deepEqual(cardStatus(none.accounts[0]!, none, '2026-12-10'), { owed: rs(1000), limit: null, free: null, percent: null, statement: null, bill: null });
+  assert.deepEqual(cardStatus(none.accounts[0]!, none, '2026-12-10'), { owed: rs(1000), limit: null, free: null, used: null, statement: null, bill: null });
   const over = make({ accounts: [card()], flows: [flow(1500, '2026-12-08', 'bank', 'cc')] });
   const s = cardStatus(over.accounts[0]!, over, '2026-12-10');
-  assert.deepEqual([s.owed, s.free, s.percent, s.bill!.state], [-rs(500), rs(50000), 0, 'paid']);
+  assert.deepEqual([s.owed, s.free, s.used, s.bill!.state], [-rs(500), rs(50000), 0, 'paid']);
   const dueOnly = make({ accounts: [card({ card: { limit: null, statementDay: null, dueDay: 25 } })] });
   assert.deepEqual([cardStatus(dueOnly.accounts[0]!, dueOnly, '2026-12-25').bill!.state, cardStatus(dueOnly.accounts[0]!, dueOnly, '2026-12-26').bill!.due], ['today', '2027-01-25']);
+});
+
+test('a card with no amount entered counts what is logged on it, from nothing', () => {
+  const d = make({ accounts: [card({ opening: null })] });
+  const at = (today = '2026-12-22') => cardStatus(d.accounts[0]!, d, today);
+  assert.deepEqual([at().owed, at().free, at().used, at().bill!.billed], [0, rs(50000), 0, null]); // no bill is made up
+  d.entries = [swipe(300, '2026-12-21')];
+  assert.deepEqual([at().owed, at().free, at().used], [rs(300), rs(49700), 0.006]);
+  assert.deepEqual([at('2027-01-06').bill!.billed, at('2027-01-06').bill!.state], [rs(300), 'due']);
+  d.flows = [flow(5000, '2026-12-22', 'bank', 'cc')]; // the rest of that payment was for things never logged
+  d.entries.push(swipe(120, '2026-12-23'));
+  assert.equal(at('2026-12-24').owed, rs(120));
+  assert.equal(balanceOf('cc', d, '2026-12-21'), -rs(300));
+  assert.deepEqual(activityOf('cc', d).map((a) => a.kind), ['expense', 'flow', 'expense']);
+});
+test('a small purchase on a big limit still shows', () => {
+  const d = make({ accounts: [card({ opening: null, card: { limit: rs(200000), statementDay: null, dueDay: null } })], entries: [swipe(300, '2026-12-21')] });
+  const { used } = cardStatus(d.accounts[0]!, d, '2026-12-22');
+  assert.equal(used, 0.0015);
+  assert.deepEqual([usedText(used!), usedText(0), usedText(0.094), usedText(1.2), usedText(0.01)], ['Under 1%', '0%', '9%', '120%', '1%']);
 });
 
 // ---------- Quick Add that remembers ----------

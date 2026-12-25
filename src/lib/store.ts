@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { makeBackup, parseBackup } from './backup.ts';
+import { happenedAfter, openingOf, paidFrom } from './balance.ts';
 import { nextOpen, planExpense, skip, unpay, type Draft } from './bills.ts';
 import { limitToMention, withBudget, type Limit } from './budget.ts';
 import { clockTime, monthOf, nearDate, todayISO, type ISODate } from './dates.ts';
@@ -122,15 +123,25 @@ export async function saveExpense(draft: Draft, old: Entry | null, ruleId: strin
   const month = monthOf(state.today);
   const limit = monthOf(draft.date) === month ? limitToMention(before.categories, draft.categoryId, costs(before), costs(state.data), month) : null;
   const rule = plan.entry.link && plan.entry.link.ruleId !== old?.link?.ruleId ? plan.rules.find((r) => r.id === ruleId) : undefined;
+  // An amount entered later already holds this expense, so the account doesn't move. Say so, or it looks broken.
+  const place = paidFrom(plan.entry), opening = place === null ? null : openingOf(place, state.data);
+  const moved = !old || paidFrom(old) !== place || old.date !== draft.date || old.time !== draft.time;
+  const skipped = opening && moved && !happenedAfter(plan.entry, opening) ? (place === CASH ? 'Cash' : before.accounts.find((a) => a.id === place)?.name) : undefined;
   const text = [
     old || (quick && rule) ? '' : `Added ${quick ? `${draft.note}, ` : ''}${formatINR(draft.amount)}.`,
-    rule ? `${rule.name} is marked paid, next due ${nearDate(nextOpen(rule), state.today)}.` : '', limit ? limitText(limit) : '',
+    rule ? `${rule.name} is marked paid, next due ${nearDate(nextOpen(rule), state.today)}.` : '', skipped ? `${skipped} stays as it is, because you entered its amount after this.` : '', limit ? limitText(limit) : '',
   ].filter(Boolean).join(' ');
   const raised = rule && rule.amount !== draft.amount;
-  if (text) toast(!rule && !limit ? text.slice(0, -1) : text, quick ? { label: 'Undo', run: () => void deleteEntry(plan.entry, true) } : raised ? { label: `Set bill to ${formatINR(draft.amount)}`, run: () => { const r = findRule(rule.id); if (r) void saveRecurring({ ...r, amount: draft.amount }); } } : undefined);
+  if (text) toast(!rule && !limit && !skipped ? text.slice(0, -1) : text, quick ? { label: 'Undo', run: () => void deleteEntry(plan.entry, true) } : raised ? { label: `Set bill to ${formatINR(draft.amount)}`, run: () => { const r = findRule(rule.id); if (r) void saveRecurring({ ...r, amount: draft.amount }); } } : undefined);
   if ((await saving) && plan.rules.length) await refresh(); // a recharge logged for an old date may already be due again
 }
 const findRule = (id: string) => state.data.recurring.find((r) => r.id === id);
+
+/** Chooses the card for credit card expenses that were saved without one. */
+export async function putOnCard(entries: Entry[], card: Account): Promise<void> {
+  const put = (list: Entry[]) => commit(list.map((e): db.Op => ({ store: 'entries', put: e })));
+  if (await put(entries.map((e) => ({ ...e, accountId: card.id })))) toast(`Added to ${card.name}`, { label: 'Undo', run: () => void put(entries) });
+}
 
 /** Deleting the payment for a recurring expense makes that expense due again. */
 export async function deleteEntry(entry: Entry, undone = false): Promise<void> {

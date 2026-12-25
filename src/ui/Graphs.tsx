@@ -4,6 +4,7 @@ import { niceTop, shortINR, type Slice } from '../lib/insights.ts';
 import { useCategories } from '../lib/look.ts';
 import { formatINR, type Paise } from '../lib/money.ts';
 import type { Color } from '../lib/types.ts';
+import { useScrub } from './scrub.ts';
 
 /** Full class names, so Tailwind can find them. */
 const strokeOf: Record<Color, string> = {
@@ -58,7 +59,7 @@ export function DayBars({ days, month, through }: { days: Paise[]; month: MonthK
   const sum = days.reduce((n, d) => n + d, 0);
   const { y, m } = parts(`${month}-01`);
   const label = (i: number) => shortDate(makeISO(y, m, i + 1), `${month}-01`);
-  const at = (e: any) => { const box = plot.current!.getBoundingClientRect(); return Math.min(through, Math.max(1, Math.ceil(((e.clientX - box.left) / box.width) * days.length))) - 1; };
+  const scrub = useScrub(plot, (x) => Math.min(through, Math.max(1, Math.ceil(x * days.length))) - 1, picked, setPicked, true);
   const step = (by: number) => setPicked((p) => Math.min(through - 1, Math.max(0, (p ?? (by > 0 ? -1 : through)) + by)));
   const average = Math.round(sum / through / 100) * 100;
   return (
@@ -71,11 +72,10 @@ export function DayBars({ days, month, through }: { days: Paise[]; month: MonthK
         <div ref={plot} role="slider" tabIndex={0} aria-label="Spending each day" aria-valuemin={1} aria-valuemax={through} aria-valuenow={(picked ?? through - 1) + 1}
           aria-valuetext={picked === null ? `Average ${formatINR(average)} a day` : `${label(picked)}, ${formatINR(days[picked]!)}`}
           onKeyDown={(e: any) => { const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key as string]; if (by) { e.preventDefault(); step(by); } else if (e.key === 'Escape') setPicked(null); }}
-          onPointerDown={(e: any) => { const i = at(e); setPicked(i === picked ? null : i); try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* already gone */ } }}
-          onPointerMove={(e: any) => { if (e.buttons) { const i = at(e); if (i !== picked && picked !== null) setPicked(i); } }}
+          {...scrub}
           className="relative h-[150px] min-w-0 flex-1 touch-pan-y rounded-sm">
           {[0, 0.5, 1].map((n) => <span key={n} aria-hidden className="absolute inset-x-0 h-px bg-line" style={{ bottom: `${n * 100}%` }} />)}
-          <div aria-hidden className="absolute inset-0 flex origin-bottom animate-growup items-end">
+          <div aria-hidden className="absolute inset-0 flex items-end">
             {days.map((d, i) => (
               <span key={i} className="flex h-full flex-1 items-end justify-center px-px">
                 <span className={`block w-full max-w-[24px] rounded-t-[4px] bg-pri transition-opacity duration-150 ${picked === null || picked === i ? '' : 'opacity-35'}`} style={{ height: d ? `max(3px, ${(d / top) * 100}%)` : 0 }} />
@@ -106,7 +106,7 @@ export function MonthBars({ rows, month, first, onPick }: { rows: { month: Month
           <button key={r.month} type="button" disabled={r.month < first} aria-pressed={on} aria-label={`${monthLabel(r.month)}, ${formatINR(r.amount)}`} onClick={() => onPick(r.month)} className="flex min-w-0 flex-1 flex-col items-center rounded-[16px] px-1 active:bg-press">
             <span className="flex h-[138px] w-full flex-col items-center justify-end">
               <span className={`mb-1.5 text-[11.5px] whitespace-nowrap tabular-nums ${on ? 'font-semibold' : 'text-second'}`}>{r.amount ? shortINR(r.amount) : '–'}</span>
-              <span className={`block w-full max-w-[34px] origin-bottom animate-growup rounded-[9px] ${on ? 'bg-pri' : 'bg-fill2'}`} style={{ height: r.amount ? Math.max(8, (r.amount / top) * 112) : 3 }} />
+              <span className={`block w-full max-w-[34px] rounded-[9px] ${on ? 'bg-pri' : 'bg-fill2'}`} style={{ height: r.amount ? Math.max(8, (r.amount / top) * 112) : 3 }} />
             </span>
             <span className={`py-1.5 text-[12.5px] ${on ? 'font-semibold' : 'text-second'}`}>{monthName(r.month).slice(0, 3)}</span>
           </button>

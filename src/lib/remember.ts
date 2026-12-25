@@ -6,6 +6,10 @@ import type { Entry, Mode } from './types.ts';
 /** An expense the person adds again and again, ready to be added once more. */
 export interface Memory { key: string; note: string; amount: Paise; categoryId: string; mode: Mode; accountId: string | null; times: number; score: number }
 
+/** Each name in the form it's compared in, worked out once. */
+const keys = new Map<string, string>();
+const keyOf = (note: string): string => { let k = keys.get(note); if (k === undefined) { k = words(note); if (keys.size > 5000) keys.clear(); keys.set(note, k); } return k; };
+
 const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 /** Minutes between two clock times, the short way round midnight. */
 const apart = (a: string, b: string) => { const gap = Math.abs(minutes(a) - minutes(b)); return Math.min(gap, 1440 - gap); };
@@ -30,7 +34,7 @@ export function recall(entries: Entry[], typed: string, now: { date: ISODate; ti
   for (const e of entries) {
     // Recurring expenses add themselves, and a shared one is different every time.
     if (!e.note || e.recurringId || e.paidBy || e.shares.length || !usable(e)) continue;
-    const key = words(e.note);
+    const key = keyOf(e.note);
     if (!key || (query && !` ${key}`.includes(` ${query}`))) continue;
     const seen = groups.get(key);
     if (seen) seen.push(e); else groups.set(key, [e]);

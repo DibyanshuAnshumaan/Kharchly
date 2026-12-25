@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.0.1 (25 December 2026)
+
+Fixed
+- Credit cards: an expense paid by credit card now always raises what you owe. It could be missed in four ways: tapping the card that was already chosen unselected it, a card with no amount entered never started counting, small purchases on a big limit rounded to nothing, and a card added from inside Quick Add didn't count that same expense.
+- If you have credit card expenses that were saved without a card, open Credit Cards and add them to your card with one tap.
+- Quick Add: the left side of the Paid With button could open the date and time.
+- Smoother: 2.0.0 kept up to ten things moving after every tap and drew costly edges on glass. Now only pages, sheets and the bar move, and it asks less of your iPhone than 1.6.1 did.
+- Scrolling the page from a graph no longer makes the graph react, and the lists in Quick Add no longer snap back while you type.
+
+Changed
+- Choose None under Paid With to leave an account out.
+- When an older expense doesn't change a balance you entered later, Kharchly says so.
+
 ## 2.0.0 (25 December 2026)
 
 A new design, a Bills tab and four new features. Everything you've saved stays as it is.

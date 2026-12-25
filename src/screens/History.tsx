@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { IoCloseCircle, IoSearch } from 'react-icons/io5';
 import { inMonth, total } from '../lib/budget.ts';
 import { dayLabel, monthLabel } from '../lib/dates.ts';
@@ -14,7 +14,7 @@ import { Page } from '../ui/Page.tsx';
 import { useUI } from '../ui/nav.ts';
 import { MonthButtons } from './Home.tsx';
 
-const LIMIT = 200;
+const LIMIT = 200, FIRST = 16;
 
 export function History() {
   const { today, data } = useStore();
@@ -33,8 +33,11 @@ export function History() {
       return words.every((w) => text.includes(w));
     }));
   }, [data, query, month, filter.categoryId]);
+  // The first screenful comes at once, and the rest right after, so the tab opens without a wait.
+  const [all, setAll] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setAll(true), 250); return () => clearTimeout(t); }, []);
   const days = new Map<string, Entry[]>();
-  for (const e of matches.slice(0, LIMIT)) days.set(e.date, [...(days.get(e.date) ?? []), e]);
+  for (const e of matches.slice(0, all ? LIMIT : FIRST)) days.set(e.date, [...(days.get(e.date) ?? []), e]);
   const inUse = [...new Set(month.map((e) => e.categoryId))].map(categories.find).sort((a, b) => a.order - b.order);
 
   return (

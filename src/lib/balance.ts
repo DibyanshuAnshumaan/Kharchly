@@ -1,6 +1,6 @@
 import type { ISODate } from './dates.ts';
 import type { Paise } from './money.ts';
-import { CASH, type Data, type Entry, type Flow, type Opening, type Place } from './types.ts';
+import { CASH, isCard, type Data, type Entry, type Flow, type Opening, type Place } from './types.ts';
 
 type Moment = { date: string; time: string | null; createdAt: number };
 /** Where an expense was paid from. Empty when no account was chosen, or a friend paid. */
@@ -17,9 +17,23 @@ export function happenedAfter(x: Moment, o: Opening): boolean {
   return x.time !== null && x.time !== o.time ? x.time > o.time : x.createdAt > o.setAt;
 }
 
-/** What the place holds now, or held at the end of `through`. Null when no balance had been entered for it by then. */
+/**
+ * What a card owes going only by what was logged on it, for a card whose amount was never entered. A payment
+ * can't take it past zero, because the part that isn't logged is what the rest of the payment was for.
+ */
+function loggedOn(card: Place, d: Data, through?: ISODate): Paise {
+  const list: (Moment & { change: Paise })[] = [];
+  for (const e of d.entries) if (paidFrom(e) === card) list.push({ ...pick(e), change: -e.amount });
+  for (const f of d.flows) { if (f.to === card) list.push({ ...pick(f), change: f.amount }); if (f.from === card) list.push({ ...pick(f), change: -f.amount }); }
+  return list.filter((x) => !through || x.date <= through)
+    .sort((a, b) => (a.date !== b.date ? (a.date < b.date ? -1 : 1) : (a.time ?? '') !== (b.time ?? '') ? ((a.time ?? '') < (b.time ?? '') ? -1 : 1) : a.createdAt - b.createdAt))
+    .reduce((sum, x) => (x.change > 0 ? Math.min(0, sum + x.change) : sum + x.change), 0);
+}
+
+/** What the place holds now, or held at the end of `through`. Null when no balance had been entered for it by then. A credit card always has one. */
 export function balanceOf(place: Place, d: Data, through?: ISODate): Paise | null {
   const opening = openingOf(place, d);
+  if (!opening && isCard(d.accounts.find((a) => a.id === place))) return loggedOn(place, d, through);
   if (!opening || (through && opening.date > through)) return null;
   const counts = (x: Moment) => happenedAfter(x, opening) && (!through || x.date <= through);
   let sum = opening.amount;

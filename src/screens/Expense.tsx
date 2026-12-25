@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { IoTrashOutline } from 'react-icons/io5';
 import { nextOpen, pay as payBill, statusOf, suggest, targetOf, words, type Match } from '../lib/bills.ts';
-import { clockTime, nearDate, type ISODate } from '../lib/dates.ts';
+import { clockTime, nearDate, todayISO, type ISODate } from '../lib/dates.ts';
 import { useCategories } from '../lib/look.ts';
 import { formatINR, type Paise } from '../lib/money.ts';
 import { sharesFor, splitOf } from '../lib/people.ts';
@@ -42,7 +42,10 @@ function ExpenseForm({ entry, bill, friends }: { entry: Entry | undefined; bill:
   const { raw, untouched, press, clear, amount } = useAmount(from?.amount ?? 0);
   const [categoryId, setCategoryId] = useState(from?.categoryId ?? '');
   const [note, setNote] = useState(entry?.note ?? bill?.name ?? '');
-  const [when, setWhen] = useState(() => (entry ? { date: entry.date, time: entry.time } : { date: today, time: clockTime() as string | null }));
+  const [opened] = useState(() => clockTime());
+  // Until the person picks a time, a new expense takes the moment it is saved, not the moment the sheet was opened.
+  const [picked, setWhen] = useState<{ date: ISODate; time: string | null } | null>(entry ? { date: entry.date, time: entry.time } : null);
+  const when = picked ?? { date: today, time: opened };
   const [pay, setPay] = useState(() => (from ? { mode: from.mode, accountId: from.accountId }
     : { mode: settings.lastMode, accountId: accountFor(settings.lastMode) }));
   const choosePay = useCallback((mode: Mode, accountId: string | null) => setPay({ mode, accountId }), []);
@@ -79,7 +82,7 @@ function ExpenseForm({ entry, bill, friends }: { entry: Entry | undefined; bill:
     if (!(quick || ready) || !shares || asking.current) return;
     const { mode, accountId } = quick ?? pay;
     const account = quick && !accounts.some((a) => a.id === accountId && !a.archived) ? accountFor(mode) : accountId;
-    const draft = { amount: quick ? priceOf(quick) : amount, categoryId: quick?.categoryId ?? category, note: quick?.note ?? note.trim(), mode, accountId: mode === 'cash' ? null : account, shares, paidBy, ...when };
+    const draft = { amount: quick ? priceOf(quick) : amount, categoryId: quick?.categoryId ?? category, note: quick?.note ?? note.trim(), mode, accountId: mode === 'cash' ? null : account, shares, paidBy, ...(picked ?? { date: todayISO(), time: clockTime() }) };
     let ruleId = rule?.id ?? null;
     const match = choice === undefined ? suggest(draft, data) : null;
     if (match) {
@@ -128,12 +131,12 @@ function ExpenseForm({ entry, bill, friends }: { entry: Entry | undefined; bill:
 function Memories({ list, priceOf, onPick }: { list: Memory[]; priceOf: (m: Memory) => Paise; onPick: (m: Memory) => void }) {
   const { find } = useCategories();
   return (
-    <div role="group" aria-label="Add again" className="no-bar -mx-4 h-[54px] snap-x scroll-px-4 overflow-x-auto px-4">
+    <div role="group" aria-label="Add again" className="no-bar -mx-4 h-[54px] overflow-x-auto px-4">
       <div className="mx-auto flex h-full w-max items-center gap-2">
         {list.map((m) => {
           const price = formatINR(priceOf(m)), about = `${find(m.categoryId).name}, ${MODES.find((x) => x.id === m.mode)!.short}`;
           return (
-            <button key={m.key} type="button" onClick={() => onPick(m)} aria-label={`Add ${m.note}, ${price}, ${about}`} className="flex h-[50px] max-w-[210px] shrink-0 animate-rise snap-start flex-col justify-center rounded-[18px] bg-fill px-4 text-left active:bg-fill2">
+            <button key={m.key} type="button" onClick={() => onPick(m)} aria-label={`Add ${m.note}, ${price}, ${about}`} className="flex h-[50px] max-w-[210px] shrink-0 flex-col justify-center rounded-[18px] bg-fill px-4 text-left active:bg-fill2">
               <span className="block max-w-full truncate text-[15.5px] leading-5">{m.note} <b className="font-semibold tabular-nums">{price}</b></span><span className="block max-w-full truncate text-[12.5px] leading-4 text-second">{about}</span>
             </button>
           );
@@ -148,11 +151,11 @@ const PaymentSheet = ({ onClose, ...props }: Paying & { onClose: () => void }) =
 /** Closes by itself once there is nothing left to choose. */
 function Payment({ mode, accountId, onChange }: Paying) {
   const close = useCloseSheet();
-  return <PaymentPicker mode={mode} accountId={accountId} onChange={(m, a) => { onChange(m, a); if (m === 'cash' || (m === mode && a)) close(); }} />;
+  return <PaymentPicker mode={mode} accountId={accountId} onChange={(m, a) => { onChange(m, a); if (m === 'cash' || m === mode) close(); }} />;
 }
 
 const Tag = ({ on, label, onClick, children }: { on: boolean; label?: string; onClick: () => void; children: any }) => (
-  <button type="button" onClick={onClick} aria-label={label} className="flex min-h-11 items-center active:opacity-60"><span className={`flex h-[34px] max-w-[230px] items-center rounded-full bg-fill px-3.5 text-sub ${on ? '' : 'text-second'}`}><span className="truncate">{children}</span></span></button>
+  <button type="button" onClick={onClick} aria-label={label} className="relative flex min-h-11 items-center active:opacity-60"><span className={`flex h-[34px] max-w-[230px] items-center rounded-full bg-fill px-3.5 text-sub ${on ? '' : 'text-second'}`}><span className="truncate">{children}</span></span></button>
 );
 
 /** Shows the recurring expense's details, and asks whether this is its payment. */
