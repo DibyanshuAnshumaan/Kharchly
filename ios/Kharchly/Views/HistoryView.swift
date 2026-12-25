@@ -23,7 +23,7 @@ struct HistoryView: View {
                             Button { router.editor = Editor(entry: e) } label: { EntryRow(entry: e) }.buttonStyle(.plain)
                                 .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { store.delete(e) } }
                         }
-                    } header: { HStack { Text(Dates.day(day.date, today: store.today)); Spacer(); Text(Money.inr(cost(day.rows))) } }
+                    } header: { HStack { Text(Dates.day(day.date, today: store.today)); Spacer(); Text(Money.inr(cost(day.rows))) }.foregroundStyle(Look.second) }
                 }
                 .listRowBackground(Look.card)
             }

@@ -153,7 +153,7 @@ struct AmountText: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text("₹").font(.system(size: size * 0.55, weight: .medium)).foregroundStyle(Look.second)
-            Text(Money.shown(raw)).font(.system(size: size, weight: .semibold)).tracking(-1.5).foregroundStyle(raw.isEmpty ? AnyShapeStyle(Look.second.opacity(0.7)) : AnyShapeStyle(.primary))
+            Text(Money.shown(raw)).font(.system(size: size, weight: .semibold)).tracking(-1.5).foregroundStyle(raw.isEmpty ? AnyShapeStyle(Look.second) : AnyShapeStyle(.primary))
         }
         .lineLimit(1).minimumScaleFactor(0.4).padding(.horizontal, 14).background(.fill.tertiary.opacity(fresh ? 1 : 0), in: .rect(cornerRadius: 20))
         .accessibilityElement(children: .ignore).accessibilityLabel("Amount").accessibilityValue(Money.inr(Money.paise(raw)))

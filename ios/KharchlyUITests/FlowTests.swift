@@ -51,7 +51,8 @@ final class FlowTests: XCTestCase {
         app.buttons["Date and time"].tap(); shown(app.datePickers.firstMatch, "the calendar"); app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
         XCTAssertTrue(app.datePickers.firstMatch.waitForNonExistence(timeout: 5), "the calendar closes")
         let note = app.textFields["Note"]; shown(note, "Note"); XCTAssertTrue(note.isHittable)
-        note.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0)).withOffset(CGVector(dx: 0, dy: -8)).tap() // the space round the text counts too; note.typeText("Test samosa\n")
+        note.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0)).withOffset(CGVector(dx: 0, dy: -8)).tap() // the space round the text counts too
+        note.typeText("Test samosa\n"); XCTAssertEqual(note.value as? String, "Test samosa")
         let done = app.buttons["Save ₹450.50"]; usable(done, "Save"); done.tap()
         XCTAssertTrue(app.navigationBars["New Expense"].waitForNonExistence(timeout: 5))
         shown(app.staticTexts["Added ₹450.50"], "the message")
