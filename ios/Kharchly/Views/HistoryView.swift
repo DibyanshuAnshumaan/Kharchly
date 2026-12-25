@@ -20,7 +20,7 @@ struct HistoryView: View {
                 ForEach(days(rows)) { day in
                     Section {
                         ForEach(day.rows) { e in
-                            Button { router.editor = Editor(entry: e) } label: { EntryRow(entry: e) }.buttonStyle(.plain)
+                            Button { router.show(.expense(e)) } label: { EntryRow(entry: e) }.buttonStyle(.plain)
                                 .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { store.delete(e) } }
                         }
                     } header: { HStack { Text(Dates.day(day.date, today: store.today)); Spacer(); Text(Money.inr(cost(day.rows))) }.foregroundStyle(Look.second) }

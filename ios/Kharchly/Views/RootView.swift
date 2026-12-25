@@ -15,18 +15,28 @@ struct RootView: View {
                     TabView(selection: $router.tab) {
                         Tab("Home", systemImage: "house", value: Router.Page.home) { HomeView() }
                         Tab("History", systemImage: "clock", value: Router.Page.history) { HistoryView() }
-                        Tab("Settings", systemImage: "gearshape", value: Router.Page.settings) { SettingsView() }
+                        Tab("Bills", systemImage: "calendar", value: Router.Page.bills) { BillsView() }
+                        Tab("Money", systemImage: "wallet.bifold", value: Router.Page.money) { MoneyView() }
                         // iOS keeps a tab with this role apart from the others, as its own round button: just the place for +.
                         Tab("Add expense", systemImage: "plus", value: Router.Page.add, role: .search) { Look.page.ignoresSafeArea() }
                     }
                     .tabBarMinimizeBehavior(.onScrollDown)
-                    .onChange(of: router.tab) { old, new in if new == .add { router.tab = old == .add ? .home : old; router.editor = Editor() } }
+                    .onChange(of: router.tab) { old, new in if new == .add { router.tab = old == .add ? .home : old; router.show(.expense(nil)) } }
                     .overlay(alignment: .bottom) { Toast().padding(.horizontal, 18).padding(.bottom, 74) }
                 } else { WelcomeView() }
             }
         }
         .preferredColorScheme(store.data.settings.theme == "dark" ? .dark : store.data.settings.theme == "light" ? .light : nil)
-        .sheet(item: $router.editor) { ExpenseView(entry: $0.entry) }
+        .sheet(item: $router.panel) { panel in
+            switch panel.what {
+            case .expense(let entry): ExpenseView(entry: entry)
+            case .pay(let rule): ExpenseView(bill: rule)
+            case .bill(let id): BillSheet(id: id)
+            case .billForm(let rule): BillForm(rule: rule)
+            case .account(let account, let kind): AccountForm(account: account, kind: kind)
+            case .flow(let flow, let from, let to): FlowView(flow: flow, from: from, to: to)
+            }
+        }
         .alert("Not saved", isPresented: .init(get: { store.failure != nil }, set: { if !$0 { store.failure = nil } })) { Button("OK") {} } message: { Text(store.failure ?? "") }
     }
 }
@@ -39,7 +49,7 @@ struct Toast: View {
             if let notice = store.notice {
                 HStack(spacing: 14) {
                     Text(notice.text).font(.subheadline)
-                    if let undo = notice.undo { Button("Undo") { store.notice = nil; undo() }.font(.subheadline.weight(.semibold)).frame(minHeight: 44) }
+                    if let undo = notice.undo { Button(notice.button) { store.notice = nil; undo() }.font(.subheadline.weight(.semibold)).frame(minHeight: 44) }
                 }
                 .padding(.horizontal, 20).frame(minHeight: 48).glassEffect(.regular, in: .rect(cornerRadius: 24))
                 .transition(.opacity)

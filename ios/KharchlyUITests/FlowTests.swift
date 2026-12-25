@@ -4,7 +4,9 @@ import XCTest
 @MainActor
 final class FlowTests: XCTestCase {
     private var app: XCUIApplication!
-    override func setUp() async throws { continueAfterFailure = false }
+    private struct Stop: Error {}
+    // One fault doesn't hide the next. A missing step still ends its test.
+    override func setUp() async throws { continueAfterFailure = true }
     private func open(_ extra: [String] = [], text: String? = nil) {
         app = XCUIApplication()
         let demo = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "tools/demo.json").path
@@ -12,76 +14,142 @@ final class FlowTests: XCTestCase {
         app.launch()
     }
     private func tab(_ name: String) -> XCUIElement { app.tabBars.buttons[name] }
-    private func shown(_ e: XCUIElement, _ what: String, line: UInt = #line) { XCTAssertTrue(e.waitForExistence(timeout: 8), "\(what) isn't there", line: line) }
+    private func button(_ start: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch }
+    private func shown(_ e: XCUIElement, _ what: String, line: UInt = #line) throws {
+        if !e.waitForExistence(timeout: 8) { XCTFail("\(what) isn't there", line: line); write("missing \(what)"); throw Stop() }
+    }
+    /// Text anywhere, on its own or as part of a row.
+    private func says(_ text: String, line: UInt = #line) throws { try shown(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch, "“\(text)”", line: line) }
     /// Inside the screen, not covered, and big enough for a finger.
-    private func usable(_ e: XCUIElement, _ what: String, line: UInt = #line) {
-        shown(e, what, line: line)
+    private func usable(_ e: XCUIElement, _ what: String, line: UInt = #line) throws {
+        try shown(e, what, line: line)
         XCTAssertTrue(e.isHittable, "\(what) is covered or off the screen: \(e.frame)", line: line)
         XCTAssertTrue(app.windows.firstMatch.frame.contains(e.frame), "\(what) sticks out: \(e.frame)", line: line)
         XCTAssertGreaterThanOrEqual(e.frame.height, 43, "\(what) is small: \(e.frame)", line: line)
     }
+    private func tapped(_ e: XCUIElement, _ what: String, line: UInt = #line) throws { try usable(e, what, line: line); e.tap() }
+    private func scrolled(to e: XCUIElement, _ what: String, line: UInt = #line) throws {
+        for _ in 0..<6 where !(e.exists && e.isHittable) { app.swipeUp() }
+        try shown(e, what, line: line)
+    }
 
-    func testAddingFromEveryTab() {
+    func testAddingFromEveryTab() throws {
         open()
-        for name in ["Home", "History", "Settings"] {
+        for name in ["Home", "History", "Bills", "Money"] {
             tab(name).tap()
-            usable(tab("Add expense"), "+ on \(name)"); tab("Add expense").tap()
-            shown(app.navigationBars["New Expense"], "Quick Add from \(name)")
+            try tapped(tab("Add expense"), "+ on \(name)")
+            try shown(app.navigationBars["New Expense"], "Quick Add from \(name)")
             app.navigationBars["New Expense"].buttons["Cancel"].tap()
             XCTAssertTrue(app.navigationBars["New Expense"].waitForNonExistence(timeout: 5))
             XCTAssertTrue(tab(name).isSelected, "came back to another tab than \(name)")
         }
+        tab("Home").tap(); app.buttons["Settings"].tap(); try shown(app.navigationBars["Settings"], "Settings"); try says("Remind me about bills")
     }
-    func testAWholeExpense() {
+    func testAWholeExpense() throws {
         open()
-        tab("Add expense").tap(); shown(app.navigationBars["New Expense"], "Quick Add")
+        tab("Add expense").tap(); try shown(app.navigationBars["New Expense"], "Quick Add")
         let save = app.buttons["Enter an amount"]
-        shown(save, "Save"); XCTAssertFalse(save.isEnabled)
-        for k in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "Decimal point", "Delete digit"] { usable(app.buttons[k], "key \(k)") }
+        try shown(save, "Save"); XCTAssertFalse(save.isEnabled)
+        for k in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "Decimal point", "Delete digit"] { try usable(app.buttons[k], "key \(k)") }
         for k in ["4", "5", "0", "Decimal point", "5"] { app.buttons[k].tap() }
         app.scrollViews.buttons["Food"].tap()
         // the way of paying: what is chosen shows, and a new way brings its own account
-        let paid = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Paid with'")).firstMatch
-        usable(paid, "Paid with"); print("PAID", paid.label); paid.tap()
-        shown(app.buttons["Net Banking"], "the ways to pay"); XCTAssertLessThan(app.buttons["UPI"].frame.minY, app.buttons["Net Banking"].frame.minY, "UPI comes first")
-        app.buttons["Credit Card"].tap(); shown(app.buttons["Travel Card"], "the cards"); app.buttons["Travel Card"].tap()
+        try tapped(button("Paid with"), "Paid with")
+        try shown(app.buttons["Net Banking"], "the ways to pay"); XCTAssertLessThan(app.buttons["UPI"].frame.minY, app.buttons["Net Banking"].frame.minY, "UPI comes first")
+        app.buttons["Credit Card"].tap(); try shown(app.buttons["Travel Card"], "the cards"); app.buttons["Travel Card"].tap()
         app.navigationBars["New Expense"].tap() // closes the menu
-        let now = app.buttons["Paid with Credit, Travel Card"]; shown(now, "the chosen card")
+        try shown(app.buttons["Paid with Credit, Travel Card"], "the chosen card")
         // the date
-        app.buttons["Date and time"].tap(); shown(app.datePickers.firstMatch, "the calendar"); app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        app.buttons["Date and time"].tap(); try shown(app.datePickers.firstMatch, "the calendar"); app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
         XCTAssertTrue(app.datePickers.firstMatch.waitForNonExistence(timeout: 5), "the calendar closes")
-        let note = app.textFields["Note"]; shown(note, "Note"); XCTAssertTrue(note.isHittable)
-        note.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0)).withOffset(CGVector(dx: 0, dy: -8)).tap() // the space round the text counts too
+        let note = app.textFields["Note"]; try shown(note, "Note"); XCTAssertTrue(note.isHittable)
+        // The space round the text counts too.
+        note.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0)).withOffset(CGVector(dx: 0, dy: -8)).tap()
         note.typeText("Test samosa\n"); XCTAssertEqual(note.value as? String, "Test samosa")
-        let done = app.buttons["Save ₹450.50"]; usable(done, "Save"); done.tap()
+        try tapped(app.buttons["Save ₹450.50"], "Save")
         XCTAssertTrue(app.navigationBars["New Expense"].waitForNonExistence(timeout: 5))
-        shown(app.staticTexts["Added ₹450.50"], "the message")
-        // found in History, changed, deleted and brought back
+        try says("Added ₹450.50")
+        // found in History, deleted and brought back
         tab("History").tap()
-        let search = app.searchFields.firstMatch; usable(search, "Search"); search.tap(); search.typeText("samosa")
-        shown(app.staticTexts["1 result"], "one result")
+        let search = app.searchFields.firstMatch; try tapped(search, "Search"); search.typeText("samosa")
+        try shown(app.staticTexts["1 result"], "one result")
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Test samosa'")).firstMatch
-        usable(row, "the expense"); row.swipeLeft(); shown(app.buttons["Delete"], "Delete"); app.buttons["Delete"].tap()
-        shown(app.buttons["Undo"], "Undo"); app.buttons["Undo"].tap(); shown(row, "the expense after Undo")
+        try usable(row, "the expense"); row.swipeLeft(); try shown(app.buttons["Delete"], "Delete"); app.buttons["Delete"].tap()
+        try shown(app.buttons["Undo"], "Undo"); app.buttons["Undo"].tap(); try shown(row, "the expense after Undo")
     }
-    func testASuggestionIsSavedWithOneTapAndTakenBack() {
+    func testASuggestionIsSavedWithOneTapAndTakenBack() throws {
         open(["-screen", "add"])
-        let chai = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add Chai'")).firstMatch
-        usable(chai, "Chai"); chai.tap()
-        shown(app.buttons["Undo"], "Undo"); app.buttons["Undo"].tap(); shown(app.staticTexts["Not added"], "the message")
+        try tapped(button("Add Chai"), "Chai")
+        try shown(app.buttons["Undo"], "Undo"); app.buttons["Undo"].tap(); try says("Not added")
+    }
+    func testBills() throws {
+        open(["-screen", "bills"])
+        try says("December 2026"); try says("Overdue")
+        write("bills")
+        // one tap pays, and Undo takes it back
+        try scrolled(to: app.buttons["Mark Library paid"], "Mark Paid"); try tapped(app.buttons["Mark Library paid"], "Mark Paid")
+        try says("Library is marked paid, next due 20 Jan"); try tapped(app.buttons["Undo"], "Undo"); try shown(app.buttons["Mark Library paid"], "Library, open again")
+        // the bill itself, its payment, and skipping it
+        try scrolled(to: button("Wi-Fi,"), "Wi-Fi"); button("Wi-Fi,").tap()
+        try shown(app.navigationBars["Wi-Fi"], "the bill"); try usable(app.buttons["Skip to 30 Jan"], "Skip"); try tapped(app.buttons["Log Payment"], "Log Payment")
+        try shown(app.navigationBars["Log Payment"], "the payment"); try tapped(app.buttons["Save ₹799"], "Save")
+        try says("Wi-Fi is marked paid, next due 30 Jan")
+        // a new one
+        app.navigationBars["Bills"].buttons["Add bill"].tap(); try shown(app.navigationBars["New Bill"], "the form")
+        XCTAssertFalse(app.navigationBars["New Bill"].buttons["Save"].isEnabled)
+        app.textFields["Name"].tap(); app.textFields["Name"].typeText("Gym"); app.textFields["Amount"].tap(); app.textFields["Amount"].typeText("1200")
+        app.swipeUp(); try shown(app.buttons["Fun"], "the categories"); app.buttons["Fun"].tap(); write("bill form")
+        app.navigationBars["New Bill"].buttons["Save"].tap(); XCTAssertTrue(app.navigationBars["New Bill"].waitForNonExistence(timeout: 5), "the form closes")
+        try says("Gym")
+        // an expense with its name is asked about
+        tab("Add expense").tap(); try shown(app.navigationBars["New Expense"], "Quick Add")
+        for k in ["1", "9", "9"] { app.buttons[k].tap() }
+        app.scrollViews.buttons["Bills"].tap(); let note = app.textFields["Note"]; note.tap(); note.typeText("Phone recharge\n"); app.buttons["Save ₹199"].tap()
+        try shown(app.alerts["Is this for Phone recharge?"], "the question"); app.alerts.buttons["Yes, Mark It Paid"].tap()
+        try says("Phone recharge is marked paid")
+    }
+    func testAccounts() throws {
+        open(["-screen", "money"])
+        try says("You have"); write("money")
+        try tapped(app.buttons["Money In"], "Money In"); try shown(app.navigationBars["Money In"], "the form")
+        for k in ["5", "0", "0"] { try tapped(app.buttons[k], "key \(k)") }; try tapped(app.buttons["Add ₹500"], "Add"); try says("Added ₹500 to Savings")
+        try scrolled(to: button("Cash,"), "Cash"); button("Cash,").tap(); try shown(app.navigationBars["Cash"], "Cash"); try says("Balance"); write("cash")
+        app.navigationBars.buttons["Money"].firstMatch.tap()
+        // a card: paying its bill starts with what is due
+        try scrolled(to: button("Rewards Card,"), "the card"); button("Rewards Card,").tap(); try shown(app.navigationBars["Rewards Card"], "the card's page"); try says("You owe"); write("card")
+        try tapped(app.buttons["Pay Bill"], "Pay Bill"); try shown(app.navigationBars["Pay Card Bill"], "paying"); write("pay card"); try tapped(button("Pay ₹"), "Pay"); try says("to Rewards Card")
+        app.navigationBars.buttons["More"].tap(); app.buttons["Edit Card"].tap(); try shown(app.navigationBars["Edit Card"], "the card's form"); try says("Statement comes on"); app.navigationBars["Edit Card"].buttons["Cancel"].tap()
+        app.navigationBars.buttons["Money"].firstMatch.tap()
+        // a new account
+        try scrolled(to: app.buttons["Add Account"], "Add Account"); app.buttons["Add Account"].tap(); try shown(app.navigationBars["Add Account"], "the account form")
+        app.textFields["Name"].tap(); app.textFields["Name"].typeText("Hostel fund"); app.navigationBars["Add Account"].buttons["Save"].tap(); try says("Hostel fund")
+    }
+    /// The real thing: the iPhone's question, a notification with the app closed, and what a tap on it opens.
+    func testAReminderArrives() throws {
+        open(["-screen", "bills", "-soon", "8"])
+        let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        try scrolled(to: app.buttons["Turn On"], "the offer"); try tapped(app.buttons["Turn On"], "Turn On")
+        if phone.buttons["Allow"].waitForExistence(timeout: 8) { phone.buttons["Allow"].tap() }
+        XCTAssertTrue(app.buttons["Turn On"].waitForNonExistence(timeout: 5), "the offer goes")
+        tab("Money").tap(); XCUIDevice.shared.press(.home)
+        let banner = phone.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'NotificationShortLookView' OR (label CONTAINS 'due' AND label CONTAINS[c] 'Kharchly,')")).firstMatch
+        if !banner.waitForExistence(timeout: 30) { XCTFail("no reminder arrived"); for e in phone.descendants(matching: .any).allElementsBoundByIndex.prefix(60) where !e.label.isEmpty { print("SEEN phone: \(e.elementType.rawValue) \(e.label.prefix(80))") }; throw Stop() }
+        print("SEEN reminder: \(banner.label)"); banner.tap()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10)); XCTAssertTrue(tab("Bills").waitForExistence(timeout: 5) && tab("Bills").isSelected, "the reminder opens Bills")
+        tab("Home").tap(); app.buttons["Settings"].tap(); try scrolled(to: app.buttons["Early reminder"].exists ? app.buttons["Early reminder"] : app.staticTexts["Early reminder"], "the choices"); try says("Next reminder:"); write("reminder settings")
     }
     private func write(_ at: String) {
-        for e in app.descendants(matching: .any).allElementsBoundByIndex.prefix(160) where !e.label.isEmpty { let f = e.frame; print("SEEN \(at): \(e.elementType.rawValue) \"\(e.label.prefix(44))\" x\(Int(f.minX))-\(Int(f.maxX)) y\(Int(f.minY))-\(Int(f.maxY))") }
+        for e in app.descendants(matching: .any).allElementsBoundByIndex.prefix(160) where !e.label.isEmpty { let f = e.frame; print("SEEN \(at): \(e.elementType.rawValue) \"\(e.label.prefix(60))\" x\(Int(f.minX))-\(Int(f.maxX)) y\(Int(f.minY))-\(Int(f.maxY))") }
     }
-    /// Writes down where everything is, and what Apple's own check says about faint text, small buttons and cut-off words.
+    /// Writes down where everything is, and what Apple's own check says about faint text and cut-off words.
     func testLookAtEveryScreen() throws {
         for (text, look) in [(nil, "dark"), ("UICTContentSizeCategoryXXXL", "light")] as [(String?, String)] {
             XCUIDevice.shared.appearance = look == "dark" ? .dark : .light
-            for screen in ["home", "history", "settings", "add"] {
+            for screen in ["home", "history", "bills", "money", "card", "settings", "add"] {
                 open(["-screen", screen], text: text)
                 XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10)); _ = app.staticTexts.firstMatch.waitForExistence(timeout: 8); sleep(1)
                 let at = "\(screen) \(look) \(text == nil ? "standard" : "large")"
-                if text == nil && look == "dark" { write(at) }
+                write(at)
                 for (kind, name) in [(XCUIAccessibilityAuditType.contrast, "contrast"), (.textClipped, "cut off")] {
                     do {
                         try app.performAccessibilityAudit(for: kind) { issue in

@@ -1,3 +1,4 @@
+import UserNotifications
 import XCTest
 @testable import Kharchly
 
@@ -47,6 +48,57 @@ final class StoreTests: XCTestCase {
         s.startAgain(); XCTAssertEqual(s.status, .ready)
         let kept = try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path).filter { $0.contains("unreadable") }
         XCTAssertEqual(kept.count, 1)
+    }
+    private func bill(_ id: String, _ name: String, _ amount: Paise, _ start: ISODate, auto: Bool = false, _ rhythm: Repeat = Repeat(unit: .month, every: 1)) -> Recurring { Recurring(id: id, name: name, amount: amount, categoryId: "rent", mode: .upi, start: start, rhythm: rhythm, paused: false, createdAt: 1, auto: auto) }
+    func testPayingABillAndTakingItBack() {
+        let s = make(), wifi = bill("w", "Wi-Fi", 79900, "2026-12-20")
+        s.save(wifi); let before = s.data
+        s.markPaid(wifi)
+        XCTAssertEqual(s.data.entries.map(\.note), ["Wi-Fi"]); XCTAssertEqual(s.notice?.text, "Wi-Fi is marked paid, next due 20 Jan"); XCTAssertEqual(Bills.nextOpen(s.data.recurring[0]), "2027-01-20")
+        s.notice?.undo?(); XCTAssertEqual(s.data, before)
+        // Another amount offers to change the bill, and deleting the payment opens it again.
+        var e = expense(89900, "Wi-Fi"); e.categoryId = "rent"; s.save(e, replacing: nil, bill: "w")
+        XCTAssertEqual(s.notice?.button, "Set bill to ₹899"); s.notice?.undo?(); XCTAssertEqual(s.data.recurring[0].amount, 89900)
+        s.delete(s.data.entries[0]); XCTAssertEqual(s.notice?.text, "Expense deleted. Wi-Fi is due 20 Dec again")
+        s.notice?.undo?(); XCTAssertEqual(Bills.nextOpen(s.data.recurring[0]), "2027-01-20"); XCTAssertEqual(s.data.entries.count, 1)
+        s.skip(s.data.recurring[0]); XCTAssertEqual(Bills.nextOpen(s.data.recurring[0]), "2027-02-20"); s.notice?.undo?(); XCTAssertEqual(Bills.nextOpen(s.data.recurring[0]), "2027-01-20")
+    }
+    func testAccountsKeepCount() {
+        let s = make()
+        s.save(Account(id: "b", name: "Bank", kind: .savings, order: 0, archived: false), replacing: nil, balance: 100000)
+        s.save(Account(id: "c", name: "Card", kind: .credit, order: 0, archived: false, card: CardInfo(limit: 500000, statementDay: 13, dueDay: 31)), replacing: nil, balance: -20000)
+        XCTAssertEqual(s.data.accounts.map(\.order), [0, 1]); XCTAssertEqual(Balance.of("b", s.data), 100000); XCTAssertEqual(Balance.of("c", s.data), -20000)
+        s.save(Flow(id: "f", amount: 5000, from: "b", to: "c", note: "", date: "2026-12-26", time: "00:01", createdAt: Store.stamp(), personId: nil), replacing: nil)
+        XCTAssertEqual(s.notice?.text, "Moved ₹50 to Card"); XCTAssertEqual(Balance.of("b", s.data), 95000); XCTAssertEqual(Balance.of("c", s.data), -15000)
+        // Renaming keeps the balance. Becoming a card starts afresh.
+        var b = s.data.accounts[0]; b.name = "Main"; s.save(b, replacing: s.data.accounts[0], balance: nil); XCTAssertEqual(Balance.of("b", s.data), 95000)
+        var e = expense(100, "early"); e.accountId = "b"; e.date = "2026-12-01"; s.save(e, replacing: nil)
+        XCTAssertEqual(s.notice?.text, "Added ₹1. Main stays as it is, because you entered its amount after this"); XCTAssertEqual(Balance.of("b", s.data), 95000)
+        s.remove(b); XCTAssertTrue(s.data.accounts[0].archived); s.notice?.undo?(); XCTAssertFalse(s.data.accounts[0].archived)
+        s.setBalance("cash", 700); XCTAssertEqual(Balance.of("cash", s.data), 700); s.setBalance("cash", nil); XCTAssertNil(Balance.of("cash", s.data))
+        let loose = Entry(id: "l", amount: 900, categoryId: "food", note: "", mode: .credit, date: "2026-12-26", createdAt: Store.stamp(), time: "10:00")
+        s.save(loose, replacing: nil); s.put([loose], on: s.data.accounts[1]); XCTAssertEqual(Balance.of("c", s.data), -15900); s.notice?.undo?(); XCTAssertEqual(Balance.of("c", s.data), -15000)
+    }
+    func testRemindersAreForTheRightDays() {
+        let s = make()
+        s.save(bill("w", "Wi-Fi", 79900, "2026-12-30")); s.save(bill("r", "Rent", 800000, "2026-12-26", auto: true)); s.save(bill("p", "Old", 100, "2026-12-26", Repeat(unit: .year, every: 1)))
+        var paused = bill("x", "Paused", 100, "2026-12-27"); paused.paused = true; s.save(paused)
+        s.save(Account(id: "c", name: "Card", kind: .credit, order: 0, archived: false, card: CardInfo(limit: nil, statementDay: 13, dueDay: 31)), replacing: nil, balance: -20000)
+        func plan(_ now: String = "12:00") -> [String] { Reminder.plan(s.data, today: "2026-12-25", now: now).filter { $0.day < "2027-01-02" }.map { "\($0.day) \($0.title): \($0.body)" } }
+        XCTAssertEqual(plan(), [], "off until turned on")
+        s.commit { $0.settings.reminders.on = true }
+        XCTAssertEqual(plan(), [
+            "2026-12-26 Rent: ₹8,000 due today", "2026-12-26 Old: ₹1 due today", "2026-12-27 Old: ₹1 was due yesterday. Mark it paid if you've paid it.",
+            "2026-12-29 Wi-Fi: ₹799 due tomorrow", "2026-12-30 Wi-Fi: ₹799 due today", "2026-12-30 Card bill: Due tomorrow", "2026-12-31 Wi-Fi: ₹799 was due yesterday. Mark it paid if you've paid it.", "2026-12-31 Card bill: Due today",
+        ])
+        XCTAssertEqual(plan("08:00").count, 10, "today's nine o'clock is still ahead")
+        s.markPaid(s.data.recurring[0]); XCTAssertFalse(plan().contains { $0.contains("Wi-Fi") })
+        s.commit { $0.settings.reminders.before = 3 }; XCTAssertTrue(plan().contains("2026-12-28 Card bill: Due on Thu 31 Dec, in 3 days"), "\(plan())")
+        let r = Reminder(id: "a", day: "2031-03-09", time: "09:05", title: "", body: "", due: "2031-03-09"), at = (Notifier.trigger(r) as? UNCalendarNotificationTrigger)?.nextTriggerDate()
+        XCTAssertEqual(at.map { Dates.today($0) + " " + Dates.clock($0) }, "2031-03-09 09:05")
+        XCTAssertEqual(try? Backup.read(Backup.make(s.data)).settings.reminders, ReminderChoice(), "reminders stay on this iPhone")
+        for i in 0..<40 { s.save(bill("n\(i)", "Bill \(i)", 100, "2026-12-28", Repeat(unit: .days, every: 7))) }
+        XCTAssertEqual(Reminder.plan(s.data, today: "2026-12-25", now: "12:00").count, Reminder.most)
     }
     func testTheNextExpenseStartsLikeTheLast() {
         let s = make(); var e = expense(100, "a"); e.mode = .card; e.accountId = "b1"

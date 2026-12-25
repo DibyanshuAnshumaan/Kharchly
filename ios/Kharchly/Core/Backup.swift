@@ -53,6 +53,12 @@ enum Backup {
         try unique(d.categories.map(\.id), "categories"); try unique(d.accounts.map(\.id), "accounts"); try unique(d.entries.map(\.id), "expenses")
         try unique(d.recurring.map(\.id), "recurring expenses"); try unique(d.flows.map(\.id), "money in"); try unique(d.people.map(\.id), "friends")
         for b in d.settings.budgets + d.categories.flatMap(\.limits) { guard Dates.isDate("\(b.from)-01"), abs(b.amount) <= 1_000_000_000_000 else { throw damaged("budget") } }
+        func opening(_ o: Opening, _ what: String) throws { try day(o.date, what); guard Dates.isTime(o.time), abs(o.amount) <= 1_000_000_000_000 else { throw damaged(what) } }
+        for (i, a) in d.accounts.enumerated() {
+            if let o = a.opening { try opening(o, "account \(i + 1)") }
+            if let limit = a.card?.limit { try money(limit, "account \(i + 1)") }
+        }
+        if let raw = d.settings["cashOpening"], raw != .null { guard let o = Opening(raw) else { throw damaged("cash balance") }; try opening(o, "cash balance") }
         for (i, e) in d.entries.enumerated() {
             let what = "expense \(i + 1)"
             try money(e.amount, what); try day(e.date, what)
@@ -65,6 +71,10 @@ enum Backup {
             try money(r.amount, what); try day(r.start, what); if let p = r.processedThrough { try day(p, what) }
             guard (1...3650).contains(r.rhythm.every) else { throw damaged(what) }
         }
-        for (i, f) in d.flows.enumerated() { try money(f.amount, "money in \(i + 1)"); try day(f.date, "money in \(i + 1)") }
+        for (i, f) in d.flows.enumerated() {
+            let what = "money in \(i + 1)"
+            try money(f.amount, what); try day(f.date, what)
+            guard f.to != nil || (f.from != nil && f.personId != nil) else { throw damaged(what) } // only money for a friend leaves for good
+        }
     }
 }

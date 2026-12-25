@@ -5,7 +5,7 @@ import Observation
 @MainActor @Observable
 final class Store {
     enum Status { case loading, ready, broken }
-    struct Notice: Identifiable { let id = UUID(); var text: String; var undo: (@MainActor () -> Void)? }
+    struct Notice: Identifiable { let id = UUID(); var text: String; var button = "Undo"; var undo: (@MainActor () -> Void)? }
 
     private(set) var status = Status.loading
     private(set) var today = Dates.today()
@@ -19,6 +19,9 @@ final class Store {
     let file: URL
     @ObservationIgnored private let writer: Writer
     @ObservationIgnored private var changes = 0
+    @ObservationIgnored private var saving: Task<Void, Never>?
+    /// Called after every change and every new day, to bring the reminders up to date.
+    @ObservationIgnored var changed: (() -> Void)?
     /// Only for tests and pictures: a day to stand still on.
     @ObservationIgnored private let fixedDay: ISODate?
 
@@ -52,7 +55,7 @@ final class Store {
         let now = fixedDay ?? Dates.today()
         if now != today { today = now }
         let caught = Bills.catchUp(data.recurring, today: today, now: Self.stamp())
-        guard !caught.rules.isEmpty else { return }
+        guard !caught.rules.isEmpty else { changed?(); return }
         commit { d in
             let known = Set(d.entries.map(\.id))
             d.entries += caught.entries.filter { !known.contains($0.id) }
@@ -74,56 +77,132 @@ final class Store {
         data = next
         changes += 1
         let number = changes
-        Task {
+        saving = Task {
             do { try await writer.write(next, number: number) } catch { failure = "Your last change isn't saved yet. Check that this iPhone has free storage, then change anything to try again." }
         }
+        changed?()
     }
     /// Waits until everything so far is on the phone's storage.
-    func settle() async { await writer.settle() }
+    func settle() async { await saving?.value }
 
-    /// A new expense also becomes the starting point for the next one. `quick` is for one saved with a single tap: it offers to take it back.
-    func save(_ entry: Entry, replacing old: Entry?, quick: Bool = false) {
+    // ----- expenses -----
+    /// `bill` is the recurring expense this pays. A new expense also becomes the starting point for the next one.
+    /// `quick` is for one saved with a single tap: it offers to take it back.
+    func save(_ draft: Entry, replacing old: Entry?, bill: String? = nil, quick: Bool = false) {
         let before = costs, month = Dates.month(today)
-        let edited = Bills.edited(entry, rules: data.recurring)
+        let plan = Bills.plan(draft, old: old, ruleId: bill, entries: data.entries, rules: data.recurring), entry = plan.entry
         commit { d in
-            d.put(edited.entry)
-            if let rule = edited.rule { d.put(rule) }
+            d.entries.removeAll { plan.drop.contains($0.id) }
+            d.put(entry)
+            for r in plan.rules { d.put(r) }
             if old == nil && !quick {
                 d.settings.lastMode = entry.mode
                 if entry.mode != .cash { d.settings.setLastAccount(entry.mode, entry.accountId) }
             }
         }
+        let rule = entry.link.flatMap { l in l.ruleId == old?.link?.ruleId ? nil : plan.rules.first { $0.id == l.ruleId } }
+        if !plan.rules.isEmpty { refresh() } // a recharge logged for an old date may already be due again
         var parts: [String] = []
-        if old == nil { parts.append("Added \(quick ? "\(entry.note), " : "")\(Money.inr(entry.amount))") }
+        if old == nil && !(quick && rule != nil) { parts.append("Added \(quick ? "\(entry.note), " : "")\(Money.inr(entry.amount))") }
+        if let rule { parts.append("\(rule.name) is marked paid, next due \(Dates.near(Bills.nextOpen(rule), today))") }
+        // An amount entered later already holds this expense, so the account doesn't move. Say so, or it looks broken.
+        if let place = Balance.paidFrom(entry), let start = Balance.opening(place, data), !Balance.happenedAfter(entry, start), old == nil || Balance.paidFrom(old!) != place || old!.date != entry.date || old!.time != entry.time {
+            parts.append("\(name(of: place)) stays as it is, because you entered its amount after this")
+        }
         if Dates.month(entry.date) == month, let l = Budget.mention(data.categories, entry.categoryId, before: before, after: costs, in: month) {
             parts.append(l.left < 0 ? "\(l.category.name) is \(Money.inr(-l.left)) over its limit" : "\(l.category.name) has \(Money.inr(l.left)) left of its limit")
         }
         guard !parts.isEmpty else { return }
         var done = Notice(text: parts.joined(separator: ". "))
-        if quick { done.undo = { [weak self] in self?.delete(entry, quietly: true) } }
+        if quick { done.undo = { [weak self] in self?.delete(entry, quietly: true) } } else if let rule, rule.amount != entry.amount {
+            done.button = "Set bill to \(Money.inr(entry.amount))"
+            done.undo = { [weak self] in self?.commit { d in if var r = d.recurring.first(where: { $0.id == rule.id }) { r.amount = entry.amount; d.put(r) } } }
+        }
         notice = done
     }
     /// Deleting the payment for a recurring expense makes that expense due again.
     func delete(_ entry: Entry, quietly: Bool = false) {
         let rule = entry.link.flatMap { l in data.recurring.first { $0.id == l.ruleId } }
+        let back = rule.flatMap { r in entry.link.map { Bills.unpay(r, $0) } }, reopened = back != nil && back != rule
         commit { d in
             d.entries.removeAll { $0.id == entry.id }
-            if let rule, let link = entry.link { d.put(Bills.unpay(rule, link)) }
+            if reopened, let back { d.put(back) }
         }
         if quietly { notice = Notice(text: "Not added"); return }
-        var done = Notice(text: "Expense deleted")
-        done.undo = { [weak self] in
+        notice = Notice(text: reopened ? "Expense deleted. \(back!.name) is due \(Dates.near(Bills.nextOpen(back!), today)) again" : "Expense deleted") { [weak self] in
             self?.commit { d in
                 d.put(entry)
-                if let rule { d.put(rule) }
+                guard reopened, let rule, var now = d.recurring.first(where: { $0.id == rule.id }) else { return }
+                now.start = rule.start; now.processedThrough = rule.processedThrough; d.put(now)
+                d.entries.removeAll { $0.id == "bill:\(rule.id):\(entry.link!.due)" } // in case it was added again meanwhile
             }
         }
-        notice = done
     }
+
+    // ----- bills -----
+    /// Logs the payment as it usually is: the same amount and account, now. Undo takes it back.
+    func markPaid(_ rule: Recurring) {
+        save(Entry(id: Self.newId(), amount: rule.amount, categoryId: rule.categoryId, note: rule.name, mode: rule.mode, accountId: rule.accountId, date: today, createdAt: Self.stamp(), time: Dates.clock()), replacing: nil, bill: rule.id, quick: true)
+    }
+    func save(_ rule: Recurring) { commit { $0.put(rule) }; refresh() }
+    /// Leaves out the next due date.
+    func skip(_ rule: Recurring) {
+        let after = Bills.skip(rule)
+        commit { $0.put(after) }
+        notice = Notice(text: "Skipped \(Dates.near(Bills.nextOpen(rule), today)). \(rule.name) is next due \(Dates.near(Bills.nextOpen(after), today))") { [weak self] in self?.save(rule) }
+    }
+    /// Expenses it already added stay.
+    func delete(_ rule: Recurring) {
+        commit { $0.recurring.removeAll { $0.id == rule.id } }
+        notice = Notice(text: "\(rule.name) deleted") { [weak self] in self?.save(rule) }
+    }
+
+    // ----- accounts, and money between them -----
+    func name(of place: String?) -> String { place == Balance.cash ? "Cash" : data.accounts.first { $0.id == place }?.name ?? "Removed account" }
+    private func opening(_ amount: Paise) -> Opening { Opening(amount: amount, date: today, time: Dates.clock(), setAt: Self.stamp()) }
+    /// Sets what a place holds right now, or nothing to stop keeping count.
+    func setBalance(_ place: String, _ amount: Paise?) {
+        let start = amount.map(opening)
+        commit { d in if place == Balance.cash { d.settings.cashOpening = start } else if let i = d.accounts.firstIndex(where: { $0.id == place }) { d.accounts[i].opening = start } }
+    }
+    /// Adds an account, or changes one. Moving between bank account and credit card starts the balance afresh,
+    /// because one counts what's held and the other what's owed.
+    func save(_ account: Account, replacing old: Account?, balance: Paise?) {
+        var next = account
+        if let old, old.isCard == account.isCard { next.opening = old.opening } else { next.opening = balance.map(opening) }
+        if old == nil { next.order = (data.accounts.map(\.order).max() ?? -1) + 1 }
+        commit { d in if let i = d.accounts.firstIndex(where: { $0.id == next.id }) { d.accounts[i] = next } else { d.accounts.append(next) } }
+    }
+    /// One still used by an expense is hidden rather than erased, so old expenses keep its name.
+    func remove(_ account: Account) {
+        let id = account.id
+        commit { d in
+            guard let i = d.accounts.firstIndex(where: { $0.id == id }) else { return }
+            if d.entries.contains(where: { $0.accountId == id }) || d.recurring.contains(where: { $0.accountId == id }) || d.flows.contains(where: { $0.from == id || $0.to == id }) { d.accounts[i].archived = true } else { d.accounts.remove(at: i) }
+        }
+        notice = Notice(text: "\(account.name) removed") { [weak self] in self?.commit { d in if let i = d.accounts.firstIndex(where: { $0.id == id }) { d.accounts[i] = account } else { d.accounts.append(account) } } }
+    }
+    func save(_ flow: Flow, replacing old: Flow?) {
+        commit { d in if let i = d.flows.firstIndex(where: { $0.id == flow.id }) { d.flows[i] = flow } else { d.flows.append(flow) } }
+        if old == nil { notice = Notice(text: "\(flow.from == nil ? "Added" : "Moved") \(Money.inr(flow.amount)) to \(name(of: flow.to))") }
+    }
+    func delete(_ flow: Flow) {
+        commit { $0.flows.removeAll { $0.id == flow.id } }
+        notice = Notice(text: "Deleted") { [weak self] in self?.commit { d in if !d.flows.contains(where: { $0.id == flow.id }) { d.flows.append(flow) } } }
+    }
+    /// Chooses the card for credit card expenses that were saved without one.
+    func put(_ loose: [Entry], on card: Account) {
+        let ids = Set(loose.map(\.id))
+        commit { d in for i in d.entries.indices where ids.contains(d.entries[i].id) { d.entries[i].accountId = card.id } }
+        notice = Notice(text: "Added to \(card.name)") { [weak self] in self?.commit { d in for e in loose where d.entries.contains(where: { $0.id == e.id }) { d.put(e) } } }
+    }
+
     func setBudget(_ amount: Paise) { commit { $0.settings.budgets = Budget.setting($0.settings.budgets, from: Dates.month(today), to: amount) } }
     /// Replaces everything with what a backup holds.
     func restore(_ backup: AppData) {
-        commit { $0 = backup }
+        var next = backup
+        next.settings["phone"] = data.settings["phone"] // what suits this iPhone stays
+        commit { $0 = next }
         refresh()
         notice = Notice(text: "Backup imported")
     }
@@ -149,5 +228,4 @@ private actor Writer {
         try JSONEncoder().encode(data).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         last = number
     }
-    func settle() {}
 }

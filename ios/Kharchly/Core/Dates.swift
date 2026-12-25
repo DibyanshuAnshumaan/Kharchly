@@ -90,11 +90,18 @@ enum Dates {
         let (y, m, d) = parts(date), base = "\(d) \(months[m - 1].prefix(3))"
         return today.map { parts($0).y == y } == true ? base : "\(base) \(y)"
     }
+    /// Without the year, unless the day is far enough away for that to be unclear.
+    static func near(_ date: ISODate, _ today: ISODate) -> String { abs(gap(today, date)) < 300 ? short(date, today: date) : short(date, today: today) }
+    /// That day in a month. The 31st is the last day of a shorter one.
+    static func dayIn(_ month: MonthKey, _ day: Int) -> ISODate { let p = parts(month); return make(p.y, p.m, min(day, daysIn(p.y, p.m))) }
+    static func ordinal(_ n: Int) -> String { "\(n)" + ((11...13).contains(n % 100) ? "th" : [1: "st", 2: "nd", 3: "rd"][n % 10] ?? "th") }
+    /// 0 is Sunday.
+    static func weekday(_ date: ISODate) -> Int { ((number(date) + 4) % 7 + 7) % 7 }
     static func day(_ date: ISODate, today: ISODate) -> String {
         switch gap(date, today) {
         case 0: return "Today"
         case 1: return "Yesterday"
-        default: return "\(weekdays[((number(date) + 4) % 7 + 7) % 7]) \(short(date, today: today))"
+        default: return "\(weekdays[weekday(date)]) \(short(date, today: today))"
         }
     }
 

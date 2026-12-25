@@ -17,7 +17,12 @@ final class ParityTests: XCTestCase {
         struct Answers: Decodable {
             var today: String, added: [[String]], through: [String?], back: [String: Int], costs: [Int], order: [String], budget: Int?, safe: Safe?, due: [String], limits: [[String]]
             var running: [Int], compare: Compare?, old: Compare?, recall: [Recall], payments: [Payment]
+            var places: [Place], cards: [Card], cardBills: [[String]], bills: [[String]], status: [[String]], moved: [[String?]], guesses: [Guess], plans: [Plan]
         }
+        struct Place: Decodable { var id: String, now: Int?, then: Int?, activity: [String] }
+        struct Card: Decodable { struct Bill: Decodable { var due: String, state: String, billed: Int?, left: Int? }; var id: String, owed: Int, limit: Int?, free: Int?, used: String?, statement: String?, bill: Bill? }
+        struct Guess: Decodable { var amount: Int, categoryId: String, note: String, date: String, rule: String?, due: String?, replaces: String? }
+        struct Plan: Decodable { var rule: String, entry: Entry, after: Recurring, drop: [String] }
         struct Sample: Decodable { var backup: JSONValue, answers: [Answers] }
         var amounts: [Amount], clean: [Clean], keys: [Keys], days: [Day], names: [Name], sets: [Sample]
     }
@@ -74,10 +79,38 @@ final class ParityTests: XCTestCase {
                     let undone = Bills.unpay(p.paid, p.entry.link!)
                     XCTAssertEqual([undone.start, undone.processedThrough], [p.start, p.processedThrough], at)
                     var moved = p.entry; moved.date = p.movedEntry.date
-                    let after = Bills.edited(moved, rules: [p.paid])
-                    XCTAssertEqual(after.entry, p.movedEntry, at); XCTAssertEqual(after.rule, p.movedRule, at)
+                    let after = Bills.plan(moved, old: p.entry, ruleId: p.paid.id, entries: entries + [p.entry], rules: [p.paid])
+                    XCTAssertEqual(after.entry, p.movedEntry, at); XCTAssertEqual(after.rules, [p.movedRule], at)
                 }
+                var whole = data; whole.entries = entries; whole.recurring = rules
+                check(whole, a, at)
             }
+        }
+    }
+    /// Accounts, cards and bills.
+    private func check(_ d: AppData, _ a: Fixture.Answers, _ at: String) {
+        let month = Dates.month(a.today), text = { (n: Int?) in n.map(String.init) ?? "null" }
+        for p in a.places {
+            XCTAssertEqual(Balance.of(p.id, d), p.now, "\(at), \(p.id)"); XCTAssertEqual(Balance.of(p.id, d, through: Dates.add(a.today, days: -12)), p.then, "\(at), \(p.id) then")
+            XCTAssertEqual(Balance.activity(p.id, d).map { x in switch x.what { case .expense(let e): e.id; case .flow(let f, let change): "flow:\(f.id) \(change)"; case .set: "set" } }, p.activity, "\(at), \(p.id)")
+        }
+        for c in a.cards {
+            let s = Cards.status(d.accounts.first { $0.id == c.id }!, d, today: a.today)
+            XCTAssertEqual([s.owed, s.limit, s.free], [c.owed, c.limit, c.free], at); XCTAssertEqual(s.used.map { String(Int(($0 * 1_000_000).rounded())) }, c.used, at); XCTAssertEqual(s.statement, c.statement, at)
+            XCTAssertEqual(s.bill.map { "\($0.due) \($0.state.rawValue) \(text($0.billed)) \(text($0.left))" }, c.bill.map { "\($0.due) \($0.state) \(text($0.billed)) \(text($0.left))" }, "\(at), \(c.id)")
+        }
+        XCTAssertEqual([-1, 0, 1, 2].map { n in Cards.inMonth(Dates.shift(month, n), d, today: a.today).map { "\($0.account.id) \($0.date) \($0.state.rawValue) \(text($0.billed)) \(text($0.left))" } }, a.cardBills, at)
+        XCTAssertEqual([-1, 0, 1].map { n in Bills.inMonth(Dates.shift(month, n), entries: d.entries, rules: d.recurring, today: a.today).map { "\($0.id) \($0.rule?.id ?? "-") \($0.date) \($0.amount) \($0.state.rawValue)" } }, a.bills, at)
+        XCTAssertEqual(d.recurring.map { r in let s = Bills.status(r, d.entries, today: a.today); return [r.id, s.state.rawValue, s.due, s.paidOn ?? "-", Bills.label(r.rhythm), Dates.near(s.due, a.today)] }, a.status, at)
+        XCTAssertEqual(d.recurring.map { r in [Bills.settleOld(r, today: a.today).processedThrough, Bills.skip(r).processedThrough, Bills.nextOpen(Bills.skip(r)), Bills.resume(r, today: a.today).processedThrough] }, a.moved, at)
+        for g in a.guesses {
+            let m = Bills.suggest(amount: g.amount, categoryId: g.categoryId, note: g.note, date: g.date, entries: d.entries, rules: d.recurring)
+            XCTAssertEqual([m?.rule.id, m?.target.due, m?.target.replaces?.id], [g.rule, g.due, g.replaces], "\(at), \(g.note) \(g.amount) on \(g.date)")
+        }
+        for p in a.plans {
+            var draft = p.entry; draft.link = nil; draft.recurringId = nil
+            let made = Bills.plan(draft, old: nil, ruleId: p.rule, entries: d.entries, rules: d.recurring)
+            XCTAssertEqual(made.entry, p.entry, at); XCTAssertEqual(made.rules, [p.after], at); XCTAssertEqual(made.drop, p.drop, at)
         }
     }
     func testABackupSurvivesTheRoundTrip() throws {
@@ -86,7 +119,10 @@ final class ParityTests: XCTestCase {
             XCTAssertEqual(data, again)
             // Every expense keeps every field, empty ones included, or the web app would guess at a missing time.
             let web = set.backup.object?["data"]?.object, mine = try JSONDecoder().decode(JSONValue.self, from: file).object?["data"]?.object
-            XCTAssertEqual(web?["entries"], mine?["entries"]); XCTAssertEqual(web?["goals"], mine?["goals"])
+            XCTAssertEqual(web?["entries"], mine?["entries"]); XCTAssertEqual(web?["goals"], mine?["goals"]); XCTAssertEqual(web?["settings"]?.object?["cashOpening"], mine?["settings"]?.object?["cashOpening"])
+            // Balances and card details come through whole. A field the web app writes as null may be left out here, which it reads the same way.
+            func bare(_ v: JSONValue?) -> [[String: JSONValue]] { (v?.array ?? []).map { ($0.object ?? [:]).compactMapValues { x in x == .null ? nil : x.object.map { .object($0.filter { $0.value != .null }) } ?? x } } }
+            XCTAssertEqual(bare(web?["accounts"]), bare(mine?["accounts"])); XCTAssertEqual(bare(web?["flows"]), bare(mine?["flows"])); XCTAssertEqual(bare(web?["recurring"]), bare(mine?["recurring"]))
         }
     }
     func testBadBackupsAreTurnedAway() throws {
@@ -100,5 +136,6 @@ final class ParityTests: XCTestCase {
             first[key] = was
         }
     }
-    func testEveryIconExists() { for (name, symbol) in Look.symbols { XCTAssertNotNil(UIImage(systemName: symbol), "\(name): \(symbol)") } }
+    func testEveryIconExists() { for (name, symbol) in Look.symbols { XCTAssertNotNil(UIImage(systemName: symbol), "\(name): \(symbol)") }
+        for symbol in ["house", "clock", "calendar", "wallet.bifold", "plus", "gearshape", "building.columns", "banknote", "creditcard", "arrow.down", "arrow.up", "arrow.left.arrow.right", "equal", "equal.circle", "pencil", "minus.circle", "ellipsis", "bell", "checkmark.circle"] { XCTAssertNotNil(UIImage(systemName: symbol), symbol) } }
 }

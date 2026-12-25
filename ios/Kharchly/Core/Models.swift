@@ -29,18 +29,37 @@ extension Category {
     static let unknown = Category(id: "", name: "Uncategorised", icon: "pricetag", color: "blue", order: 999, archived: true, limits: [])
 }
 
+/// What an account held at the moment the person entered it. Only what happened after that changes the balance.
+struct Opening: Codable, Equatable { var amount: Paise, date: ISODate, time: String, setAt: Int }
+extension Opening {
+    init?(_ value: JSONValue?) {
+        guard let o = value?.object, let amount = o["amount"]?.int, let date = o["date"]?.string, let time = o["time"]?.string, let setAt = o["setAt"]?.int else { return nil }
+        self.init(amount: amount, date: date, time: time, setAt: setAt)
+    }
+    var json: JSONValue { .object(["amount": .int(amount), "date": .string(date), "time": .string(time), "setAt": .int(setAt)]) }
+}
+/// A credit card's limit, and the days of the month its statement comes and its bill is due.
+struct CardInfo: Codable, Equatable { var limit: Paise?, statementDay: Int?, dueDay: Int? }
+
+enum AccountKind: String, Codable, CaseIterable, Identifiable {
+    case savings, salary, current, minor, credit
+    var id: String { rawValue }
+    var label: String { switch self { case .savings: "Savings Account"; case .salary: "Salary Account"; case .current: "Current Account"; case .minor: "Minor Account"; case .credit: "Credit Card" } }
+}
 struct Account: Codable, Equatable, Identifiable {
-    var id: String, name: String, kind: String?, order: Int, archived: Bool
-    /// The balance that was entered, and a card's limit and dates. Carried along until stage 2 uses them.
-    var opening: JSONValue?, card: JSONValue?
-    var isCard: Bool { kind == "credit" }
+    var id: String, name: String, kind: AccountKind?, order: Int, archived: Bool
+    /// A credit card's balance is below zero while money is owed on it.
+    var opening: Opening?, card: CardInfo?
+    var isCard: Bool { kind == .credit }
 }
 extension Account {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        id = try c.decode(String.self, forKey: .id); name = try c.decode(String.self, forKey: .name); kind = try c.decodeIfPresent(String.self, forKey: .kind)
+        id = try c.decode(String.self, forKey: .id); name = try c.decode(String.self, forKey: .name); kind = try c.decodeIfPresent(String.self, forKey: .kind).flatMap(AccountKind.init)
         order = try c.decode(Int.self, forKey: .order); archived = try c.decodeIfPresent(Bool.self, forKey: .archived) ?? false
-        opening = try c.decodeIfPresent(JSONValue.self, forKey: .opening); card = try c.decodeIfPresent(JSONValue.self, forKey: .card)
+        opening = try c.decodeIfPresent(Opening.self, forKey: .opening); card = try c.decodeIfPresent(CardInfo.self, forKey: .card)
+        func day(_ n: Int?) -> Int? { n.flatMap { (1...31).contains($0) ? $0 : nil } }
+        if let given = card { card = CardInfo(limit: given.limit, statementDay: day(given.statementDay), dueDay: day(given.dueDay)) }
     }
 }
 
@@ -132,6 +151,19 @@ struct Settings: Codable, Equatable {
         get { (raw["budgets"]?.array ?? []).compactMap { b in guard let o = b.object, let from = o["from"]?.string, let amount = o["amount"]?.int else { return nil }; return FromMonth(from: from, amount: amount) } }
         set { raw["budgets"] = .array(newValue.map { .object(["from": .string($0.from), "amount": .int($0.amount)]) }) }
     }
+    var cashOpening: Opening? { get { Opening(raw["cashOpening"]) } set { raw["cashOpening"] = newValue?.json ?? .null } }
+    /// What suits this phone and nobody's next one, so it stays out of backups.
+    var reminders: ReminderChoice {
+        get {
+            let o = raw["phone"]?.object?["reminders"]?.object ?? [:], plain = ReminderChoice()
+            return ReminderChoice(on: o["on"]?.bool ?? plain.on, before: o["before"]?.int ?? plain.before, time: o["time"]?.string.flatMap { Dates.isTime($0) ? $0 : nil } ?? plain.time, asked: o["asked"]?.bool ?? plain.asked)
+        }
+        set {
+            var phone = raw["phone"]?.object ?? [:]
+            phone["reminders"] = .object(["on": .bool(newValue.on), "before": .int(newValue.before), "time": .string(newValue.time), "asked": .bool(newValue.asked)])
+            raw["phone"] = .object(phone)
+        }
+    }
     var holdBills: Bool { get { raw["holdBills"]?.bool ?? true } set { raw["holdBills"] = .bool(newValue) } }
     var openToAdd: Bool { get { raw["openToAdd"]?.bool ?? false } set { raw["openToAdd"] = .bool(newValue) } }
     var remember: Bool { get { raw["remember"]?.bool ?? true } set { raw["remember"] = .bool(newValue) } }
@@ -147,6 +179,9 @@ struct Settings: Codable, Equatable {
     }
 }
 
+/// Reminders before bills are due. `before` is how many days ahead, besides the day itself. `asked` hides the offer on Bills.
+struct ReminderChoice: Equatable { var on = false, before = 1, time = "09:00", asked = false }
+
 struct AppData: Codable, Equatable {
     var settings = Settings(), categories = AppData.firstCategories, accounts: [Account] = [], entries: [Entry] = [], recurring: [Recurring] = []
     /// Carried along until stage 3 shows them.
@@ -157,6 +192,10 @@ struct AppData: Codable, Equatable {
         .enumerated().map { Category(id: $1.0, name: $1.1, icon: $1.2, color: $1.3, order: $0, archived: false, limits: []) }
     func category(_ id: String) -> Category { categories.first { $0.id == id } ?? .unknown }
     var activeCategories: [Category] { categories.filter { !$0.archived }.sorted { $0.order < $1.order } }
+    /// Bank accounts first, then cards, each in the person's own order.
+    var activeAccounts: [Account] { accounts.filter { !$0.archived }.stableSorted { $0.order < $1.order } }
+    /// The account used last with this mode, or the first that fits.
+    func usualAccount(_ mode: Mode) -> String? { let can = accounts(for: mode); return can.first { $0.id == settings.lastAccount(mode) }?.id ?? can.first?.id }
     func accounts(for mode: Mode) -> [Account] { accounts.filter { !$0.archived && mode.works(with: $0) }.sorted { $0.order < $1.order } }
 }
 extension AppData {

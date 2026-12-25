@@ -10,33 +10,32 @@ struct SettingsView: View {
 
     var body: some View {
         let budget = Budget.amount(store.data.settings.budgets, in: Dates.month(store.today))
-        NavigationStack {
-            Form {
-                Group {
-                Section("Budget") {
-                    Button { budgeting = true } label: { LabeledContent("Monthly budget", value: budget.map(Money.inr) ?? "Not set") }.foregroundStyle(.primary)
-                    Toggle(isOn: setting(\.holdBills)) { Text("Hold back upcoming bills"); Text("Bills still due this month don't count as safe to spend") }
-                }
-                Section("Quick Add") {
-                    Toggle("Open with Quick Add", isOn: setting(\.openToAdd))
-                    Toggle("Suggest past expenses", isOn: setting(\.remember))
-                }
-                Section("Appearance") {
-                    Picker("Appearance", selection: setting(\.theme)) { Text("Automatic").tag("system"); Text("Light").tag("light"); Text("Dark").tag("dark") }.pickerStyle(.segmented).labelsHidden()
-                }
-                Section {
-                    Button("Export Backup", systemImage: "square.and.arrow.up") { do { backup = BackupFile(data: try Backup.make(store.data)) } catch { store.failure = "Couldn't make the backup. \(error.localizedDescription)" } }
-                    Button("Import Backup", systemImage: "square.and.arrow.down") { importing = true }
-                } header: { Text("Your data") } footer: { Text("Your data lives only on this iPhone, and deleting the app deletes it. Backups open in the web app too. They aren't encrypted, so keep them somewhere private.") }
-                Section { Text("This is an early version. Accounts, bills, friends, insights, goals, App Lock and Cloud Backup are still to come. What a backup holds for them is kept.").font(.footnote).foregroundStyle(Look.second) } footer: {
-                    Text("Kharchly \(version) made with Love and Claude").frame(maxWidth: .infinity).padding(.top, 10)
-                }
-                }
-                .listRowBackground(Look.card)
+        Form {
+            Group {
+            Section("Budget") {
+                Button { budgeting = true } label: { LabeledContent("Monthly budget", value: budget.map(Money.inr) ?? "Not set") }.foregroundStyle(.primary)
+                Toggle(isOn: setting(\.holdBills)) { Text("Hold back upcoming bills"); Text("Bills still due this month don't count as safe to spend") }
             }
-            .kharchlyPage()
-            .navigationTitle("Settings")
+            Section("Quick Add") {
+                Toggle("Open with Quick Add", isOn: setting(\.openToAdd))
+                Toggle("Suggest past expenses", isOn: setting(\.remember))
+            }
+            ReminderSection()
+            Section("Appearance") {
+                Picker("Appearance", selection: setting(\.theme)) { Text("Automatic").tag("system"); Text("Light").tag("light"); Text("Dark").tag("dark") }.pickerStyle(.segmented).labelsHidden()
+            }
+            Section {
+                Button("Export Backup", systemImage: "square.and.arrow.up") { do { backup = BackupFile(data: try Backup.make(store.data)) } catch { store.failure = "Couldn't make the backup. \(error.localizedDescription)" } }
+                Button("Import Backup", systemImage: "square.and.arrow.down") { importing = true }
+            } header: { Text("Your data") } footer: { Text("Your data lives only on this iPhone, and deleting the app deletes it. Backups open in the web app too. They aren't encrypted, so keep them somewhere private.") }
+            Section { Text("This is an early version. Friends, insights, goals, editing categories, App Lock and Cloud Backup are still to come. What a backup holds for them is kept.").font(.footnote).foregroundStyle(Look.second) } footer: {
+                Text("Kharchly \(version) made with Love and Claude").frame(maxWidth: .infinity).padding(.top, 10)
+            }
+            }
+            .listRowBackground(Look.card)
         }
+        .kharchlyPage()
+        .navigationTitle("Settings")
         .sheet(isPresented: $budgeting) { BudgetSheet() }
         .modifier(BackupImporter(isPresented: $importing))
         .fileExporter(isPresented: .init(get: { backup != nil }, set: { if !$0 { backup = nil } }), document: backup, contentType: .json, defaultFilename: "Kharchly backup \(store.today)") { result in

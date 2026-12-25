@@ -2,14 +2,16 @@
 //   npx tsx ios/tools/parity.ts
 import { readFileSync, writeFileSync } from 'node:fs';
 import { makeBackup, parseBackup } from '../../src/lib/backup.ts';
-import { billsDue, planExpense, unpay, words } from '../../src/lib/bills.ts';
+import { activityOf, balanceOf } from '../../src/lib/balance.ts';
+import { billsDue, billsIn, nextOpen, planExpense, settleOld, skip, statusOf, suggest, unpay, words } from '../../src/lib/bills.ts';
 import { budgetFor, limitsIn, safeToSpend } from '../../src/lib/budget.ts';
-import { addDays, addMonths, dayLabel, diffDays, shiftMonth, shortDate } from '../../src/lib/dates.ts';
+import { cardBillsIn, cardStatus } from '../../src/lib/cards.ts';
+import { addDays, addMonths, dayLabel, diffDays, nearDate, shiftMonth, shortDate } from '../../src/lib/dates.ts';
 import { newestFirst } from '../../src/lib/entries.ts';
 import { compare, running } from '../../src/lib/insights.ts';
 import { cleanTyped, formatINR, formatTyped, paiseToTyped, pressKey, typedToPaise, type PadKey } from '../../src/lib/money.ts';
 import { costs, paidBack } from '../../src/lib/people.ts';
-import { catchUp } from '../../src/lib/recurring.ts';
+import { catchUp, repeatLabel, resume } from '../../src/lib/recurring.ts';
 import { recall } from '../../src/lib/remember.ts';
 import type { Data, Entry, Mode, Recurring } from '../../src/lib/types.ts';
 
@@ -27,17 +29,30 @@ function invent(): Data {
   const d = structuredClone(base.data);
   const cats = d.categories.map((c) => c.id), people = d.people.map((p) => p.id);
   const day = () => addDays('2026-12-31', -int(0, 100)), time = () => (rnd() < 0.1 ? null : `${String(int(0, 23)).padStart(2, '0')}:${String(int(0, 59)).padStart(2, '0')}`);
+  // Openings and card details of every kind, so balances and statements meet each other in odd ways.
+  const opening = (sign: number) => (rnd() < 0.3 ? null : { amount: sign * int(0, 900000), date: day(), time: time() ?? '09:30', setAt: 1_760_000_000_000 + int(0, 9) * 1000 });
+  d.accounts = d.accounts.map((a) => (a.kind !== 'credit' ? { ...a, opening: opening(1) } : { ...a, archived: rnd() < 0.1, opening: opening(-1), card: rnd() < 0.15 ? null : { limit: rnd() < 0.2 ? null : int(100000, 5000000), statementDay: rnd() < 0.25 ? null : int(1, 31), dueDay: rnd() < 0.15 ? null : int(1, 31) } }));
+  const place = (mode: Mode) => { const can = d.accounts.filter((a) => (mode === 'credit' ? a.kind === 'credit' : mode === 'upi' ? true : mode !== 'cash' && a.kind !== 'credit')); return !can.length || rnd() < 0.2 ? null : pick(can).id; };
   const entry = (i: number): Entry => {
     const amount = int(1, 90000), split = rnd() < 0.15, by = !split && rnd() < 0.08;
-    return { id: `r${i}`, amount, categoryId: pick(cats), note: pick(NOTES), mode: pick(MODES), accountId: null, date: day(), time: time(), createdAt: 1_760_000_000_000 + int(0, 9) * 1000 + i, recurringId: null, link: null,
+    return { id: `r${i}`, amount, categoryId: pick(cats), note: pick(NOTES), ...(() => { const mode = pick(MODES); return { mode, accountId: place(mode) }; })(), date: day(), time: time(), createdAt: 1_760_000_000_000 + int(0, 9) * 1000 + i, recurringId: null, link: null,
       shares: split ? people.slice(0, int(1, 2)).map((personId) => ({ personId, amount: Math.max(1, Math.floor(amount / 3)) })) : [], paidBy: by ? pick(people) : null };
   };
   d.entries = Array.from({ length: int(0, 120) }, (_, i) => entry(i));
   d.flows = Array.from({ length: int(0, 8) }, (_, i) => { const out = rnd() < 0.3; return { id: `f${i}`, amount: int(100, 60000), from: out ? 'cash' : null, to: out ? null : 'cash', note: '', date: day(), time: time(), createdAt: i, personId: out || rnd() < 0.6 ? pick(people) : null }; });
+  const spots = [...d.accounts.map((a) => a.id), 'cash'];
+  d.flows.push(...Array.from({ length: int(0, 12) }, (_, i) => { const from = rnd() < 0.4 ? null : pick(spots), to = pick(spots); return { id: `m${i}`, amount: int(100, 400000), from: from === to ? null : from, to, note: '', date: day(), time: time(), createdAt: 1_760_000_000_000 + i, personId: null }; }));
   d.recurring = Array.from({ length: int(0, 6) }, (_, i): Recurring => {
     const start = addDays('2026-12-25', -int(-20, 300)), unit = pick(['week', 'month', 'year', 'days'] as const);
     return { id: `b${i}`, name: pick(NOTES) || 'Bill', amount: int(100, 500000), categoryId: pick(cats), mode: pick(MODES), accountId: null, start, repeat: { unit, every: unit === 'days' ? pick([28, 84, 30, 1]) : int(1, 3) }, paused: rnd() < 0.15, createdAt: i % 3, auto: rnd() < 0.6, processedThrough: rnd() < 0.4 ? null : addDays('2026-12-20', -int(0, 60)) };
   });
+  // Some bills have been paid by hand already.
+  for (const rule of [...d.recurring]) {
+    if (rule.paused || rnd() < 0.5) continue;
+    const plan = planExpense({ amount: rule.amount, categoryId: rule.categoryId, note: rule.name, mode: rule.mode, accountId: null, date: addDays('2026-12-24', -int(0, 40)), time: '08:15', shares: [], paidBy: null }, null, rule.id, { entries: d.entries, recurring: d.recurring }, { id: `p${rule.id}`, createdAt: 1_770_000_000_000 });
+    d.entries = [...d.entries.filter((e) => !plan.drop.includes(e.id)), plan.entry];
+    d.recurring = d.recurring.map((r) => plan.rules.find((x) => x.id === r.id) ?? r);
+  }
   d.categories = d.categories.map((c) => ({ ...c, limits: rnd() < 0.5 ? [] : [{ from: pick(['2026-08', '2026-11', '2026-12']), amount: pick([0, 50000, 300000, 900000]) }] }));
   d.settings = { ...d.settings, holdBills: rnd() < 0.7, budgets: [{ from: '2026-10', amount: 1500000 }, { from: '2026-12', amount: pick([0, 1200000, 3000000]) }] };
   return d;
@@ -64,6 +79,14 @@ function answers(d: Data, today: string) {
     running: running(all, month), compare: compare(all, month, today), old: compare(all, shiftMonth(month, -1), today),
     recall: ['', 'c', 'ch', 'metro', 'CHAI', 'दू', 'r', '7'].map((typed) => ({ typed, found: recall(d.entries, typed, { date: today, time: '17:05' }).map((m) => [m.key, m.note, String(m.amount), m.categoryId, m.mode]) })),
     payments: open,
+    places: [...d.accounts.map((a) => a.id), 'cash'].map((id) => { const at = { ...d, entries, recurring }; return { id, now: balanceOf(id, at), then: balanceOf(id, at, addDays(today, -12)), activity: activityOf(id, at).map((a) => (a.kind === 'expense' ? a.entry.id : a.kind === 'flow' ? `flow:${a.flow.id} ${a.change}` : 'set')) }; }),
+    cards: d.accounts.filter((a) => a.kind === 'credit').map((a) => { const s = cardStatus(a, { ...d, entries, recurring }, today); return { id: a.id, owed: s.owed, limit: s.limit, free: s.free, used: s.used === null ? null : String(Math.round(s.used * 1e6)), statement: s.statement, bill: s.bill }; }),
+    cardBills: [-1, 0, 1, 2].map((n) => cardBillsIn(shiftMonth(month, n), { ...d, entries, recurring }, today).map((c) => `${c.account.id} ${c.date} ${c.state} ${c.billed} ${c.left}`)),
+    bills: [-1, 0, 1].map((n) => billsIn(shiftMonth(month, n), { entries, recurring }, today).map((b) => `${b.key} ${b.rule?.id ?? '-'} ${b.date} ${b.amount} ${b.state === 'upcoming' ? 'due' : b.state}`)),
+    status: recurring.map((r) => { const s = statusOf(r, entries, today); return [r.id, s.state, s.due, s.paidOn ?? '-', repeatLabel(r.repeat), nearDate(s.due, today)]; }),
+    moved: recurring.map((r) => [settleOld(r, today).processedThrough, skip(r).processedThrough, nextOpen(skip(r)), resume(r, today).processedThrough]),
+    guesses: recurring.flatMap((r) => [[r.name, r.amount, 0], [`${r.name} bill`, Math.round(r.amount * 1.4), -6], ['', r.amount, 3], [r.name.slice(0, 4), r.amount * 3, 0]] as [string, number, number][]).map(([note, amount, off], i) => { const draft = { amount, categoryId: d.categories[i % d.categories.length]!.id, note, date: addDays(today, off) }, m = suggest(draft, { entries, recurring }); return { ...draft, rule: m?.rule.id ?? null, due: m?.target.due ?? null, replaces: m?.target.replaces?.id ?? null }; }),
+    plans: recurring.filter((r) => !r.paused).map((rule) => { const p = planExpense({ amount: 5000, categoryId: rule.categoryId, note: 'x', mode: 'cash', accountId: null, date: addDays(today, -3), time: '10:00', shares: [], paidBy: null }, null, rule.id, { entries, recurring }, { id: 'n', createdAt: 1 }); return { rule: rule.id, entry: p.entry, after: p.rules[0]!, drop: p.drop }; }),
   };
 }
 const real = parseBackup(readFileSync(new URL('./demo.json', import.meta.url), 'utf8'));

@@ -12,6 +12,7 @@ struct HomeView: View {
         let now = Dates.month(store.today), month = min(picked ?? now, now), current = month == now
         let entries = store.costs.within(month), budget = Budget.amount(store.data.settings.budgets, in: month)
         let safe = current ? budget.map { Budget.safe(budget: $0, entries: store.costs, rules: store.data.recurring, today: store.today, holdBills: store.data.settings.holdBills) } : nil
+        @Bindable var router = router
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 30) {
@@ -31,7 +32,10 @@ struct HomeView: View {
                     Button("Show \(Dates.monthLabel(Dates.shift(month, -1)))", systemImage: "chevron.left") { picked = Dates.shift(month, -1) }.tint(.primary).disabled(month <= first)
                     Button("Show \(Dates.monthLabel(Dates.shift(month, 1)))", systemImage: "chevron.right") { picked = Dates.shift(month, 1) }.tint(.primary).disabled(current)
                 }
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                ToolbarItem(placement: .topBarTrailing) { Button("Settings", systemImage: "gearshape") { router.settings = true }.tint(.primary) }
             }
+            .navigationDestination(isPresented: $router.settings) { SettingsView() }
         }
         .sheet(isPresented: $explaining) { if let safe { MathSheet(safe: safe) } }
         .sheet(isPresented: $budgeting) { BudgetSheet() }
@@ -66,10 +70,10 @@ struct HomeView: View {
     @ViewBuilder private var due: some View {
         let bills = Bills.soonest(store.data.recurring, today: store.today, through: Dates.endOfMonth(store.today)).prefix(3)
         if !bills.isEmpty {
-            Card(title: "Still due this month") {
+            Card(title: "Still due this month", action: ("See All", { router.tab = .bills })) {
                 ForEach(bills, id: \.rule.id) { b in
                     let c = store.data.category(b.rule.categoryId), late = b.date < store.today
-                    HStack(spacing: 12) {
+                    Button { router.show(.bill(b.rule.id)) } label: { HStack(spacing: 12) {
                         IconBadge(icon: c.icon, color: c.color)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(b.rule.name).lineLimit(1)
@@ -78,7 +82,7 @@ struct HomeView: View {
                         Spacer(minLength: 8)
                         Text(Money.inr(b.rule.amount))
                     }
-                    .padding(.vertical, 9).accessibilityElement(children: .combine)
+                    .padding(.vertical, 9).contentShape(.rect).accessibilityElement(children: .combine) }.buttonStyle(.plain)
                     if b.rule.id != bills.last?.rule.id { Divider().padding(.leading, 50) }
                 }
             }
@@ -107,7 +111,7 @@ struct HomeView: View {
         if !list.isEmpty {
             Card(title: "Recent", action: ("See All", { router.month = nil; router.category = nil; router.tab = .history })) {
                 ForEach(list) { e in
-                    Button { router.editor = Editor(entry: e) } label: { EntryRow(entry: e).padding(.vertical, 9) }.buttonStyle(.plain)
+                    Button { router.show(.expense(e)) } label: { EntryRow(entry: e).padding(.vertical, 9) }.buttonStyle(.plain)
                     if e.id != list.last?.id { Divider().padding(.leading, 50) }
                 }
             }

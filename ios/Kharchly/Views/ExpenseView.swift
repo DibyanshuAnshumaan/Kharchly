@@ -5,6 +5,8 @@ struct ExpenseView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     var entry: Entry?
+    /// The bill this is the payment for.
+    var bill: Recurring?
 
     @State private var raw = ""
     @State private var fresh = false
@@ -16,7 +18,9 @@ struct ExpenseView: View {
     @State private var picked: Date?
     @State private var opened = Date()
     @State private var ready = false
-    @State private var choosing = false
+    @State private var question: Question?
+    /// An old expense that no longer pays its bill.
+    @State private var unlinked = false
     @FocusState private var typing: Bool
 
     private var amount: Paise { Money.paise(raw) }
@@ -26,7 +30,7 @@ struct ExpenseView: View {
 
     var body: some View {
         let known = Set(store.data.activeCategories.map(\.id))
-        let memories = entry == nil && store.data.settings.remember ? Memory.recall(store.data.entries, typed: note, date: store.today, time: Dates.clock(when), usable: { known.contains($0.categoryId) }) : []
+        let memories = entry == nil && bill == nil && store.data.settings.remember ? Memory.recall(store.data.entries, typed: note, date: store.today, time: Dates.clock(when), usable: { known.contains($0.categoryId) }) : []
         let exact = memories.first { !note.isEmpty && $0.key == Memory.words(note) }
         let chosen = category.isEmpty ? exact?.categoryId ?? "" : category
         NavigationStack {
@@ -36,21 +40,36 @@ struct ExpenseView: View {
                 Spacer(minLength: 0)
                 TextField("Note", text: $note, prompt: Text("What was it for?").foregroundStyle(Look.second)).accessibilityLabel("Note").multilineTextAlignment(.center).focused($typing).submitLabel(.done).frame(minHeight: 44).contentShape(.rect).onTapGesture { typing = true }
                     .onChange(of: note) { if note.count > 80 { note = String(note.prefix(80)) } }
+                linked
                 if !memories.isEmpty { suggestions(note.isEmpty ? Array(memories.prefix(3)) : memories) }
-                categories(chosen)
+                CategoryPicker(chosen: chosen, keep: entry?.categoryId) { category = $0 }
                 pills
                 if !typing { Keypad(raw: $raw, fresh: $fresh, height: 60) }
                 MainButton(title: label(chosen)) { save(chosen) }.disabled(amount == 0 || chosen.isEmpty || tooSmall)
             }
             .padding(.horizontal, 20).padding(.bottom, 10)
             .background(Look.page)
-            .navigationTitle(entry == nil ? "New Expense" : "Edit Expense").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(bill != nil ? "Log Payment" : entry == nil ? "New Expense" : "Edit Expense").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() }.tint(.primary) }
                 if let entry { ToolbarItem(placement: .destructiveAction) { Button("Delete", systemImage: "trash", role: .destructive) { dismiss(); store.delete(entry) } } }
             }
         }
         .onAppear(perform: fill)
+        .alert("Is this for \(question?.match.rule.name ?? "a bill")?", isPresented: .init(get: { question != nil }, set: { if !$0 { question = nil } }), presenting: question) { q in
+            Button("Yes, Mark It Paid") { finish(q.entry, bill: q.match.rule.id, quick: q.quick) }
+            Button("No, It's Something Else") { finish(q.entry, quick: q.quick) }
+            Button("Cancel", role: .cancel) {}
+        } message: { q in
+            let r = q.match.rule, t = q.match.target, due = Dates.near(t.due, store.today)
+            Text(t.replaces != nil ? "Kharchly already added \(Money.inr(r.amount)) for \(due). Yes replaces it with this expense, so it isn't counted twice." : "\(Money.inr(r.amount)), \(t.due < store.today ? "was due" : "due") \(t.due == store.today ? "today" : due).")
+        }
+    }
+    /// The bill this expense pays, and a way to say it doesn't.
+    @ViewBuilder private var linked: some View {
+        if let link = entry?.link, !unlinked, let rule = store.data.recurring.first(where: { $0.id == link.ruleId }) {
+            Menu { Button("Not for This Bill", systemImage: "xmark") { unlinked = true } } label: { Label("Paid \(rule.name), due \(Dates.near(link.due, store.today))", systemImage: "checkmark.circle").modifier(Pill()) }.buttonStyle(.plain)
+        }
     }
 
     private func fill() {
@@ -58,12 +77,9 @@ struct ExpenseView: View {
         ready = true
         if let entry {
             raw = Money.raw(entry.amount); fresh = true; note = entry.note; category = entry.categoryId; mode = entry.mode; account = entry.accountId
-        } else { mode = store.data.settings.lastMode; account = usual(mode) }
-    }
-    /// The account used last with this mode, or the first that fits.
-    private func usual(_ mode: Mode) -> String? {
-        let can = store.data.accounts(for: mode)
-        return can.first { $0.id == store.data.settings.lastAccount(mode) }?.id ?? can.first?.id
+        } else if let bill {
+            raw = Money.raw(bill.amount); fresh = true; note = bill.name; category = bill.categoryId; mode = bill.mode; account = bill.accountId
+        } else { mode = store.data.settings.lastMode; account = store.data.usualAccount(mode) }
     }
     private func label(_ category: String) -> String { amount == 0 ? "Enter an amount" : category.isEmpty ? "Choose a category" : tooSmall ? "Less than what friends owe" : "Save \(Money.inr(amount))" }
 
@@ -72,17 +88,20 @@ struct ExpenseView: View {
         var e = entry ?? Entry(id: Store.newId(), amount: 0, categoryId: "", note: "", mode: .upi, date: store.today, createdAt: Store.stamp(), time: Dates.clock())
         e.amount = amount; e.categoryId = category; e.note = note.trimmingCharacters(in: .whitespacesAndNewlines); e.mode = mode; e.accountId = mode == .cash ? nil : account
         if let picked { e.date = Dates.today(picked); e.time = Dates.clock(picked) }
-        store.save(e, replacing: entry)
-        dismiss()
+        if entry == nil && bill == nil { check(e, quick: false) } else { finish(e, bill: bill?.id ?? (unlinked ? nil : entry?.link?.ruleId), quick: false) }
     }
     /// Adds a past expense again. A price typed first takes the place of the usual one.
     private func again(_ m: Memory) {
         let still = store.data.accounts.contains { $0.id == m.accountId && !$0.archived }
-        let e = Entry(id: Store.newId(), amount: amount > 0 ? amount : m.amount, categoryId: m.categoryId, note: m.note, mode: m.mode, accountId: m.mode == .cash ? nil : still || m.accountId == nil ? m.accountId : usual(m.mode),
+        let e = Entry(id: Store.newId(), amount: amount > 0 ? amount : m.amount, categoryId: m.categoryId, note: m.note, mode: m.mode, accountId: m.mode == .cash ? nil : still || m.accountId == nil ? m.accountId : store.data.usualAccount(m.mode),
                       date: picked.map { Dates.today($0) } ?? store.today, createdAt: Store.stamp(), time: Dates.clock(picked ?? Date()))
-        store.save(e, replacing: nil, quick: true)
-        dismiss()
+        check(e, quick: true)
     }
+    /// A new expense that looks like a bill is asked about, so the bill isn't paid or counted twice.
+    private func check(_ e: Entry, quick: Bool) {
+        if let match = Bills.suggest(amount: e.amount, categoryId: e.categoryId, note: e.note, date: e.date, entries: store.data.entries, rules: store.data.recurring) { question = Question(match: match, entry: e, quick: quick) } else { finish(e, quick: quick) }
+    }
+    private func finish(_ e: Entry, bill: String? = nil, quick: Bool) { store.save(e, replacing: entry, bill: bill, quick: quick); dismiss() }
 
     private func suggestions(_ list: [Memory]) -> some View {
         ScrollView(.horizontal) {
@@ -100,56 +119,15 @@ struct ExpenseView: View {
         }
         .scrollIndicators(.hidden).scrollClipDisabled().fixedSize(horizontal: false, vertical: true)
     }
-    private func categories(_ chosen: String) -> some View {
-        // An old expense keeps a category that has been removed since.
-        let list = store.data.activeCategories + store.data.categories.filter { $0.archived && $0.id == entry?.categoryId }
-        return ScrollView(.horizontal) {
-            HStack(spacing: 10) {
-                ForEach(list) { c in
-                    let on = c.id == chosen
-                    Button { category = c.id } label: {
-                        VStack(spacing: 5) {
-                            Image(systemName: Look.symbol(c.icon)).font(.title3).frame(width: 46, height: 46).foregroundStyle(on ? AnyShapeStyle(Look.page) : AnyShapeStyle(.primary)).background(on ? AnyShapeStyle(Look.color(c.color)) : AnyShapeStyle(.fill.tertiary), in: .circle)
-                            Text(c.name).font(.caption).fontWeight(on ? .semibold : .regular).lineLimit(1)
-                        }
-                        .frame(minWidth: 58)
-                    }
-                    .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
-                }
-            }
-        }
-        .scrollIndicators(.hidden).scrollClipDisabled().fixedSize(horizontal: false, vertical: true)
-    }
     private var pills: some View {
         HStack(spacing: 8) {
-            Button { choosing = true } label: {
-                HStack(spacing: 5) { Text(Dates.day(Dates.today(when), today: store.today)); if hasTime { Text(when.formatted(date: .omitted, time: .shortened)).foregroundStyle(Look.second) } }.modifier(Pill())
-            }
-            .buttonStyle(.plain).accessibilityLabel("Date and time").accessibilityValue(when.formatted(date: .long, time: hasTime ? .shortened : .omitted))
-            .popover(isPresented: $choosing) {
-                DatePicker("Date and time", selection: .init(get: { when }, set: { picked = min($0, Date()) }), in: ...max(when, Date()), displayedComponents: hasTime ? [.date, .hourAndMinute] : [.date])
-                    .datePickerStyle(.graphical).labelsHidden().frame(width: 320).padding(12).presentationCompactAdaptation(.popover)
-            }
-            if entry?.paidBy == nil {
-                Menu {
-                    // A new way of paying brings the account last used with it.
-                    Picker("Paid with", selection: Binding(get: { mode }, set: { mode = $0; account = usual($0) })) { ForEach(Mode.allCases) { Text($0.label).tag($0) } }.pickerStyle(.inline)
-                    let can = store.data.accounts(for: mode)
-                    if !can.isEmpty {
-                        Picker(mode == .credit ? "Card" : "Account", selection: $account) {
-                            ForEach(can) { Text($0.name).tag(String?.some($0.id)) }
-                            Text("None").tag(String?.none)
-                        }.pickerStyle(.inline)
-                    }
-                } label: { Text(paidWith).modifier(Pill()) }
-                    .menuOrder(.fixed).menuActionDismissBehavior(.disabled).buttonStyle(.plain).accessibilityLabel("Paid with \(paidWith)")
-            }
+            WhenPill(when: when, hasTime: hasTime, picked: $picked)
+            if entry?.paidBy == nil { PayPill(mode: $mode, account: $account) }
         }
     }
     /// Expenses added by a bill have a day and no time, until the person picks one.
     private var hasTime: Bool { entry == nil || entry?.time != nil || picked != nil }
-    private struct Pill: ViewModifier {
-        func body(content: Content) -> some View { content.font(.subheadline).lineLimit(1).padding(.horizontal, 14).frame(minHeight: 36).background(.fill.tertiary, in: .capsule).frame(minHeight: 44).contentShape(.rect) }
-    }
-    private var paidWith: String { [mode.short, store.data.accounts.first { $0.id == account }?.name].compactMap { $0 }.joined(separator: ", ") }
 }
+
+/// Which bill this looks like, and the expense waiting for the answer.
+private struct Question: Identifiable { let id = UUID(); var match: Bills.Match, entry: Entry, quick: Bool }

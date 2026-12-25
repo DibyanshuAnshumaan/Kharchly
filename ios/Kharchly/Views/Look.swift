@@ -10,6 +10,8 @@ enum Look {
     static let second = Color(light: 0x5F6772, dark: 0x98A2AF)
     static let amber = Color(light: 0xF9AE16, dark: 0xFBBF24)
     static let danger = Color(light: 0xC2321A, dark: 0xF87171)
+    static let warn = Color(light: 0xB45309, dark: 0xFBBF24)
+    static let good = Color(light: 0x047857, dark: 0x34D399)
     static let page = Color(light: 0xF8F9FA, dark: 0x0B0D11)
     static let card = Color(light: 0xFFFFFF, dark: 0x14171E)
 
@@ -47,6 +49,80 @@ struct IconBadge: View {
     @ScaledMetric(relativeTo: .body) private var size = 38
     var body: some View {
         Image(systemName: Look.symbol(icon)).font(.body).foregroundStyle(Look.color(color)).frame(width: size, height: size).background(.fill.tertiary, in: .circle).accessibilityHidden(true)
+    }
+}
+
+/// The same round for something that isn't a category, such as an account.
+struct SymbolBadge: View {
+    var symbol: String, tint: Color = Look.second
+    @ScaledMetric(relativeTo: .body) private var size = 38
+    var body: some View { Image(systemName: symbol).font(.body).foregroundStyle(tint).frame(width: size, height: size).background(.fill.tertiary, in: .circle).accessibilityHidden(true) }
+}
+
+struct Pill: ViewModifier {
+    func body(content: Content) -> some View { content.font(.subheadline).lineLimit(1).padding(.horizontal, 14).frame(minHeight: 36).background(.fill.tertiary, in: .capsule).frame(minHeight: 44).contentShape(.rect) }
+}
+/// The day and time, with a calendar that opens over the page.
+struct WhenPill: View {
+    @Environment(Store.self) private var store
+    var when: Date, hasTime: Bool
+    @Binding var picked: Date?
+    @State private var choosing = false
+    var body: some View {
+        Button { choosing = true } label: {
+            HStack(spacing: 5) { Text(Dates.day(Dates.today(when), today: store.today)); if hasTime { Text(when.formatted(date: .omitted, time: .shortened)).foregroundStyle(Look.second) } }.modifier(Pill())
+        }
+        .buttonStyle(.plain).accessibilityLabel("Date and time").accessibilityValue(when.formatted(date: .long, time: hasTime ? .shortened : .omitted))
+        .popover(isPresented: $choosing) {
+            DatePicker("Date and time", selection: .init(get: { when }, set: { picked = min($0, Date()) }), in: ...max(when, Date()), displayedComponents: hasTime ? [.date, .hourAndMinute] : [.date])
+                .datePickerStyle(.graphical).labelsHidden().frame(width: 320).padding(12).presentationCompactAdaptation(.popover)
+        }
+    }
+}
+/// How something is paid, and from which account.
+struct PayPill: View {
+    @Environment(Store.self) private var store
+    @Binding var mode: Mode
+    @Binding var account: String?
+    var body: some View {
+        Menu {
+            // A new way of paying brings the account last used with it.
+            Picker("Paid with", selection: Binding(get: { mode }, set: { mode = $0; account = store.data.usualAccount($0) })) { ForEach(Mode.allCases) { Text($0.label).tag($0) } }.pickerStyle(.inline)
+            let can = store.data.accounts(for: mode)
+            if !can.isEmpty {
+                Picker(mode == .credit ? "Card" : "Account", selection: $account) {
+                    ForEach(can) { Text($0.name).tag(String?.some($0.id)) }
+                    Text("None").tag(String?.none)
+                }.pickerStyle(.inline)
+            }
+        } label: { Text(words).modifier(Pill()) }
+            .menuOrder(.fixed).menuActionDismissBehavior(.disabled).buttonStyle(.plain).accessibilityLabel("Paid with \(words)")
+    }
+    private var words: String { [mode.short, store.data.accounts.first { $0.id == account }?.name].compactMap { $0 }.joined(separator: ", ") }
+}
+struct CategoryPicker: View {
+    @Environment(Store.self) private var store
+    var chosen: String
+    /// An old expense keeps a category that has been removed since.
+    var keep: String?
+    var pick: (String) -> Void
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 10) {
+                ForEach(store.data.activeCategories + store.data.categories.filter { $0.archived && $0.id == keep }) { c in
+                    let on = c.id == chosen
+                    Button { pick(c.id) } label: {
+                        VStack(spacing: 5) {
+                            Image(systemName: Look.symbol(c.icon)).font(.title3).frame(width: 46, height: 46).foregroundStyle(on ? AnyShapeStyle(Look.page) : AnyShapeStyle(.primary)).background(on ? AnyShapeStyle(Look.color(c.color)) : AnyShapeStyle(.fill.tertiary), in: .circle)
+                            Text(c.name).font(.caption).fontWeight(on ? .semibold : .regular).lineLimit(1)
+                        }
+                        .frame(minWidth: 58)
+                    }
+                    .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+        }
+        .scrollIndicators(.hidden).scrollClipDisabled().fixedSize(horizontal: false, vertical: true)
     }
 }
 
