@@ -38,7 +38,7 @@ struct Editor: Identifiable { let id = UUID(); var entry: Entry? }
 
 @MainActor @Observable
 final class Router {
-    enum Page: Hashable { case home, history, settings }
+    enum Page: Hashable { case home, history, settings, add }
     var tab = Page.home
     var editor: Editor?
     /// What History shows.

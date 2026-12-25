@@ -22,17 +22,16 @@ struct HomeView: View {
                     if current { recent(month) }
                     if entries.isEmpty { ContentUnavailableView(current ? "No expenses this month" : "Nothing spent", systemImage: "doc.text", description: Text(current ? "Tap + to add your first one." : "There are no expenses in \(Dates.monthLabel(month)).")) }
                 }
-                .padding(.horizontal, 20).padding(.bottom, 20)
+                .padding(.horizontal, 16).padding(.bottom, 24)
             }
             .background(Look.page)
             .navigationTitle(month.prefix(4) == store.today.prefix(4) ? Dates.monthName(month) : Dates.monthLabel(month))
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button("Show \(Dates.monthLabel(Dates.shift(month, -1)))", systemImage: "chevron.left") { picked = Dates.shift(month, -1) }.disabled(month <= first)
-                    Button("Show \(Dates.monthLabel(Dates.shift(month, 1)))", systemImage: "chevron.right") { picked = Dates.shift(month, 1) }.disabled(current)
+                    Button("Show \(Dates.monthLabel(Dates.shift(month, -1)))", systemImage: "chevron.left") { picked = Dates.shift(month, -1) }.tint(.primary).disabled(month <= first)
+                    Button("Show \(Dates.monthLabel(Dates.shift(month, 1)))", systemImage: "chevron.right") { picked = Dates.shift(month, 1) }.tint(.primary).disabled(current)
                 }
             }
-            .modifier(BottomControls())
         }
         .sheet(isPresented: $explaining) { if let safe { MathSheet(safe: safe) } }
         .sheet(isPresented: $budgeting) { BudgetSheet() }
@@ -54,7 +53,7 @@ struct HomeView: View {
                     Tube(whole: budget, spent: spent, tint: spent > budget ? Look.danger : Look.accent).padding(.top, 8)
                 } else if current {
                     Text("Set a monthly budget to see how much you can safely spend each day.").font(.subheadline).foregroundStyle(.secondary)
-                    Button { budgeting = true } label: { Text("Set Monthly Budget").fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 36) }.buttonStyle(.glassProminent).padding(.top, 8)
+                    MainButton(title: "Set Monthly Budget") { budgeting = true }.padding(.top, 8)
                 } else { Text("No budget was set for this month.").font(.subheadline).foregroundStyle(.secondary) }
             }
         }
@@ -77,7 +76,7 @@ struct HomeView: View {
                             Text(late ? "Overdue since \(Dates.short(b.date, today: store.today))" : b.date == store.today ? "Due today" : "Due \(Dates.short(b.date, today: store.today))").font(.subheadline).foregroundStyle(late ? AnyShapeStyle(Look.danger) : AnyShapeStyle(.secondary))
                         }
                         Spacer(minLength: 8)
-                        Text(Money.inr(b.rule.amount)).monospacedDigit()
+                        Text(Money.inr(b.rule.amount))
                     }
                     .padding(.vertical, 9).accessibilityElement(children: .combine)
                     if b.rule.id != bills.last?.rule.id { Divider().padding(.leading, 50) }
@@ -92,7 +91,7 @@ struct HomeView: View {
                 ForEach(list) { l in
                     Button { router.month = month; router.category = l.id; router.tab = .history } label: {
                         VStack(alignment: .leading, spacing: 7) {
-                            HStack { Text(l.category.name); Spacer(); Text("\(Money.inr(l.spent)) of \(Money.inr(l.limit))").font(.subheadline).foregroundStyle(.secondary).monospacedDigit() }
+                            HStack { Text(l.category.name); Spacer(); Text("\(Money.inr(l.spent)) of \(Money.inr(l.limit))").font(.subheadline).foregroundStyle(.secondary) }
                             Tube(whole: l.limit, spent: l.spent, tint: l.state == .over ? Look.danger : Look.amber)
                             Text(l.left < 0 ? "\(Money.inr(-l.left)) over" : "\(Money.inr(l.left)) left").font(.subheadline).foregroundStyle(l.state == .over ? AnyShapeStyle(Look.danger) : AnyShapeStyle(.secondary))
                         }
@@ -121,9 +120,9 @@ struct BigAmount: View {
     @ScaledMetric(relativeTo: .largeTitle) private var size = 64
     var body: some View {
         let text = Money.inr(amount)
-        HStack(alignment: .firstTextBaseline, spacing: 3) {
+        HStack(alignment: .firstTextBaseline, spacing: 2) {
             Text(text.prefix { !$0.isNumber }).font(.system(size: size * 0.5, weight: .medium)).foregroundStyle(.secondary)
-            Text(text.drop { !$0.isNumber }).font(.system(size: size, weight: .semibold)).monospacedDigit().foregroundStyle(danger ? AnyShapeStyle(Look.danger) : AnyShapeStyle(.primary))
+            Text(text.drop { !$0.isNumber }).font(.system(size: size, weight: .semibold)).tracking(-2).foregroundStyle(danger ? AnyShapeStyle(Look.danger) : AnyShapeStyle(.primary))
         }
         .lineLimit(1).minimumScaleFactor(0.4).accessibilityElement(children: .ignore).accessibilityLabel(text)
     }
@@ -172,7 +171,7 @@ struct SpendChart: View {
         if let at {
             Text("\(at) \(Dates.monthName(month).prefix(3))").fontWeight(.semibold)
             Spacer(minLength: 0)
-            Text(Money.inr(now[at - 1])).fontWeight(.semibold).monospacedDigit() + Text(against == nil ? "" : " · \(name.prefix(3)) \(Money.inr(old[min(at, old.count) - 1]))").foregroundStyle(.secondary)
+            HStack(spacing: 4) { Text(Money.inr(now[at - 1])).fontWeight(.semibold); if against != nil { Text("· \(name.prefix(3)) \(Money.inr(old[min(at, old.count) - 1]))").foregroundStyle(.secondary) } }
         } else {
             Text("Spending").foregroundStyle(.secondary)
             Spacer(minLength: 0)

@@ -16,6 +16,7 @@ struct ExpenseView: View {
     @State private var picked: Date?
     @State private var opened = Date()
     @State private var ready = false
+    @State private var choosing = false
     @FocusState private var typing: Bool
 
     private var amount: Paise { Money.paise(raw) }
@@ -32,20 +33,20 @@ struct ExpenseView: View {
             VStack(spacing: 10) {
                 Spacer(minLength: 0)
                 AmountText(raw: raw, fresh: fresh)
-                TextField("What was it for?", text: $note).multilineTextAlignment(.center).focused($typing).submitLabel(.done).frame(minHeight: 44)
+                Spacer(minLength: 0)
+                TextField("Note", text: $note, prompt: Text("What was it for?").foregroundStyle(.secondary)).multilineTextAlignment(.center).focused($typing).submitLabel(.done).frame(minHeight: 44)
                     .onChange(of: note) { if note.count > 80 { note = String(note.prefix(80)) } }
                 if !memories.isEmpty { suggestions(note.isEmpty ? Array(memories.prefix(3)) : memories) }
                 categories(chosen)
                 pills
-                if !typing { Keypad(raw: $raw, fresh: $fresh) }
-                Button { save(chosen) } label: { Text(label(chosen)).fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 38) }
-                    .buttonStyle(.glassProminent).disabled(amount == 0 || chosen.isEmpty || tooSmall)
+                if !typing { Keypad(raw: $raw, fresh: $fresh, height: 60) }
+                MainButton(title: label(chosen)) { save(chosen) }.disabled(amount == 0 || chosen.isEmpty || tooSmall)
             }
             .padding(.horizontal, 20).padding(.bottom, 10)
             .background(Look.page)
             .navigationTitle(entry == nil ? "New Expense" : "Edit Expense").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() }.tint(.primary) }
                 if let entry { ToolbarItem(placement: .destructiveAction) { Button("Delete", systemImage: "trash", role: .destructive) { dismiss(); store.delete(entry) } } }
             }
         }
@@ -120,24 +121,35 @@ struct ExpenseView: View {
         .scrollIndicators(.hidden).scrollClipDisabled().fixedSize(horizontal: false, vertical: true)
     }
     private var pills: some View {
-        HStack(spacing: 10) {
-            DatePicker("Date and time", selection: .init(get: { when }, set: { picked = min($0, Date()) }), in: ...max(when, Date()), displayedComponents: entry != nil && entry?.time == nil && picked == nil ? [.date] : [.date, .hourAndMinute]).labelsHidden()
+        HStack(spacing: 8) {
+            Button { choosing = true } label: {
+                HStack(spacing: 5) { Text(Dates.day(Dates.today(when), today: store.today)); if hasTime { Text(when.formatted(date: .omitted, time: .shortened)).foregroundStyle(.secondary) } }.modifier(Pill())
+            }
+            .buttonStyle(.plain).accessibilityLabel("Date and time").accessibilityValue(when.formatted(date: .long, time: hasTime ? .shortened : .omitted))
+            .popover(isPresented: $choosing) {
+                DatePicker("Date and time", selection: .init(get: { when }, set: { picked = min($0, Date()) }), in: ...max(when, Date()), displayedComponents: hasTime ? [.date, .hourAndMinute] : [.date])
+                    .datePickerStyle(.graphical).labelsHidden().frame(width: 320).padding(12).presentationCompactAdaptation(.popover)
+            }
             if entry?.paidBy == nil {
                 Menu {
-                    ForEach(Mode.allCases) { m in
-                        let can = store.data.accounts(for: m)
-                        if can.isEmpty { Button { mode = m; account = nil } label: { choice(m.label, on: mode == m) } } else {
-                            Menu(m.label) {
-                                ForEach(can) { a in Button { mode = m; account = a.id } label: { choice(a.name, on: mode == m && account == a.id) } }
-                                Button { mode = m; account = nil } label: { choice("No account", on: mode == m && account == nil) }
-                            }
-                        }
+                    // A new way of paying brings the account last used with it.
+                    Picker("Paid with", selection: Binding(get: { mode }, set: { mode = $0; account = usual($0) })) { ForEach(Mode.allCases) { Text($0.label).tag($0) } }.pickerStyle(.inline)
+                    let can = store.data.accounts(for: mode)
+                    if !can.isEmpty {
+                        Picker(mode == .credit ? "Card" : "Account", selection: $account) {
+                            ForEach(can) { Text($0.name).tag(String?.some($0.id)) }
+                            Text("None").tag(String?.none)
+                        }.pickerStyle(.inline)
                     }
-                } label: { Text(paidWith).font(.subheadline).lineLimit(1).padding(.horizontal, 14).frame(minHeight: 36).background(.fill.tertiary, in: .capsule).frame(minHeight: 44) }
-                    .buttonStyle(.plain).accessibilityLabel("Paid with \(paidWith)")
+                } label: { Text(paidWith).modifier(Pill()) }
+                    .menuOrder(.fixed).menuActionDismissBehavior(.disabled).buttonStyle(.plain).accessibilityLabel("Paid with \(paidWith)")
             }
         }
     }
+    /// Expenses added by a bill have a day and no time, until the person picks one.
+    private var hasTime: Bool { entry == nil || entry?.time != nil || picked != nil }
+    private struct Pill: ViewModifier {
+        func body(content: Content) -> some View { content.font(.subheadline).lineLimit(1).padding(.horizontal, 14).frame(minHeight: 36).background(.fill.tertiary, in: .capsule).frame(minHeight: 44).contentShape(.rect) }
+    }
     private var paidWith: String { [mode.short, store.data.accounts.first { $0.id == account }?.name].compactMap { $0 }.joined(separator: ", ") }
-    @ViewBuilder private func choice(_ text: String, on: Bool) -> some View { if on { Label(text, systemImage: "checkmark") } else { Text(text) } }
 }

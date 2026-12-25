@@ -12,6 +12,7 @@ struct SettingsView: View {
         let budget = Budget.amount(store.data.settings.budgets, in: Dates.month(store.today))
         NavigationStack {
             Form {
+                Group {
                 Section("Budget") {
                     Button { budgeting = true } label: { LabeledContent("Monthly budget", value: budget.map(Money.inr) ?? "Not set") }.foregroundStyle(.primary)
                     Toggle(isOn: setting(\.holdBills)) { Text("Hold back upcoming bills"); Text("Bills still due this month don't count as safe to spend") }
@@ -30,9 +31,11 @@ struct SettingsView: View {
                 Section { Text("This is an early version. Accounts, bills, friends, insights, goals, App Lock and Cloud Backup are still to come. What a backup holds for them is kept.").font(.footnote).foregroundStyle(.secondary) } footer: {
                     Text("Kharchly \(version) made with Love and Claude").frame(maxWidth: .infinity).padding(.top, 10)
                 }
+                }
+                .listRowBackground(Look.card)
             }
+            .kharchlyPage()
             .navigationTitle("Settings")
-            .modifier(BottomControls())
         }
         .sheet(isPresented: $budgeting) { BudgetSheet() }
         .modifier(BackupImporter(isPresented: $importing))

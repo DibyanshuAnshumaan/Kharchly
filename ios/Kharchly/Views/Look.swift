@@ -4,6 +4,8 @@ import UIKit
 /// The web app's colours, and Apple's own symbols in place of its icons.
 enum Look {
     static let accent = Color(light: 0x5D60EF, dark: 0x818CF8)
+    /// Text on the accent colour. White is too faint on the lighter purple of dark mode.
+    static let onAccent = Color(light: 0xFFFFFF, dark: 0x0B0D11)
     static let amber = Color(light: 0xF9AE16, dark: 0xFBBF24)
     static let danger = Color(light: 0xC2321A, dark: 0xF87171)
     static let page = Color(light: 0xF8F9FA, dark: 0x0B0D11)
@@ -60,7 +62,7 @@ struct EntryRow: View {
                 if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
             }
             Spacer(minLength: 8)
-            Text(Money.inr(entry.amount - back)).monospacedDigit()
+            Text(Money.inr(entry.amount - back))
         }
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
@@ -73,6 +75,21 @@ struct EntryRow: View {
         if back > 0 { parts.append("\(Money.inr(back)) back") } else if !entry.shares.isEmpty { parts.append("Split") }
         return parts.joined(separator: " · ")
     }
+}
+
+/// The one button that finishes a screen.
+struct MainButton: View {
+    @Environment(\.isEnabled) private var enabled
+    var title: String
+    var action: () -> Void
+    var body: some View {
+        Button(action: action) { Text(title).fontWeight(.semibold).foregroundStyle(enabled ? AnyShapeStyle(Look.onAccent) : AnyShapeStyle(.secondary)).frame(maxWidth: .infinity, minHeight: 38) }.buttonStyle(.glassProminent)
+    }
+}
+
+/// The app's own colours behind a list or form.
+extension View {
+    func kharchlyPage() -> some View { scrollContentBackground(.hidden).background(Look.page) }
 }
 
 /// How much of something is used: what's spent, and what's held back behind it.
@@ -134,7 +151,7 @@ struct AmountText: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text("₹").font(.system(size: size * 0.55, weight: .medium)).foregroundStyle(.secondary)
-            Text(Money.shown(raw)).font(.system(size: size, weight: .semibold)).monospacedDigit().foregroundStyle(raw.isEmpty ? .tertiary : .primary)
+            Text(Money.shown(raw)).font(.system(size: size, weight: .semibold)).tracking(-1.5).foregroundStyle(raw.isEmpty ? .tertiary : .primary)
         }
         .lineLimit(1).minimumScaleFactor(0.4).padding(.horizontal, 14).background(.fill.tertiary.opacity(fresh ? 1 : 0), in: .rect(cornerRadius: 20))
         .accessibilityElement(children: .ignore).accessibilityLabel("Amount").accessibilityValue(Money.inr(Money.paise(raw)))
@@ -156,12 +173,11 @@ struct AmountSheet: View {
                 AmountText(raw: raw, fresh: fresh).padding(.top, 8)
                 Text(hint).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 Keypad(raw: $raw, fresh: $fresh)
-                Button { save(amount); dismiss() } label: { Text(action(amount)).fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 36) }
-                    .buttonStyle(.glassProminent).disabled(amount == 0 && !allowZero)
+                MainButton(title: action(amount)) { save(amount); dismiss() }.disabled(amount == 0 && !allowZero)
             }
             .padding(.horizontal, 20).padding(.bottom, 12)
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() }.tint(.primary) } }
         }
         .presentationDetents([.height(520)])
         .onAppear { raw = Money.raw(start); fresh = start > 0 }

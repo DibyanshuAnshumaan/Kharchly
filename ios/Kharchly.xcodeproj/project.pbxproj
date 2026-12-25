@@ -4,13 +4,76 @@
 	classes = {};
 	objectVersion = 77;
 	objects = {
+		4B484152434800000000001B = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Shared.xcconfig; sourceTree = "<group>"; };
+		4B484152434800000000001C = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = KharchlyUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		4B484152434800000000001D = {isa = PBXFileSystemSynchronizedRootGroup; path = KharchlyUITests; sourceTree = "<group>"; };
+		4B484152434800000000001E = {isa = PBXContainerItemProxy; containerPortal = 4B4841524348000000000002; proxyType = 1; remoteGlobalIDString = 4B4841524348000000000003; remoteInfo = Kharchly; };
+		4B484152434800000000001F = {isa = PBXTargetDependency; target = 4B4841524348000000000003; targetProxy = 4B484152434800000000001E; };
+		4B4841524348000000000020 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4B4841524348000000000021 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4B4841524348000000000022 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4B4841524348000000000026 /* KharchlyUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4B4841524348000000000023;
+			buildPhases = (4B4841524348000000000020, 4B4841524348000000000021, 4B4841524348000000000022);
+			buildRules = ();
+			dependencies = (4B484152434800000000001F);
+			fileSystemSynchronizedGroups = (4B484152434800000000001D);
+			name = KharchlyUITests;
+			productName = KharchlyUITests;
+			productReference = 4B484152434800000000001C;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		4B4841524348000000000024 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dibyanshuanshumaan.kharchly.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = Kharchly;
+			};
+			name = Debug;
+		};
+		4B4841524348000000000025 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dibyanshuanshumaan.kharchly.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = Kharchly;
+			};
+			name = Release;
+		};
+		4B4841524348000000000023 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (4B4841524348000000000024, 4B4841524348000000000025);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		4B4841524348000000000001 = {isa = PBXContainerItemProxy; containerPortal = 4B4841524348000000000002; proxyType = 1; remoteGlobalIDString = 4B4841524348000000000003; remoteInfo = Kharchly; };
 		4B4841524348000000000004 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Kharchly.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		4B4841524348000000000005 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = KharchlyTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		4B4841524348000000000006 = {isa = PBXFileSystemSynchronizedRootGroup; path = Kharchly; sourceTree = "<group>"; };
 		4B4841524348000000000007 = {isa = PBXFileSystemSynchronizedRootGroup; path = KharchlyTests; sourceTree = "<group>"; };
-		4B4841524348000000000008 = {isa = PBXGroup; children = (4B4841524348000000000006, 4B4841524348000000000007, 4B4841524348000000000009); sourceTree = "<group>"; };
-		4B4841524348000000000009 = {isa = PBXGroup; children = (4B4841524348000000000004, 4B4841524348000000000005); name = Products; sourceTree = "<group>"; };
+		4B4841524348000000000008 = {isa = PBXGroup; children = (4B484152434800000000001B, 4B484152434800000000001D, 4B4841524348000000000006, 4B4841524348000000000007, 4B4841524348000000000009); sourceTree = "<group>"; };
+		4B4841524348000000000009 = {isa = PBXGroup; children = (4B484152434800000000001C, 4B4841524348000000000004, 4B4841524348000000000005); name = Products; sourceTree = "<group>"; };
 		4B484152434800000000000A = {isa = PBXTargetDependency; target = 4B4841524348000000000003; targetProxy = 4B4841524348000000000001; };
 		4B484152434800000000000B = {
 			isa = PBXSourcesBuildPhase;
@@ -74,7 +137,7 @@
 		};
 		4B4841524348000000000002 = {
 			isa = PBXProject;
-			attributes = {BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2600; LastUpgradeCheck = 2600; TargetAttributes = {4B4841524348000000000003 = {CreatedOnToolsVersion = 26.0; }; 4B4841524348000000000012 = {CreatedOnToolsVersion = 26.0; TestTargetID = 4B4841524348000000000003; }; }; };
+			attributes = {BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2600; LastUpgradeCheck = 2600; TargetAttributes = {4B4841524348000000000026 = {CreatedOnToolsVersion = 26.0; TestTargetID = 4B4841524348000000000003; }; 4B4841524348000000000003 = {CreatedOnToolsVersion = 26.0; }; 4B4841524348000000000012 = {CreatedOnToolsVersion = 26.0; TestTargetID = 4B4841524348000000000003; }; }; };
 			buildConfigurationList = 4B4841524348000000000014;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
@@ -85,16 +148,16 @@
 			productRefGroup = 4B4841524348000000000009;
 			projectDirPath = "";
 			projectRoot = "";
-			targets = (4B4841524348000000000003, 4B4841524348000000000012);
+			targets = (4B4841524348000000000003, 4B4841524348000000000012, 4B4841524348000000000026);
 		};
 		4B4841524348000000000015 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4B484152434800000000001B;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -102,7 +165,6 @@
 				GCC_NO_COMMON_BLOCKS = YES;
 				GCC_OPTIMIZATION_LEVEL = 0;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 0.1.0;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
@@ -114,18 +176,17 @@
 		};
 		4B4841524348000000000016 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4B484152434800000000001B;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_NO_COMMON_BLOCKS = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 0.1.0;
 				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_VERSION = 5.0;

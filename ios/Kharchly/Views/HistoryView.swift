@@ -15,7 +15,7 @@ struct HistoryView: View {
         NavigationStack {
             List {
                 if !rows.isEmpty {
-                    Section { LabeledContent { Text(Money.inr(cost(rows))).fontWeight(.semibold).monospacedDigit() } label: { Text(query.isEmpty ? title(month) : "\(rows.count) \(rows.count == 1 ? "result" : "results")").fontWeight(.semibold) } }.listRowBackground(Color.clear)
+                    Section { LabeledContent { Text(Money.inr(cost(rows))).fontWeight(.semibold).foregroundStyle(.primary) } label: { Text(query.isEmpty ? title(month) : "\(rows.count) \(rows.count == 1 ? "result" : "results")").fontWeight(.semibold) } }.listRowBackground(Color.clear)
                 }
                 ForEach(days(rows)) { day in
                     Section {
@@ -23,18 +23,18 @@ struct HistoryView: View {
                             Button { router.editor = Editor(entry: e) } label: { EntryRow(entry: e) }.buttonStyle(.plain)
                                 .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { store.delete(e) } }
                         }
-                    } header: { HStack { Text(Dates.day(day.date, today: store.today)); Spacer(); Text(Money.inr(cost(day.rows))).monospacedDigit() } }
+                    } header: { HStack { Text(Dates.day(day.date, today: store.today)); Spacer(); Text(Money.inr(cost(day.rows))) } }
                 }
                 .listRowBackground(Look.card)
             }
-            .listSectionSpacing(.compact).scrollContentBackground(.hidden).background(Look.page)
+            .listSectionSpacing(.compact).kharchlyPage()
             .overlay { if rows.isEmpty { if query.isEmpty { ContentUnavailableView("No expenses", systemImage: "doc.text", description: Text(router.category == nil ? "Expenses you add will show up here." : "Nothing in this category this month.")) } else { ContentUnavailableView.search(text: search) } } }
             .navigationTitle("History")
-            .searchable(text: $search, prompt: "Search all expenses")
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search all expenses")
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button("Show \(Dates.monthLabel(Dates.shift(month, -1)))", systemImage: "chevron.left") { step(month, -1, now) }.disabled(month <= first(now))
-                    Button("Show \(Dates.monthLabel(Dates.shift(month, 1)))", systemImage: "chevron.right") { step(month, 1, now) }.disabled(month >= now)
+                    Button("Show \(Dates.monthLabel(Dates.shift(month, -1)))", systemImage: "chevron.left") { step(month, -1, now) }.tint(.primary).disabled(month <= first(now))
+                    Button("Show \(Dates.monthLabel(Dates.shift(month, 1)))", systemImage: "chevron.right") { step(month, 1, now) }.tint(.primary).disabled(month >= now)
                 }
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
                 ToolbarItem(placement: .topBarTrailing) {
@@ -46,9 +46,9 @@ struct HistoryView: View {
                             ForEach(store.data.categories.filter { used.contains($0.id) || $0.id == router.category }.sorted { $0.order < $1.order }) { Label($0.name, systemImage: Look.symbol($0.icon)).tag(String?.some($0.id)) }
                         }
                     }
+                    .tint(router.category == nil ? Color.primary : Look.accent)
                 }
             }
-            .modifier(BottomControls())
         }
     }
     private func title(_ month: MonthKey) -> String { router.category.map { "\(store.data.category($0).name), \(Dates.monthName(month))" } ?? Dates.monthLabel(month) }

@@ -16,8 +16,12 @@ struct RootView: View {
                         Tab("Home", systemImage: "house", value: Router.Page.home) { HomeView() }
                         Tab("History", systemImage: "clock", value: Router.Page.history) { HistoryView() }
                         Tab("Settings", systemImage: "gearshape", value: Router.Page.settings) { SettingsView() }
+                        // iOS keeps a tab with this role apart from the others, as its own round button: just the place for +.
+                        Tab("Add expense", systemImage: "plus", value: Router.Page.add, role: .search) { Look.page.ignoresSafeArea() }
                     }
                     .tabBarMinimizeBehavior(.onScrollDown)
+                    .onChange(of: router.tab) { old, new in if new == .add { router.tab = old == .add ? .home : old; router.editor = Editor() } }
+                    .overlay(alignment: .bottom) { Toast().padding(.horizontal, 18).padding(.bottom, 74) }
                 } else { WelcomeView() }
             }
         }
@@ -27,30 +31,23 @@ struct RootView: View {
     }
 }
 
-/// The + button, and the short message above it after something was saved. Sits just above the tab bar.
-struct BottomControls: ViewModifier {
+/// The short message after something was saved or deleted. Sits just above the tab bar.
+struct Toast: View {
     @Environment(Store.self) private var store
-    @Environment(Router.self) private var router
-    func body(content: Content) -> some View {
-        content.safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) {
-            HStack(alignment: .bottom, spacing: 12) {
-                if let notice = store.notice {
-                    HStack(spacing: 10) {
-                        Text(notice.text).font(.subheadline)
-                        if let undo = notice.undo { Button("Undo") { store.notice = nil; undo() }.font(.subheadline.weight(.semibold)).frame(minHeight: 44) }
-                    }
-                    .padding(.horizontal, 18).frame(minHeight: 48).glassEffect(.regular, in: .rect(cornerRadius: 24))
-                    .transition(.opacity)
-                    .task(id: notice.id) { try? await Task.sleep(for: .seconds(notice.undo == nil ? 4 : 6)); if !Task.isCancelled, store.notice?.id == notice.id { store.notice = nil } }
-                    .onAppear { AccessibilityNotification.Announcement(notice.text).post() }
+    var body: some View {
+        ZStack {
+            if let notice = store.notice {
+                HStack(spacing: 14) {
+                    Text(notice.text).font(.subheadline)
+                    if let undo = notice.undo { Button("Undo") { store.notice = nil; undo() }.font(.subheadline.weight(.semibold)).frame(minHeight: 44) }
                 }
-                Spacer(minLength: 0)
-                Button { router.editor = Editor() } label: { Image(systemName: "plus").font(.title2.weight(.semibold)).frame(width: 40, height: 40) }
-                    .buttonStyle(.glassProminent).buttonBorderShape(.circle).accessibilityLabel("Add expense")
+                .padding(.horizontal, 20).frame(minHeight: 48).glassEffect(.regular, in: .rect(cornerRadius: 24))
+                .transition(.opacity)
+                .task(id: notice.id) { try? await Task.sleep(for: .seconds(notice.undo == nil ? 4 : 6)); if !Task.isCancelled, store.notice?.id == notice.id { store.notice = nil } }
+                .onAppear { AccessibilityNotification.Announcement(notice.text).post() }
             }
-            .padding(.horizontal, 18).padding(.bottom, 10)
-            .animation(.snappy(duration: 0.2), value: store.notice?.id)
         }
+        .animation(.snappy(duration: 0.2), value: store.notice?.id)
     }
 }
 
@@ -66,9 +63,10 @@ struct WelcomeView: View {
                 Section { Button { budgeting = true } label: { LabeledContent("Monthly budget", value: budget.map(Money.inr) ?? "Not set") }.foregroundStyle(.primary) } header: { Text("Or start fresh") } footer: { Text("The most you want to spend in a month, including rent and bills.") }
                 Section { Text("This is an early version. Keep your real expenses in the web app until this one has everything.").font(.subheadline).foregroundStyle(.secondary) }
             }
+            .kharchlyPage()
             .navigationTitle("Welcome to Kharchly")
             .safeAreaInset(edge: .bottom) {
-                Button { store.commit { $0.settings.onboarded = true } } label: { Text("Start").fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 36) }.buttonStyle(.glassProminent).padding(20)
+                MainButton(title: "Start") { store.commit { $0.settings.onboarded = true } }.padding(20)
             }
         }
         .sheet(isPresented: $budgeting) { BudgetSheet() }

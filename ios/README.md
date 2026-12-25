@@ -6,5 +6,7 @@ The native app, in SwiftUI. It's an early version (stage 1: Home, Quick Add, His
 
 - `Kharchly/Core`: money, dates, budgets, bills, friends, suggestions, backups and storage. No screens.
 - `Kharchly/Views`: the screens.
+- `KharchlyUITests`: uses the app the way a person would.
+- `Shared.xcconfig`: the version. Your signing team goes in `Team.xcconfig`, which is never uploaded.
 - `KharchlyTests`: tests. `parity.json` holds the web app's own answers, and the iPhone app has to give the same ones. After changing a rule in the web app, run `npx tsx ios/tools/parity.ts` in the main folder.
 - `tools/demo.json`: made-up data for tests and pictures.
