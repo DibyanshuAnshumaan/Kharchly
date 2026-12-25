@@ -23,8 +23,10 @@ const list = (v: unknown, what: string): unknown[] => { if (!Array.isArray(v)) t
 const str = (v: unknown, what: string, max = 200): string => { if (typeof v !== 'string') throw new Bad(what); return v.slice(0, max); };
 const id = (v: unknown, what: string): string => { const s = str(v, what); if (!s) throw new Bad(what); return s; };
 const int = (v: unknown, what: string): number => { if (typeof v !== 'number' || !Number.isSafeInteger(v)) throw new Bad(what); return v; };
+/** Far past any real bill. A made-up file with a huge number, or a date far away, would keep the app counting for ever. */
+const MOST_REPEAT = 3650, LAST_YEAR = '2200';
 const positive = (v: unknown, what: string): number => { const n = int(v, what); if (n <= 0) throw new Bad(what); return n; };
-const date = (v: unknown, what: string): string => { if (!isISODate(v)) throw new Bad(what); return v; };
+const date = (v: unknown, what: string): string => { if (!isISODate(v) || v >= LAST_YEAR) throw new Bad(what); return v; };
 const mode = (v: unknown, what: string): Mode => { if (!MODES.some((m) => m.id === v)) throw new Bad(what); return v as Mode; };
 const kind = (v: unknown): AccountKind | null => KINDS.find((k) => k.id === v)?.id ?? null;
 const color = (v: unknown): Color => ((COLORS as readonly unknown[]).includes(v) ? (v as Color) : 'blue');
@@ -78,10 +80,11 @@ export function parseBackup(text: string): ParsedBackup {
     }), 'expenses');
     const recurring = unique(list(d['recurring'], 'recurring expenses').map((v, i): Recurring => {
       const w = `recurring expense ${i + 1}`; const r = obj(v, w); const rep = obj(r['repeat'], w);
-      if (!['week', 'month', 'year', 'days'].includes(rep['unit'] as string)) throw new Bad(w);
+      const every = positive(rep['every'], w);
+      if (!['week', 'month', 'year', 'days'].includes(rep['unit'] as string) || every > MOST_REPEAT) throw new Bad(w);
       return {
         id: id(r['id'], w), name: id(r['name'], w), amount: positive(r['amount'], w), categoryId: id(r['categoryId'], w), mode: mode(r['mode'], w), accountId: orNull(r['accountId']),
-        start: date(r['start'], w), repeat: { unit: rep['unit'] as RepeatUnit, every: positive(rep['every'], w) }, paused: r['paused'] === true, auto: r['auto'] !== false, createdAt: int(r['createdAt'], w),
+        start: date(r['start'], w), repeat: { unit: rep['unit'] as RepeatUnit, every }, paused: r['paused'] === true, auto: r['auto'] !== false, createdAt: int(r['createdAt'], w),
         processedThrough: r['processedThrough'] == null ? null : date(r['processedThrough'], w),
       };
     }), 'recurring expenses');

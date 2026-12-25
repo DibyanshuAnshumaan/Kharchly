@@ -139,7 +139,11 @@ function RestoreBody({ own }: { own: string | undefined }) {
     if (!code) { setError("That code isn't right. It has 28 letters and numbers, so look for one that's missing or mixed up."); return; }
     field.current?.blur();
     setBusy(true);
-    try { setFound({ code, list: await listFor(code) }); } catch (e) {
+    try {
+      const list = await listFor(code);
+      if (!list.length) throw new CloudError('missing');
+      setFound({ code, list });
+    } catch (e) {
       setError(e instanceof CloudError && e.why === 'missing' ? 'There are no backups for this code. They may have been deleted, or not used for two years.' : whyText(e));
     }
     setBusy(false);

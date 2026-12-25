@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as C from '../src/lib/cloud.ts';
 import { localEnv } from '../server/local.ts';
-import { handle, tidy } from '../server/worker.ts';
+import { handle, networks, tidy } from '../server/worker.ts';
 
 const APP = 'https://dibyanshuanshumaan.github.io', DAY = 86_400_000;
 /** Sends the app's own requests to the real server code, at a time the test chooses. */
@@ -77,6 +77,67 @@ test('server: when it is nearly full, people already here can still save', async
   const { env, at } = setup(); const me = await C.keysOf(await C.newCode()); await C.upload(URL_, me, 'a'); const prepare = env.DB.prepare; at.now += DAY;
   env.DB.prepare = (sql) => { const wrap = (s: any): any => ({ ...s, bind: (...v: any[]) => wrap(s.bind(...v)), all: async () => { const r = await s.all(); r.meta.size_after = 450_000_000; return r; } }); return wrap(prepare(sql)); };
   await C.upload(URL_, me, 'b'); await assert.rejects(C.upload(URL_, await C.keysOf(await C.newCode()), 'c'), why('full'));
+});
+
+// ---------- attacks ----------
+const hexes = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((x) => x.toString(16).padStart(2, '0')).join('');
+const body = (n: number) => `k1.${'A'.repeat(n - 3)}`;
+const rows = (env: ReturnType<typeof localEnv>, sql: string) => Object.values(env.sql.prepare(sql).get() as object)[0] as number;
+/** The database takes a moment to answer, as a real one does, so requests overlap. */
+function slowly(env: ReturnType<typeof localEnv>, full = 0) {
+  const { prepare, batch } = env.DB; const lag = () => new Promise((r) => setTimeout(r, 5 + Math.random() * 20));
+  const wrap = (s: any): any => ({ ...s, real: s, bind: (...v: any[]) => wrap(s.bind(...v)), all: async () => { await lag(); const r = await s.all(); if (full) r.meta.size_after = full; return r; } });
+  env.DB.prepare = (sql) => wrap(prepare(sql)); env.DB.batch = async (list: any[]) => { await lag(); return batch(list.map((s) => s.real)) as any; };
+}
+const send = (env: ReturnType<typeof localEnv>, vault: string, token: string, ip: string, text: string, now: number) => handle(new Request(`${URL_}/v1/${vault}`, { method: 'PUT', body: text, headers: { origin: APP, authorization: `Bearer ${token}`, 'cf-connecting-ip': ip } }), env, now);
+const tally = (list: Response[]) => list.reduce<Record<number, number>>((t, r) => ({ ...t, [r.status]: (t[r.status] ?? 0) + 1 }), {});
+
+test('attack: the daily limits hold when everything arrives at the same moment', async () => {
+  const { env, at } = setup(); slowly(env);
+  assert.deepEqual(tally(await Promise.all(Array.from({ length: 300 }, () => send(env, hexes(16), hexes(32), '10.0.0.1', body(100), at.now)))), { 200: 40, 429: 260 });
+  assert.equal(rows(env, 'SELECT count(*) FROM vaults'), 40);
+  const big = await Promise.all(Array.from({ length: 40 }, () => send(env, hexes(16), hexes(32), '10.0.0.2', body(1_500_000), at.now))); assert.equal(tally(big)[200], 20); // 30 million characters
+});
+test('attack: changing the free half of an IPv6 address gets no new allowance', async () => {
+  assert.deepEqual(networks('203.0.113.9').map((n) => n.name), ['203.0.113.9']);
+  assert.deepEqual(networks('2409:4073:0001:2::5'), [{ name: '2409:4073:1:2', times: 1 }, { name: '2409:4073:1/48', times: 10 }]);
+  for (const same of ['2409:4073:1:2:aaaa:bbbb:cccc:dddd', '2409:4073:1:2::', '2409:4073:1:0002::1']) assert.deepEqual(networks(same), networks('2409:4073:1:2::5'));
+  assert.equal(networks('2001:db8::1')[0]!.name, '2001:db8:0:0'); assert.equal(networks('::1')[0]!.name, '0:0:0:0'); assert.notEqual(networks('2409:4073:1:3::5')[0]!.name, networks('2409:4073:1:2::5')[0]!.name);
+  const { env, at } = setup(); let let_in = 0;
+  for (let i = 0; i < 120; i++) if ((await send(env, hexes(16), hexes(32), `2409:4073:1:2:${(i + 1).toString(16)}::1`, body(100), at.now)).status === 200) let_in++;
+  assert.equal(let_in, 40);
+  for (let i = 0; i < 700; i++) if ((await send(env, hexes(16), hexes(32), `2409:4073:1:${(i + 16).toString(16)}::1`, body(100), at.now)).status === 200) let_in++;
+  assert.equal(let_in, 400); // a whole /48 network
+  assert.equal((await send(env, hexes(16), hexes(32), '2409:4073:9:9::1', body(100), at.now)).status, 200);
+});
+test('attack: many saves by one person at once keep one, and never break', async () => {
+  const { env, at } = setup(); slowly(env); const v = hexes(16), t = hexes(32);
+  assert.deepEqual(tally(await Promise.all(Array.from({ length: 30 }, () => send(env, v, t, '10.0.0.3', body(200), at.now)))), { 200: 1, 429: 29 }); assert.equal(rows(env, 'SELECT count(*) FROM backups'), 1);
+  // two keys racing for the same new address: one owner, and only the owner's backup
+  const w = hexes(16), keys = [hexes(32), hexes(32)]; const race = await Promise.all(keys.map((k) => send(env, w, k, '10.0.0.4', body(200), at.now))); assert.equal(tally(race)[200], 1); assert.equal(rows(env, `SELECT count(*) FROM backups WHERE vault = '${w}'`), 1);
+});
+test('attack: a nearly full database cannot be filled up by people already in it', async () => {
+  const { env, at } = setup(); const mine = [hexes(16), hexes(32)] as const, tiny = [hexes(16), hexes(32)] as const;
+  for (let i = 0; i < 5; i++) { at.now += DAY; await send(env, ...mine, '10.0.0.5', body(100_000 + i), at.now); } await send(env, ...tiny, '10.0.0.6', body(100), at.now); slowly(env, 470_000_000); at.now += DAY;
+  assert.equal((await send(env, ...tiny, '10.0.0.6', body(1_800_000), at.now)).status, 507);
+  assert.equal((await send(env, hexes(16), hexes(32), '10.0.0.7', body(100), at.now)).status, 507);
+  assert.equal((await send(env, ...mine, '10.0.0.5', body(120_000), at.now)).status, 200); assert.equal(rows(env, `SELECT count(*) FROM backups WHERE vault = '${mine[0]}'`), 2); // ordinary saves go on, with fewer copies
+});
+test('attack: hostile addresses, methods, keys and origins get nothing and break nothing', async () => {
+  const { env, at } = setup(); const v = hexes(16), t = hexes(32), w = hexes(32); await send(env, v, t, '10.0.0.8', body(100), at.now); let n = 0;
+  for (const path of [`/v1/${v}' OR '1'='1`, `/v1/${v}%27%20OR%201=1--`, `/v1/${v};DROP TABLE vaults`, `/v1/${v.toUpperCase()}x`, `/v1/${v}/`, `/v1//${v}`, `/v1/${v}/0 OR 1=1`, `/v1/${v}/999999999999999`, `/v1/${v}/-1`, '/v1/', '/robots.txt', '/.env', `/v1/${v}`, `/v1/${v}?x=1`])
+    for (const method of ['GET', 'DELETE', 'POST', 'PATCH', 'PUT']) for (const auth of [undefined, `Bearer ${w}`, `bearer ${t}`, `Bearer ${t}${t}`, 'Basic x', "Bearer ' OR 1=1"]) for (const origin of [APP, `${APP}.evil.example`, 'https://evil.example', 'null', undefined]) {
+      const r = await handle(new Request(URL_ + path, { method, headers: { ...(auth ? { authorization: auth } : {}), ...(origin ? { origin } : {}) }, ...(method === 'PUT' || method === 'POST' ? { body: body(100) } : {}) }), env, at.now + DAY);
+      n++; assert.ok(r.status >= 400 && r.status < 500, `${method} ${path} ${auth} ${r.status}`); if (origin !== APP) assert.equal(r.headers.get('access-control-allow-origin'), null);
+    }
+  assert.ok(n > 2000); assert.equal(rows(env, 'SELECT count(*) FROM vaults'), 1); assert.equal(rows(env, 'SELECT count(*) FROM backups'), 1);
+  for (const bad of ['', 'k1.', `k1.${'é'.repeat(100)}`, `${body(100)}\n`, `${body(100)}<script>`, JSON.stringify({ a: 'b' }).repeat(20)]) assert.equal((await send(env, hexes(16), hexes(32), '10.0.0.9', bad, at.now)).status, 400);
+});
+test('attack: a made-up backup file cannot freeze the app', () => {
+  const make = (rule: object, entry: object = {}) => { const d = emptyData() as any; d.recurring = [{ id: 'r', name: 'x', amount: 1, categoryId: 'food', mode: 'upi', accountId: null, start: '2026-01-01', repeat: { unit: 'days', every: 28 }, paused: false, auto: true, createdAt: 1, processedThrough: null, ...rule }]; d.entries = [{ id: 'e', amount: 100, categoryId: 'food', note: '', mode: 'upi', accountId: null, date: '2026-01-01', createdAt: 1, recurringId: null, time: null, link: null, shares: [], ...entry }]; return parseBackup(makeBackup(d)).ok; };
+  assert.ok(make({})); assert.ok(make({ repeat: { unit: 'days', every: 3650 } }));
+  for (const every of [1e15, 3651, 0, -1, 1.5]) assert.ok(!make({ repeat: { unit: 'days', every } }));
+  assert.ok(!make({ start: '9999-12-31' })); assert.ok(!make({ processedThrough: '9999-12-31' })); assert.ok(!make({}, { date: '9999-12-31' })); assert.ok(!make({}, { amount: 1e308 }));
 });
 
 // ---------- the app's side ----------

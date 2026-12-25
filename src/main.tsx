@@ -6,6 +6,7 @@ import { checkingOwner } from './lib/lock.ts';
 import { getState, refresh, useStore } from './lib/store.ts';
 import type { Entry, Recurring } from './lib/types.ts';
 import { CloudPage } from './screens/Cloud.tsx';
+import { Crash } from './screens/Crash.tsx';
 import { ExpenseSheet } from './screens/Expense.tsx';
 import { History } from './screens/History.tsx';
 import { Home } from './screens/Home.tsx';
@@ -28,6 +29,8 @@ import { UIContext, type Filter, type Tab, type UI } from './ui/nav.ts';
 const TABS: Tab[] = ['home', 'history', 'insights', 'money'];
 interface Route { tab: Tab; pages: string[] }
 const isPage = (tab: Tab, page: string) => (tab === 'home' ? ['settings', 'recurring', 'categories', 'lock', 'privacy', ...(HAS_CLOUD ? ['cloud'] : [])].includes(page) : tab === 'money' && /^(place|person)-/.test(page));
+/** A page's name from its address. A broken address gives an empty name, which shows as something that no longer exists. */
+const nameIn = (page: string): string => { try { return decodeURIComponent(page.slice(page.indexOf('-') + 1)); } catch { return ''; } };
 const hashOf = ({ tab, pages }: Route) => `#/${[tab, ...pages].join('/')}`;
 function readRoute(): Route {
   const [first = '', ...pages] = location.hash.replace(/^#\/?/, '').split('/');
@@ -109,8 +112,8 @@ function App() {
   if (!data.settings.onboarded) return <><Welcome /><ToastHost /><AlertHost /></>;
   const page = route.pages.at(-1) ?? '';
   const screen = page === 'settings' ? <Settings /> : page === 'recurring' ? <RecurringList /> : page === 'categories' ? <Categories /> : page === 'lock' ? <LockPage /> : page === 'cloud' ? <CloudPage /> : page === 'privacy' ? <Privacy />
-    : page.startsWith('person-') ? <PersonPage id={decodeURIComponent(page.slice('person-'.length))} />
-    : page ? <PlacePage place={decodeURIComponent(page.slice('place-'.length))} />
+    : page.startsWith('person-') ? <PersonPage id={nameIn(page)} />
+    : page ? <PlacePage place={nameIn(page)} />
     : route.tab === 'history' ? <History /> : route.tab === 'insights' ? <Insights /> : route.tab === 'money' ? <Money /> : <Home />;
   return (
     <UIContext value={ui}>
@@ -125,7 +128,12 @@ function App() {
 }
 
 // ---------- start ----------
-createRoot(document.getElementById('root')!).render(<App />);
+const box = document.getElementById('root')!;
+if (window.self !== window.top) box.textContent = 'Open Kharchly in its own tab.'; // another website could otherwise lay its own buttons over these
+else {
+  const root = createRoot(box, { onUncaughtError: (e) => { console.error(e); root.render(<Crash />); } });
+  root.render(<App />);
+}
 void refresh().then(() => setTimeout(() => void autoBackup(), 2500)); // after the app has settled
 addEventListener('online', () => void autoBackup(true));
 

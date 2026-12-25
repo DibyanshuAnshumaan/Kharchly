@@ -5,7 +5,7 @@ import { isLate } from '../lib/cloud.ts';
 import { monthName, monthOf, shortDate, todayISO } from '../lib/dates.ts';
 import { useCategories } from '../lib/look.ts';
 import { formatINR } from '../lib/money.ts';
-import { exportBackup, parseBackup, patchSettings, restore, setBudget, useStore } from '../lib/store.ts';
+import { exportBackup, getState, parseBackup, patchSettings, restore, setBudget, useStore } from '../lib/store.ts';
 import { EVERY, type Theme } from '../lib/types.ts';
 import { Group, Row, Segmented, Switch } from '../ui/List.tsx';
 import { Page } from '../ui/Page.tsx';
@@ -18,6 +18,25 @@ import { InstallSheet, needsInstall } from './Welcome.tsx';
 
 const THEMES: { id: Theme; label: string }[] = [{ id: 'system', label: 'Automatic' }, { id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }];
 
+/** Checks a chosen backup file, asks, and restores it. */
+export async function importFile(input: HTMLInputElement): Promise<boolean> {
+  const f = input.files?.[0];
+  input.value = '';
+  if (!f) return false;
+  const parsed = parseBackup(await f.text());
+  if (!parsed.ok) { await askConfirm({ title: "Couldn't import", message: parsed.error, confirm: 'OK', only: true }); return false; }
+  const made = parsed.exportedAt && !Number.isNaN(Date.parse(parsed.exportedAt)) ? ` from ${shortDate(todayISO(new Date(parsed.exportedAt)))}` : '';
+  const n = parsed.data.entries.length, here = getState().data.entries.length;
+  const ok = await askConfirm({
+    title: 'Replace everything?', confirm: 'Replace', danger: true,
+    message: `This backup${made} has ${n} ${n === 1 ? 'expense' : 'expenses'}. ${here ? `Importing it replaces the ${here} now on this iPhone, along with your accounts, goals and settings.` : 'Importing it replaces your current accounts, goals and settings.'}`,
+  });
+  if (!ok) return false;
+  const done = await restore(parsed.data);
+  toast(done ? 'Backup restored' : "Couldn't import the backup. Nothing was changed.");
+  return done;
+}
+
 export function Settings() {
   const { today, data } = useStore();
   const { push } = useUI();
@@ -29,22 +48,6 @@ export function Settings() {
   const file = useRef<HTMLInputElement>(null);
   const budget = budgetFor(settings.budgets, monthOf(today));
   const count = (n: number) => <span className="text-second">{n || 'None'}</span>;
-
-  const importFile = async (input: HTMLInputElement) => {
-    const f = input.files?.[0];
-    input.value = '';
-    if (!f) return;
-    const parsed = parseBackup(await f.text());
-    if (!parsed.ok) { await askConfirm({ title: "Couldn't import", message: parsed.error, confirm: 'OK', only: true }); return; }
-    const made = parsed.exportedAt && !Number.isNaN(Date.parse(parsed.exportedAt)) ? ` from ${shortDate(todayISO(new Date(parsed.exportedAt)))}` : '';
-    const n = parsed.data.entries.length;
-    const ok = await askConfirm({
-      title: 'Replace everything?', confirm: 'Replace', danger: true,
-      message: `This backup${made} has ${n} ${n === 1 ? 'expense' : 'expenses'}. ${data.entries.length ? `Importing it replaces the ${data.entries.length} now on this iPhone, along with your accounts, goals and settings.` : 'Importing it replaces your current accounts, goals and settings.'}`,
-    });
-    if (!ok) return;
-    toast((await restore(parsed.data)) ? 'Backup restored' : "Couldn't import the backup. Nothing was changed.");
-  };
 
   return (
     <Page title="Settings" back={useBack()}>

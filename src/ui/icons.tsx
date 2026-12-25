@@ -17,6 +17,6 @@ export const ICONS: Record<string, { Icon: (p: any) => any; label: string }> = {
   star: { Icon: IoStar, label: 'Star' }, pricetag: { Icon: IoPricetag, label: 'Tag' },
 };
 export function Glyph({ name, className }: { name: string; className?: string }) {
-  const Icon = name === 'cash' ? IoCash : name === 'card' ? IoCard : (ICONS[name] ?? ICONS['pricetag']!).Icon;
+  const Icon = name === 'cash' ? IoCash : name === 'card' ? IoCard : ICONS[Object.hasOwn(ICONS, name) ? name : 'pricetag']!.Icon;
   return <Icon className={className} aria-hidden />;
 }

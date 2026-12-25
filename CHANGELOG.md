@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.6.1 (25 December 2026)
+
+Security fixes, found in a full check of the app and the backup server. None of them exposed anyone's data.
+
+- Backup server: its daily limits could be passed by sending many requests at the same moment, or by changing part of an IPv6 address. Both are closed.
+- Backup server: once it's nearly full, existing backups can no longer grow by much, so nobody can use up the space that's left.
+- A made-up backup file could leave the app frozen or on an empty screen. Such files are now refused or handled.
+- If a screen ever can't be shown, Kharchly now offers to save or import a backup, and asks for the PIN or Face ID first when App Lock is on.
+- Kharchly no longer opens inside another website's page.
+
 ## 1.6.0 (25 December 2026)
 
 New

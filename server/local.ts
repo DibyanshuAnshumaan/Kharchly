@@ -7,19 +7,24 @@ import { handle, type Env } from './worker.ts';
 export function localEnv(origins: string, file = ':memory:'): Env & { sql: DatabaseSync } {
   const sql = new DatabaseSync(file);
   sql.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
+  let queue: Promise<unknown> = Promise.resolve();
   const size = () => { const n = (p: string) => Object.values(sql.prepare(`PRAGMA ${p}`).get() as object)[0] as number; return n('page_count') * n('page_size'); };
   const prepare = (text: string, values: (string | number)[] = []): any => ({
     bind: (...v: (string | number)[]) => prepare(text, v),
     all: async () => ({ results: sql.prepare(text).all(...values), meta: { size_after: size() } }),
-    run: async () => { sql.prepare(text).run(...values); return { results: [], meta: { size_after: size() } }; },
   });
   return {
     sql, ORIGINS: origins, SALT: 'only for tests',
     DB: {
       prepare: (text) => prepare(text),
-      batch: async (list) => {
-        sql.exec('BEGIN');
-        try { const out = []; for (const s of list) out.push(await s.run()); sql.exec('COMMIT'); return out; } catch (e) { sql.exec('ROLLBACK'); throw e; }
+      // One batch at a time, as in D1.
+      batch: (list: any[]): Promise<any> => {
+        const job = queue.then(async () => {
+          sql.exec('BEGIN');
+          try { const out = []; for (const s of list) out.push(await s.all()); sql.exec('COMMIT'); return out; } catch (e) { sql.exec('ROLLBACK'); throw e; }
+        });
+        queue = job.catch(() => {});
+        return job;
       },
     },
   };

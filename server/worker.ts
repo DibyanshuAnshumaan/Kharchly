@@ -3,9 +3,9 @@
 // so nobody who runs this server, or breaks into it, can read a backup.
 
 interface Result<T> { results: T[]; meta: { size_after?: number; changes?: number } }
-interface Statement { bind(...values: (string | number)[]): Statement; all<T>(): Promise<Result<T>>; run(): Promise<Result<unknown>> }
+interface Statement { bind(...values: (string | number)[]): Statement; all<T>(): Promise<Result<T>> }
 export interface Env {
-  DB: { prepare(sql: string): Statement; batch(list: Statement[]): Promise<Result<unknown>[]> };
+  DB: { prepare(sql: string): Statement; batch<T>(list: Statement[]): Promise<Result<T>[]> };
   /** Web addresses allowed to use this server, separated by commas. */
   ORIGINS: string;
   /** Random text that keeps the daily visitor marks from being traced back to an internet address. */
@@ -19,11 +19,26 @@ const NEW_A_DAY = 40; // new people from one internet address. Mobile networks s
 const SAVES_A_DAY = 400; // backups from one internet address
 const TEXT_A_DAY = 30_000_000; // characters from one internet address, so nobody can fill the database in an afternoon
 const FULL = 440_000_000; // bytes. The free database holds 500 MB, and people already here can keep saving.
+const ROOM_WHEN_FULL = 50_000; // characters a backup may grow by once the database is nearly full
 const FORGET = 730 * 86_400_000; // backups nobody has touched for two years
 
 const encoder = new TextEncoder();
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 const hash = async (text: string) => hex(await crypto.subtle.digest('SHA-256', encoder.encode(text)));
+
+interface Visit { made: number; saved: number; sent: number }
+/**
+ * What counts as one connection. An IPv6 address changes its second half freely, so only the first half counts.
+ * Some connections own thousands of those, so the wider network has a limit too, ten times as high.
+ */
+export function networks(address: string): { name: string; times: number }[] {
+  if (!address.includes(':')) return [{ name: address, times: 1 }];
+  const [head = '', tail] = address.toLowerCase().split('::');
+  const left = head ? head.split(':') : [], right = tail ? tail.split(':') : [];
+  const all = tail === undefined ? left : [...left, ...Array<string>(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right];
+  const first = (n: number) => all.slice(0, n).map((x) => x.replace(/^0+(?=.)/, '')).join(':');
+  return [{ name: first(4), times: 1 }, { name: `${first(3)}/48`, times: 10 }];
+}
 
 /** Reads what was sent, but stops as soon as it's too big. */
 async function readUpTo(request: Request, most: number): Promise<string | null> {
@@ -68,24 +83,33 @@ export async function handle(request: Request, env: Env, now = Date.now()): Prom
     if (text === null) return no(413, 'big');
     if (text.length < 40 || !/^k1\.[A-Za-z0-9+/]+={0,2}$/.test(text)) return no(400, 'form');
 
-    const day = new Date(now).toISOString().slice(0, 10);
-    const who = (await hash(`${env.SALT}|${day}|${request.headers.get('cf-connecting-ip') ?? ''}`)).slice(0, 32);
-    const [seen, newest] = await Promise.all([
-      env.DB.prepare('SELECT made, saved, sent FROM visits WHERE who = ?').bind(who).all<{ made: number; saved: number; sent: number }>(),
-      env.DB.prepare('SELECT at FROM backups WHERE vault = ? ORDER BY at DESC LIMIT 1').bind(vault).all<{ at: number }>(),
-    ]);
-    const visit = seen.results[0] ?? { made: 0, saved: 0, sent: 0 };
-    if (visit.saved >= SAVES_A_DAY || visit.sent + text.length > TEXT_A_DAY || (!owner && visit.made >= NEW_A_DAY)) return no(429, 'busy');
-    const last = newest.results[0]?.at ?? 0;
-    if (now - last < GAP) return no(429, 'soon');
-    if (!owner && (found.meta.size_after ?? 0) > FULL) return no(507, 'full');
+    // Near the end of the space, only people already here can save, and their backups can't grow by much.
+    let keep = KEEP;
+    if ((found.meta.size_after ?? 0) > FULL) {
+      if (!owner) return no(507, 'full');
+      const last = await env.DB.prepare('SELECT size FROM backups WHERE vault = ? ORDER BY at DESC LIMIT 1').bind(vault).all<{ size: number }>();
+      if (text.length > (last.results[0]?.size ?? 0) + ROOM_WHEN_FULL) return no(507, 'full');
+      keep = 2;
+    }
 
-    await env.DB.batch([
-      owner ? env.DB.prepare('UPDATE vaults SET updated = ? WHERE id = ?').bind(now, vault) : env.DB.prepare('INSERT INTO vaults (id, auth, created, updated) VALUES (?, ?, ?, ?)').bind(vault, auth, now, now),
-      env.DB.prepare('INSERT INTO backups (vault, at, size, body) VALUES (?, ?, ?, ?)').bind(vault, now, text.length, text),
-      env.DB.prepare('DELETE FROM backups WHERE vault = ?1 AND at NOT IN (SELECT at FROM backups WHERE vault = ?1 ORDER BY at DESC LIMIT ?2)').bind(vault, KEEP),
-      env.DB.prepare('INSERT INTO visits (who, day, made, saved, sent) VALUES (?1, ?2, ?3, 1, ?4) ON CONFLICT (who) DO UPDATE SET made = made + ?3, saved = saved + 1, sent = sent + ?4').bind(who, day, owner ? 0 : 1, text.length),
+    // Limits for each connection. Looking first costs little when someone is already over.
+    const day = new Date(now).toISOString().slice(0, 10);
+    const marks = await Promise.all(networks(request.headers.get('cf-connecting-ip') ?? '').map(async ({ name, times }) => ({ who: (await hash(`${env.SALT}|${day}|${name}`)).slice(0, 32), times })));
+    const over = (v: Visit | undefined, times: number) => v !== undefined && (v.saved > SAVES_A_DAY * times || v.sent > TEXT_A_DAY * times || v.made > NEW_A_DAY * times);
+    const add = (v: Visit | undefined): Visit => ({ made: (v?.made ?? 0) + (owner ? 0 : 1), saved: (v?.saved ?? 0) + 1, sent: (v?.sent ?? 0) + text.length });
+    const seen = await env.DB.batch<Visit>(marks.map((m) => env.DB.prepare('SELECT made, saved, sent FROM visits WHERE who = ?').bind(m.who)));
+    if (marks.some((m, i) => over(add(seen[i]?.results[0]), m.times))) return no(429, 'busy');
+    // Then count, and go by the number that comes back. Many requests at the same moment can't all slip under the limit.
+    const counted = await env.DB.batch<Visit>(marks.map((m) => env.DB.prepare('INSERT INTO visits (who, day, made, saved, sent) VALUES (?1, ?2, ?3, 1, ?4) ON CONFLICT (who) DO UPDATE SET made = made + ?3, saved = saved + 1, sent = sent + ?4 RETURNING made, saved, sent').bind(m.who, day, owner ? 0 : 1, text.length)));
+    if (marks.some((m, i) => over(counted[i]?.results[0], m.times))) return no(429, 'busy');
+
+    // The first line takes this person's turn, and only one request can have it. The rest does nothing without it.
+    const [turn] = await env.DB.batch<{ id: string }>([
+      env.DB.prepare('INSERT INTO vaults (id, auth, created, updated) VALUES (?1, ?2, ?3, ?3) ON CONFLICT (id) DO UPDATE SET updated = excluded.updated WHERE auth = excluded.auth AND updated <= excluded.updated - ?4 RETURNING id').bind(vault, auth, now, GAP),
+      env.DB.prepare('INSERT OR IGNORE INTO backups (vault, at, size, body) SELECT ?1, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM vaults WHERE id = ?1 AND auth = ?2 AND updated = ?3)').bind(vault, auth, now, text.length, text),
+      env.DB.prepare('DELETE FROM backups WHERE vault = ?1 AND at NOT IN (SELECT at FROM backups WHERE vault = ?1 ORDER BY at DESC LIMIT ?2)').bind(vault, keep),
     ]);
+    if (!turn?.results.length) return no(429, 'soon');
     return reply(200, { at: now });
   }
   if (!owner) return no(404, 'missing');

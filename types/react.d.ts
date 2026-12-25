@@ -29,7 +29,7 @@ declare module 'react/jsx-runtime' {
   }
   export const jsx: any; export const jsxs: any; export const Fragment: any;
 }
-declare module 'react-dom/client' { export function createRoot(el: Element): { render(node: any): void } }
+declare module 'react-dom/client' { export function createRoot(el: Element, options?: { onUncaughtError?: (e: unknown) => void }): { render(node: any): void } }
 declare const __VERSION__: string;
 /** Address of the backup server. Empty leaves Cloud Backup out of the app. */
 declare const __CLOUD__: string;
