@@ -1,15 +1,20 @@
 import { isClockTime, isISODate } from './dates.ts';
 import { defaultSettings } from './defaults.ts';
 import { upEntry } from './upgrade.ts';
-import { COLORS, KINDS, MODES, type Account, type AccountKind, type Category, type Color, type Data, type Entry, type Flow, type FromMonth, type Goal, type Link, type Mode, type Opening, type Person, type Recurring, type RepeatUnit, type Schedule, type Share } from './types.ts';
+import { COLORS, EVERY, KINDS, MODES, type Account, type AccountKind, type Category, type Color, type Data, type Entry, type Every, type Flow, type FromMonth, type Goal, type Link, type Mode, type Opening, type Person, type Recurring, type RepeatUnit, type Schedule, type Share } from './types.ts';
 
 export const BACKUP_VERSION = 3; // 2 added balances, limits, money in and linked bills. 3 added friends and account types. Older files still import.
 
-export const makeBackup = (data: Data, now = new Date()): string =>
-  // The lock belongs to this phone, so it stays out of the file.
-  JSON.stringify({ app: 'kharchly', version: BACKUP_VERSION, exportedAt: now.toISOString(), data: { ...data, settings: { ...data.settings, lock: null } } }, null, 2);
+/** The lock and the recovery code belong to this phone, so they stay out of every backup. */
+const shared = (data: Data): Data => ({ ...data, settings: { ...data.settings, lock: null, cloud: null } });
+const file = (data: Data, now: Date) => ({ app: 'kharchly', version: BACKUP_VERSION, exportedAt: now.toISOString(), data: shared(data) });
+export const makeBackup = (data: Data, now = new Date()): string => JSON.stringify(file(data, now), null, 2);
+/** The same for Cloud Backup, along with how often it runs, so a new phone carries on the same way. */
+export const makeCloudBackup = (data: Data, every: Every, now = new Date()): string => JSON.stringify({ ...file(data, now), every });
+/** Everything worth backing up again for. Leaves out what the app remembers by itself. */
+export const contentOf = (data: Data): string => JSON.stringify({ ...shared(data), settings: { ...shared(data).settings, lastBackupAt: null, lastMode: null, lastAccount: null } });
 
-export type ParsedBackup = { ok: true; data: Data; exportedAt: string | null } | { ok: false; error: string };
+export type ParsedBackup = { ok: true; data: Data; exportedAt: string | null; every: Every | null } | { ok: false; error: string };
 
 class Bad extends Error {}
 type Obj = Record<string, unknown>;
@@ -97,7 +102,7 @@ export function parseBackup(text: string): ParsedBackup {
     }), 'friends');
     const budgets = months(s['budgets'], 'budget');
     return {
-      ok: true, exportedAt: orNull(file['exportedAt']),
+      ok: true, exportedAt: orNull(file['exportedAt']), every: EVERY.find((e) => e.id === file['every'])?.id ?? null,
       data: {
         settings: {
           ...base, budgets, cashOpening: opening(s['cashOpening'], 'cash balance'), holdBills: s['holdBills'] !== false, openToAdd: s['openToAdd'] === true,

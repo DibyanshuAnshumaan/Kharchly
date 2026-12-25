@@ -7,9 +7,10 @@ import { compile } from 'tailwindcss';
 import { makeImages } from './images.mjs';
 
 const require = createRequire(import.meta.url);
-const OUT = 'docs'; // the folder GitHub Pages publishes
+const OUT = process.env.OUT ?? 'docs'; // the folder GitHub Pages publishes
 const target = ['safari16.4'];
-const { version } = JSON.parse(await readFile('package.json', 'utf8'));
+const { version, cloud: address = '' } = JSON.parse(await readFile('package.json', 'utf8'));
+const cloud = process.env.CLOUD ?? address; // the backup server
 await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });
 await cp('public', OUT, { recursive: true });
@@ -45,9 +46,9 @@ await writeFile(`${OUT}/app.css`, NOTICE + styles.code);
 // App
 await esbuild.build({
   entryPoints: ['src/main.tsx'], outfile: `${OUT}/app.js`, bundle: true, minify: true, format: 'esm', target, jsx: 'automatic', legalComments: 'none', banner: { js: NOTICE },
-  define: { 'process.env.NODE_ENV': '"production"', __VERSION__: JSON.stringify(version) },
+  define: { 'process.env.NODE_ENV': '"production"', __VERSION__: JSON.stringify(version), __CLOUD__: JSON.stringify(cloud) },
 });
-const html = (await readFile('src/index.html', 'utf8')).replace('<!--LAUNCH-->', launchTags);
+const html = (await readFile('src/index.html', 'utf8')).replace('<!--LAUNCH-->', launchTags).replace("default-src 'self';", `default-src 'self'; connect-src 'self' ${cloud};`);
 await writeFile(`${OUT}/index.html`, html);
 
 // Offline copy: any changed file gives a new version, and phones pick it up by themselves.

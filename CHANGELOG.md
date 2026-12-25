@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.6.0 (25 December 2026)
+
+New
+- Cloud Backup: Kharchly can back up by itself, daily, weekly or every 14 days, when you open it. Turn it on in Settings.
+- Backups are encrypted on your iPhone before they're sent. There's no account: you keep a recovery code, and only that code opens them.
+- On a new iPhone, tap I Have a Recovery Code and everything comes back. The last five backups are kept, and you can restore any of them.
+- Back Up Now, Turn Off, and Delete My Cloud Backups are on the same page. Home tells you if backups have stopped working.
+- How your data is handled: a short privacy page in Settings.
+
+Changed
+- The App Lock page and the erase question now mention the recovery code.
+
 ## 1.5.1 (25 December 2026)
 
 - Added a licence: all rights reserved. You can read the code and use the app, but not copy, change or republish it without permission.

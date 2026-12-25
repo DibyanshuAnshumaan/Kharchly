@@ -79,6 +79,17 @@ export interface PinHash { salt: string; hash: string; rounds: number }
 /** Hides the app until the person unlocks it. `after` is how many seconds it can be away before it locks. */
 export interface Lock { pin: PinHash | null; passkey: string | null; after: number }
 
+export type Every = 1 | 7 | 14;
+export const EVERY: { id: Every; label: string }[] = [{ id: 1, label: 'Daily' }, { id: 7, label: 'Weekly' }, { id: 14, label: 'Every 14 days' }];
+/** Cloud Backup on this phone. The code opens the backups, so it never goes into one. */
+export interface Cloud {
+  code: string; every: Every;
+  /** When it was turned on, and when the newest backup was made. */
+  since: number; last: number | null;
+  /** Fingerprint of what that backup held, to see whether anything has changed. */
+  print: string | null;
+}
+
 export interface Settings {
   key: 'settings';
   /** Each budget applies from its month until the next one. */
@@ -86,7 +97,7 @@ export interface Settings {
   cashOpening: Opening | null;
   holdBills: boolean; openToAdd: boolean;
   lastMode: Mode; lastAccount: Record<Exclude<Mode, 'cash'>, string | null>;
-  theme: Theme; lock: Lock | null;
+  theme: Theme; lock: Lock | null; cloud: Cloud | null;
   onboarded: boolean; lastBackupAt: number | null;
 }
 

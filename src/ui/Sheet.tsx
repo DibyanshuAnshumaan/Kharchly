@@ -31,7 +31,7 @@ function useDialog(onClosed: () => void) {
     if (closing.current) return;
     closing.current = true;
     const typing = document.activeElement as HTMLElement | null;
-    if (typing?.matches?.('input')) typing.blur();
+    if (typing?.matches?.('input, textarea')) typing.blur();
     ref.current?.setAttribute('data-closing', '');
     setOpen(-1);
     window.setTimeout(onClosed, still() ? 10 : 210);

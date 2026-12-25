@@ -2,7 +2,7 @@
 // So the app is laid out so that text fields sit in the top part of the screen, clear of any keyboard.
 // This file covers the leftovers, such as a sheet scrolled down or very large text: while a field is
 // being typed in, assume the tallest keyboard with its toolbar, and scroll the field above that line.
-const FIELDS = 'input:not([type=checkbox], [type=radio], [type=file], [type=date], [type=datetime-local])';
+const FIELDS = 'textarea, input:not([type=checkbox], [type=radio], [type=file], [type=date], [type=datetime-local])';
 const root = document.documentElement;
 export const keyboardHeight = (): number => Math.max(350, Math.round(window.screen.height * 0.46));
 

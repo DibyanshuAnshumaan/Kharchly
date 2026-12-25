@@ -2,7 +2,7 @@
 
 # Kharchly
 
-A private expense tracker for iPhone that works offline and feels like a native app. No login, no server and no ads: everything you enter stays on your own phone.
+A private expense tracker for iPhone that works offline and feels like a native app. No login and no ads. Everything you enter stays on your own phone, unless you turn on Cloud Backup, which is encrypted before it leaves.
 
 **Try it live:** https://dibyanshuanshumaan.github.io/Kharchly/
 
@@ -24,7 +24,8 @@ A private expense tracker for iPhone that works offline and feels like a native 
 - **History:** search every expense, tap to edit, swipe to delete, with undo
 - **Savings goals:** a target, a progress bar, and money added or withdrawn
 - **App lock:** Face ID or Touch ID, a PIN, or both
-- **Backup:** export and import everything as one JSON file
+- **Cloud Backup:** an encrypted copy online, made daily, weekly or every 14 days. No account: a recovery code brings everything back on a new phone
+- **Backup file:** export and import everything as one JSON file
 - **iPhone details:** a Liquid Glass look with a bottom bar you can slide along, light, dark or automatic colours, Text Size support, and Indian number format (₹1,23,456)
 
 ## How it works
@@ -42,9 +43,11 @@ A private expense tracker for iPhone that works offline and feels like a native 
 | An old expense logged after a balance was entered | A balance counts only what happened after the moment it was entered |
 | A friend paying back months later | The money settles their oldest share first and lowers what that expense cost, while account balances keep the full amount that left the account |
 | Locking a web app | A passkey asks for Face ID, or a PIN is checked against a salted PBKDF2 hash, with a growing wait after wrong tries |
+| Backing up online without anyone being able to read it | A 130-bit recovery code is made on the phone. HKDF turns it into three separate keys, and each backup is compressed and sealed with AES-256-GCM before it's sent. The server gets the address and a proof of ownership, never the key |
+| Backing up when iPhones don't run web apps in the background | The app checks when it opens, counts in calendar days, and sends only if something has changed |
 | No internet connection | A service worker keeps a full copy of the app on the phone |
 
-**Built with:** React, TypeScript, Tailwind CSS, IndexedDB, esbuild
+**Built with:** React, TypeScript, Tailwind CSS, IndexedDB, Web Crypto, esbuild, Cloudflare Workers and D1
 
 ## Install it on an iPhone
 
@@ -60,14 +63,20 @@ These are the commands behind each release. They need [Node.js](https://nodejs.o
 | `npm run check` | Checks the types |
 | `npm run build` | Writes the finished app to `docs` |
 | `npm run serve` | Shows it at http://localhost:4173 |
+| `npm run server` | Runs the backup server at http://localhost:8788, for testing |
 
 | Folder | What's inside |
 |---|---|
-| `src/lib` | Money, dates, budget, limits, balances, friends, insights, recurring expenses, the lock, backup and storage |
+| `src/lib` | Money, dates, budget, limits, balances, friends, insights, recurring expenses, the lock, backup, encryption and storage |
 | `src/screens`, `src/ui` | The screens and the shared iOS-style parts |
-| `tests` | Tests for the money, date, budget, limit, balance, friend, insight, recurring and backup logic |
+| `tests` | Tests for the money, date, budget, limit, balance, friend, insight, recurring and backup logic, the encryption and the backup server |
+| `server` | The backup server, for Cloudflare Workers with a D1 database |
 | `scripts` | Build tools and the app icon |
 | `docs` | The finished app, which GitHub Pages publishes |
+
+## Privacy
+
+What is stored, where, and for how long is in [PRIVACY.md](PRIVACY.md).
 
 ## Versions
 

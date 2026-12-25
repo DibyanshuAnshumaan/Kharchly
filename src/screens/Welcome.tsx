@@ -1,10 +1,12 @@
 import { useState } from 'react';
+import { HAS_CLOUD } from '../lib/autobackup.ts';
 import { budgetFor } from '../lib/budget.ts';
 import { monthOf } from '../lib/dates.ts';
 import { formatINR } from '../lib/money.ts';
 import { patchSettings, useStore } from '../lib/store.ts';
 import { BigButton, Group, Row } from '../ui/List.tsx';
 import { Sheet, SheetBody, TextButton } from '../ui/Sheet.tsx';
+import { RestoreSheet } from './Cloud.tsx';
 import { AccountList } from './Manage.tsx';
 import { BudgetSheet } from './Settings.tsx';
 
@@ -33,6 +35,7 @@ export function Welcome() {
   const { today, data } = useStore();
   const [install, setInstall] = useState(needsInstall());
   const [budgetOpen, setBudgetOpen] = useState(false);
+  const [restoring, setRestoring] = useState(false);
   const budget = budgetFor(data.settings.budgets, monthOf(today));
   const start = () => { window.scrollTo(0, 0); void patchSettings({ onboarded: true }); };
   return (
@@ -53,8 +56,10 @@ export function Welcome() {
             <Row title="Monthly budget" value={<span className="text-second">{budget === null ? 'Not set' : formatINR(budget)}</span>} onClick={() => setBudgetOpen(true)} chevron />
           </Group>
           <AccountList title="Bank accounts" />
+          {HAS_CLOUD && <Group footer="If you used Cloud Backup before, this brings everything back."><Row tint title="I Have a Recovery Code" onClick={() => setRestoring(true)} chevron /></Group>}
           <div className="mt-auto"><BigButton onClick={start}>Start</BigButton></div>
           {budgetOpen && <BudgetSheet onClose={() => setBudgetOpen(false)} />}
+          {restoring && <RestoreSheet onClose={() => setRestoring(false)} />}
         </>
       )}
     </main>

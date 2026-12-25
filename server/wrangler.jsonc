@@ -1,0 +1,13 @@
+{
+  // Settings for Cloudflare. SALT is a secret, so it is set in Cloudflare and never written here.
+  "name": "kharchly-backup",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-25",
+  "vars": { "ORIGINS": "https://dibyanshuanshumaan.github.io" },
+  "d1_databases": [{ "binding": "DB", "database_name": "kharchly-backup", "database_id": "f80a1a8a-03d6-416e-9861-3e51519ff72d" }],
+  "triggers": { "crons": ["17 21 * * *"] },
+  "workers_dev": true,
+  "preview_urls": false,
+  // Off on purpose: Cloudflare's request logs would hold internet addresses. Its error counts still work.
+  "observability": { "enabled": false }
+}

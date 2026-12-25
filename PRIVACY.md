@@ -1,0 +1,35 @@
+# Your data in Kharchly
+
+*Last changed 25 December 2026. The app shows the same text under Settings, How your data is handled.*
+
+## On your iPhone
+
+Everything you enter is kept on your iPhone. Kharchly has no accounts, ads, trackers or analytics.
+
+## Cloud Backup, if you turn it on
+
+Your data is encrypted on your iPhone, with a key made from your recovery code. Only the encrypted copy is sent. The code and the key never leave your iPhone unless you copy the code yourself.
+
+Nobody else can read a backup, including the maker of Kharchly and Cloudflare, the company whose servers store it. That also means nobody can help if you lose the code.
+
+The code that does all this is public in this repository, so anyone can check it: [src/lib/cloud.ts](src/lib/cloud.ts) for the encryption and [server/worker.ts](server/worker.ts) for the server.
+
+## What the server can see
+
+A random-looking name for your backups, when each one was made, and its size. It isn't told your name, email or phone number.
+
+Your internet address reaches Cloudflare, as it does with any website. To stop misuse, the server keeps a scrambled mark of that address for up to two days. The mark isn't linked to your backups.
+
+## How long it's kept
+
+Your last five backups are kept. Backups that haven't been added to for two years are deleted.
+
+Delete My Cloud Backups, on the Cloud Backup page, removes them all at once. Encrypted traces can stay in Cloudflare's own safety copies for up to 30 days.
+
+## Loading the app
+
+The app comes from GitHub Pages. GitHub sees your internet address when Kharchly is installed or checks for an update, but never your expenses.
+
+## Questions
+
+Kharchly is made by Dibyanshu Anshumaan. Ask anything by [opening an issue](https://github.com/DibyanshuAnshumaan/Kharchly/issues). Issues are public, so never post your recovery code or your expenses there.

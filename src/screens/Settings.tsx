@@ -1,10 +1,12 @@
 import { useRef, useState } from 'react';
+import { HAS_CLOUD, useCloudNow } from '../lib/autobackup.ts';
 import { budgetFor } from '../lib/budget.ts';
+import { isLate } from '../lib/cloud.ts';
 import { monthName, monthOf, shortDate, todayISO } from '../lib/dates.ts';
 import { useCategories } from '../lib/look.ts';
 import { formatINR } from '../lib/money.ts';
 import { exportBackup, parseBackup, patchSettings, restore, setBudget, useStore } from '../lib/store.ts';
-import type { Theme } from '../lib/types.ts';
+import { EVERY, type Theme } from '../lib/types.ts';
 import { Group, Row, Segmented, Switch } from '../ui/List.tsx';
 import { Page } from '../ui/Page.tsx';
 import { askConfirm } from '../ui/Sheet.tsx';
@@ -22,6 +24,8 @@ export function Settings() {
   const { settings } = data;
   const [budgetOpen, setBudgetOpen] = useState(false);
   const [install, setInstall] = useState(false);
+  const { trouble } = useCloudNow();
+  const { cloud } = settings;
   const file = useRef<HTMLInputElement>(null);
   const budget = budgetFor(settings.budgets, monthOf(today));
   const count = (n: number) => <span className="text-second">{n || 'None'}</span>;
@@ -55,8 +59,9 @@ export function Settings() {
         <Switch label="Open with Quick Add" detail="Start on the number pad every time" checked={settings.openToAdd} onChange={(openToAdd) => void patchSettings({ openToAdd })} />
       </Group>
       <Group title="Appearance" footer={settings.theme === 'system' ? 'Automatic follows your iPhone.' : undefined}><div className="p-2"><Segmented label="Appearance" value={settings.theme} options={THEMES} onChange={(theme) => void patchSettings({ theme })} /></div></Group>
-      <Group title="Privacy"><Row title="App Lock" value={<span className="text-second">{!settings.lock ? 'Off' : [settings.lock.passkey && BIO, settings.lock.pin && 'PIN'].filter(Boolean).join(' and ')}</span>} onClick={() => push('lock')} chevron /></Group>
-      <Group title="Backup" footer="Your data lives only on this iPhone, and deleting the app deletes it. Export a backup now and then, and save it to Files or iCloud Drive.">
+      <Group title="Privacy"><Row title="App Lock" value={<span className="text-second">{!settings.lock ? 'Off' : [settings.lock.passkey && BIO, settings.lock.pin && 'PIN'].filter(Boolean).join(' and ')}</span>} onClick={() => push('lock')} chevron /><Row title="How your data is handled" onClick={() => push('privacy')} chevron /></Group>
+      <Group title="Backup" footer={cloud ? 'Only your recovery code opens a cloud backup. An exported file is a second copy to keep in Files or iCloud Drive.' : HAS_CLOUD ? 'Your data lives only on this iPhone, and deleting the app deletes it. Turn on Cloud Backup, or export a backup now and then and save it to Files or iCloud Drive.' : 'Your data lives only on this iPhone, and deleting the app deletes it. Export a backup now and then, and save it to Files or iCloud Drive.'}>
+        {HAS_CLOUD && <Row title="Cloud Backup" value={cloud && trouble && isLate(cloud, today) ? <span className="font-medium text-warn">Not working</span> : <span className="text-second">{EVERY.find((e) => e.id === cloud?.every)?.label ?? 'Off'}</span>} onClick={() => push('cloud')} chevron />}
         <Row tint title="Export Backup" value={<span className="text-sub text-second">{settings.lastBackupAt ? `Last ${shortDate(todayISO(new Date(settings.lastBackupAt)), today)}` : 'Never'}</span>} onClick={() => void exportBackup()} />
         <Row tint title="Import Backup" onClick={() => file.current?.click()} />
       </Group>

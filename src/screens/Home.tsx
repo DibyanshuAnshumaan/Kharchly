@@ -15,6 +15,7 @@ import { Page } from '../ui/Page.tsx';
 import { DoneButton, RoundButton, Sheet, SheetBody, TextButton } from '../ui/Sheet.tsx';
 import { useUI } from '../ui/nav.ts';
 import { useBill } from './Bills.tsx';
+import { CloudNotice } from './Cloud.tsx';
 import { BudgetSheet } from './Settings.tsx';
 
 export function MonthButtons({ month, onChange }: { month: MonthKey; onChange: (m: MonthKey) => void }) {
@@ -55,6 +56,7 @@ export function Home() {
 
   return (
     <Page title={title} trailing={<div className="flex gap-2"><MonthButtons month={month} onChange={(m) => setPicked(m === now ? null : m)} /><RoundButton label="Settings" onClick={() => push('settings')}><IoSettingsOutline className="text-[21px]" aria-hidden /></RoundButton></div>}>
+      <CloudNotice />
       <section key={month} className="mb-7 rounded-[28px] bg-cell p-5">
         {safe ? <Hero safe={safe} today={today} onMath={() => setMathOpen(true)} /> : (
           <>

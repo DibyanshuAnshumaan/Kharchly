@@ -9,7 +9,7 @@ export const defaultCategories = (): Category[] => [
 ];
 export const defaultSettings = (): Settings => ({
   key: 'settings', budgets: [], cashOpening: null, holdBills: true, openToAdd: false, lastMode: 'upi',
-  lastAccount: { upi: null, card: null, credit: null, net: null }, theme: 'system', lock: null, onboarded: false, lastBackupAt: null,
+  lastAccount: { upi: null, card: null, credit: null, net: null }, theme: 'system', lock: null, cloud: null, onboarded: false, lastBackupAt: null,
 });
 export const emptyData = (): Data => ({
   settings: defaultSettings(), categories: defaultCategories(), accounts: [], entries: [], recurring: [], goals: [], flows: [], people: [],

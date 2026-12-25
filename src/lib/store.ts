@@ -7,7 +7,7 @@ import * as db from './db.ts';
 import { emptyData } from './defaults.ts';
 import { costs, tabs } from './people.ts';
 import { formatINR, type Paise } from './money.ts';
-import { CASH, type Account, type AccountKind, type Category, type Data, type Entry, type Flow, type Goal, type GoalMove, type Opening, type Person, type Place, type Recurring, type Settings } from './types.ts';
+import { CASH, type Account, type AccountKind, type Category, type Cloud, type Data, type Entry, type Flow, type Goal, type GoalMove, type Opening, type Person, type Place, type Recurring, type Settings } from './types.ts';
 import { toast } from '../ui/Toast.tsx';
 
 export interface State { status: 'loading' | 'ready' | 'failed'; today: ISODate; data: Data }
@@ -232,8 +232,9 @@ function download(file: File, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 export { parseBackup };
-export async function restore(data: Data): Promise<boolean> {
-  const kept: Data = { ...data, settings: { ...data.settings, lock: state.data.settings.lock } }; // the lock stays as it is on this phone
+/** Replaces everything except the lock and Cloud Backup, which stay as they are on this phone unless `cloud` is given. */
+export async function restore(data: Data, cloud: Cloud | null = state.data.settings.cloud): Promise<boolean> {
+  const kept: Data = { ...data, settings: { ...data.settings, lock: state.data.settings.lock, cloud } };
   try { await inOrder(() => db.replaceAll(kept)); } catch (e) { console.error(e); return false; }
   channel?.postMessage(1);
   await refresh();

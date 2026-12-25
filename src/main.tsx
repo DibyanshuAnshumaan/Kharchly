@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { autoBackup, HAS_CLOUD } from './lib/autobackup.ts';
 import { monthOf } from './lib/dates.ts';
 import { checkingOwner } from './lib/lock.ts';
 import { getState, refresh, useStore } from './lib/store.ts';
 import type { Entry, Recurring } from './lib/types.ts';
+import { CloudPage } from './screens/Cloud.tsx';
 import { ExpenseSheet } from './screens/Expense.tsx';
 import { History } from './screens/History.tsx';
 import { Home } from './screens/Home.tsx';
@@ -12,6 +14,7 @@ import { LockPage, LockScreen } from './screens/Lock.tsx';
 import { Categories, RecurringList } from './screens/Manage.tsx';
 import { Money, PlacePage } from './screens/Money.tsx';
 import { PersonPage } from './screens/People.tsx';
+import { Privacy } from './screens/Privacy.tsx';
 import { Settings } from './screens/Settings.tsx';
 import { Welcome } from './screens/Welcome.tsx';
 import { BigButton, Empty } from './ui/List.tsx';
@@ -24,7 +27,7 @@ import { UIContext, type Filter, type Tab, type UI } from './ui/nav.ts';
 
 const TABS: Tab[] = ['home', 'history', 'insights', 'money'];
 interface Route { tab: Tab; pages: string[] }
-const isPage = (tab: Tab, page: string) => (tab === 'home' ? ['settings', 'recurring', 'categories', 'lock'].includes(page) : tab === 'money' && /^(place|person)-/.test(page));
+const isPage = (tab: Tab, page: string) => (tab === 'home' ? ['settings', 'recurring', 'categories', 'lock', 'privacy', ...(HAS_CLOUD ? ['cloud'] : [])].includes(page) : tab === 'money' && /^(place|person)-/.test(page));
 const hashOf = ({ tab, pages }: Route) => `#/${[tab, ...pages].join('/')}`;
 function readRoute(): Route {
   const [first = '', ...pages] = location.hash.replace(/^#\/?/, '').split('/');
@@ -105,7 +108,7 @@ function App() {
   entered.current = true;
   if (!data.settings.onboarded) return <><Welcome /><ToastHost /><AlertHost /></>;
   const page = route.pages.at(-1) ?? '';
-  const screen = page === 'settings' ? <Settings /> : page === 'recurring' ? <RecurringList /> : page === 'categories' ? <Categories /> : page === 'lock' ? <LockPage />
+  const screen = page === 'settings' ? <Settings /> : page === 'recurring' ? <RecurringList /> : page === 'categories' ? <Categories /> : page === 'lock' ? <LockPage /> : page === 'cloud' ? <CloudPage /> : page === 'privacy' ? <Privacy />
     : page.startsWith('person-') ? <PersonPage id={decodeURIComponent(page.slice('person-'.length))} />
     : page ? <PlacePage place={decodeURIComponent(page.slice('place-'.length))} />
     : route.tab === 'history' ? <History /> : route.tab === 'insights' ? <Insights /> : route.tab === 'money' ? <Money /> : <Home />;
@@ -123,10 +126,11 @@ function App() {
 
 // ---------- start ----------
 createRoot(document.getElementById('root')!).render(<App />);
-void refresh();
+void refresh().then(() => setTimeout(() => void autoBackup(), 2500)); // after the app has settled
+addEventListener('online', () => void autoBackup(true));
 
 // Look for bills that came due whenever the app comes back to the front, and just after midnight.
-const catchUpIfNeeded = () => { if (document.visibilityState === 'visible') void refresh(); };
+const catchUpIfNeeded = () => { if (document.visibilityState === 'visible') void refresh().then(() => autoBackup()); };
 document.addEventListener('visibilitychange', catchUpIfNeeded);
 addEventListener('pageshow', (e) => { if (e.persisted) catchUpIfNeeded(); });
 const watchMidnight = () => {

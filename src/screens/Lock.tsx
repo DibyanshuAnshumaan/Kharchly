@@ -90,7 +90,7 @@ export function LockScreen({ lock, onOpen, onCancel }: { lock: Lock; onOpen: () 
     return false;
   };
   const erase = async () => {
-    if (!(await askConfirm({ title: 'Erase Kharchly?', confirm: 'Erase', danger: true, message: "There's no way to recover a PIN. This deletes every expense, account, goal and setting on this iPhone. Then you can import a backup." }))) return;
+    if (!(await askConfirm({ title: 'Erase Kharchly?', confirm: 'Erase', danger: true, message: "There's no way to recover a PIN. This deletes every expense, account, goal and setting on this iPhone. Then you can restore a backup, if you saved a recovery code or an exported file." }))) return;
     await eraseAll();
     noteTry(true);
     location.replace(location.pathname);
@@ -148,7 +148,7 @@ export function LockPage() {
         {lock?.pin && <Row tint title="Change PIN" onClick={() => setSetting(true)} />}
       </Group>
       {lock && <Group footer="How long Kharchly can be in the background before it locks. It always locks when it's closed and opened again."><SelectField label="Lock" value={String(lock.after)} options={AFTER} onChange={(v) => void save({ after: Number(v) })} /></Group>}
-      <p className="px-4 text-foot text-second">The lock keeps people who pick up your phone out of Kharchly. It doesn't encrypt your data. If you forget the PIN, the only way back in is to erase Kharchly and import a backup, so export one first.</p>
+      <p className="px-4 text-foot text-second">The lock keeps people who pick up your phone out of Kharchly. It doesn't encrypt your data. If you forget the PIN, the only way back in is to erase Kharchly and restore a backup, so keep your recovery code or an exported backup outside the app first.</p>
       {setting && <PinSheet onClose={() => setSetting(false)} onSet={async (pin) => { if (await save({ pin })) toast(lock?.pin ? 'PIN changed' : 'PIN is on'); }} />}
     </Page>
   );

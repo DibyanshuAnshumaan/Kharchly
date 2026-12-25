@@ -17,5 +17,6 @@ export const useUI = (): UI => useContext(UIContext);
 /** The back button of a page: where it leads, and going there. */
 export function useBack(): { label: string; go: () => void } {
   const { tab, pages, back } = useUI();
-  return { label: pages.length > 1 ? 'Settings' : { home: 'Home', history: 'History', insights: 'Insights', money: 'Money' }[tab], go: back };
+  const under = pages.at(-2);
+  return { label: under ? (under === 'cloud' ? 'Cloud Backup' : 'Settings') : { home: 'Home', history: 'History', insights: 'Insights', money: 'Money' }[tab], go: back };
 }
