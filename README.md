@@ -50,18 +50,16 @@ A private expense tracker for iPhone that works offline and feels like a native 
 
 Open https://dibyanshuanshumaan.github.io/Kharchly/ in Safari, tap **Share**, then **Add to Home Screen**.
 
-## Run it yourself
+## How it's built
 
-Needs [Node.js](https://nodejs.org) 22 or later.
+These are the commands behind each release. They need [Node.js](https://nodejs.org) 22 or later.
 
-```
-npm install
-npm test
-npm run build
-npm run serve
-```
-
-Then open http://localhost:4173.
+| Command | What it does |
+|---|---|
+| `npm test` | Runs the logic tests |
+| `npm run check` | Checks the types |
+| `npm run build` | Writes the finished app to `docs` |
+| `npm run serve` | Shows it at http://localhost:4173 |
 
 | Folder | What's inside |
 |---|---|
@@ -74,6 +72,12 @@ Then open http://localhost:4173.
 ## Versions
 
 Every release is listed in [CHANGELOG.md](CHANGELOG.md). The app shows its own version at the bottom of Settings. In 1.2.3, the last number goes up for a fix, the middle one for a new feature, and the first for a major change.
+
+## Licence
+
+Copyright © 2026 Dibyanshu Anshumaan. **All rights reserved.** You're welcome to read the code and use the app at the address above. Please don't copy, change, republish or sell it, or use its name or logo, without my written permission. The full terms are in [LICENSE](LICENSE). To ask, [open an issue](https://github.com/DibyanshuAnshumaan/Kharchly/issues).
+
+The open source parts keep their own licences, listed in [docs/licenses.txt](docs/licenses.txt).
 
 ## Credits
 

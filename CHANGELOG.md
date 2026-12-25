@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.1 (25 December 2026)
+
+- Added a licence: all rights reserved. You can read the code and use the app, but not copy, change or republish it without permission.
+- Added the licences of the open source software inside the app, which were missing.
+
 ## 1.5.0 (25 December 2026)
 
 New
