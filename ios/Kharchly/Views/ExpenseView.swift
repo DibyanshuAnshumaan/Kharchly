@@ -34,7 +34,7 @@ struct ExpenseView: View {
                 Spacer(minLength: 0)
                 AmountText(raw: raw, fresh: fresh)
                 Spacer(minLength: 0)
-                TextField("Note", text: $note, prompt: Text("What was it for?").foregroundStyle(.secondary)).multilineTextAlignment(.center).focused($typing).submitLabel(.done).frame(minHeight: 44)
+                TextField("Note", text: $note, prompt: Text("What was it for?").foregroundStyle(.secondary)).accessibilityLabel("Note").multilineTextAlignment(.center).focused($typing).submitLabel(.done).frame(minHeight: 44)
                     .onChange(of: note) { if note.count > 80 { note = String(note.prefix(80)) } }
                 if !memories.isEmpty { suggestions(note.isEmpty ? Array(memories.prefix(3)) : memories) }
                 categories(chosen)

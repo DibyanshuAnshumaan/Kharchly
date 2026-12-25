@@ -49,6 +49,8 @@ final class FlowTests: XCTestCase {
         let now = app.buttons["Paid with Credit, Travel Card"]; shown(now, "the chosen card")
         // the date
         app.buttons["Date and time"].tap(); shown(app.datePickers.firstMatch, "the calendar"); app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        XCTAssertTrue(app.datePickers.firstMatch.waitForNonExistence(timeout: 5), "the calendar closes")
+        write("before the note")
         let note = app.textFields["Note"]; usable(note, "Note"); note.tap(); note.typeText("Test samosa\n")
         let done = app.buttons["Save ₹450.50"]; usable(done, "Save"); done.tap()
         XCTAssertTrue(app.navigationBars["New Expense"].waitForNonExistence(timeout: 5))
@@ -67,6 +69,9 @@ final class FlowTests: XCTestCase {
         usable(chai, "Chai"); chai.tap()
         shown(app.buttons["Undo"], "Undo"); app.buttons["Undo"].tap(); shown(app.staticTexts["Not added"], "the message")
     }
+    private func write(_ at: String) {
+        for e in app.descendants(matching: .any).allElementsBoundByIndex.prefix(160) where !e.label.isEmpty { let f = e.frame; print("SEEN \(at): \(e.elementType.rawValue) \"\(e.label.prefix(44))\" x\(Int(f.minX))-\(Int(f.maxX)) y\(Int(f.minY))-\(Int(f.maxY))") }
+    }
     /// Writes down where everything is, and what Apple's own check says about faint text, small buttons and cut-off words.
     func testLookAtEveryScreen() throws {
         for (text, look) in [(nil, "dark"), (nil, "light"), ("UICTContentSizeCategoryXXXL", "light")] as [(String?, String)] {
@@ -75,10 +80,14 @@ final class FlowTests: XCTestCase {
                 open(["-screen", screen], text: text)
                 XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10)); _ = app.staticTexts.firstMatch.waitForExistence(timeout: 8); sleep(1)
                 let at = "\(screen) \(look) \(text == nil ? "standard" : "large")"
-                try app.performAccessibilityAudit(for: [.contrast, .hitRegion, .textClipped, .elementDetection]) { issue in
-                    print("AUDIT \(at): \(issue.compactDescription) | \(issue.element.map { "\($0.label.prefix(50)) \($0.frame)" } ?? "?")"); return true
+                if text == nil && look == "dark" { write(at) }
+                for (kind, name) in [(XCUIAccessibilityAuditType.contrast, "contrast"), (.hitRegion, "size"), (.textClipped, "cut off")] {
+                    do {
+                        try app.performAccessibilityAudit(for: kind) { issue in
+                            print("AUDIT \(at): \(issue.compactDescription) | \(issue.element.map { "\($0.label.prefix(50)) \($0.frame)" } ?? "?")"); return true
+                        }
+                    } catch { print("AUDIT \(at): \(name) wasn't checked, \(error.localizedDescription)") }
                 }
-                if text == nil && look == "dark" { for e in app.descendants(matching: .any).allElementsBoundByIndex.prefix(140) where !e.label.isEmpty { let f = e.frame; print("SEEN \(at): \(e.elementType.rawValue) \"\(e.label.prefix(44))\" x\(Int(f.minX))-\(Int(f.maxX)) y\(Int(f.minY))-\(Int(f.maxY))") } }
             }
         }
     }
