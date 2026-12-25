@@ -139,7 +139,7 @@ struct Card<Content: View>: View {
     init(title: String, action: (String, () -> Void)? = nil, @ViewBuilder content: () -> Content) { self.title = title; self.action = action; self.content = content() }
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack { Text(title).font(.headline).accessibilityAddTraits(.isHeader); Spacer(); if let action { Button(action.0, action: action.1).frame(minHeight: 44) } }.frame(minHeight: 44)
+            HStack { Text(title).font(.headline).accessibilityAddTraits(.isHeader); Spacer(); if let action { TextButton(title: action.0, action: action.1) } }.frame(minHeight: 44)
             VStack(alignment: .leading, spacing: 0) { content }.padding(.horizontal, 16).background(Look.card, in: .rect(cornerRadius: 26))
         }
     }

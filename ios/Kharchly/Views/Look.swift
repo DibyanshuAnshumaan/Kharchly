@@ -155,6 +155,13 @@ struct EntryRow: View {
     }
 }
 
+/// Words that act as a button, with room round them for a finger.
+struct TextButton: View {
+    var title: String
+    var action: () -> Void
+    var body: some View { Button(action: action) { Text(title).foregroundStyle(Look.accent).frame(minHeight: 44).padding(.horizontal, 8).contentShape(.rect) }.buttonStyle(.plain).padding(.horizontal, -8) }
+}
+
 /// The one button that finishes a screen.
 struct MainButton: View {
     @Environment(\.isEnabled) private var enabled

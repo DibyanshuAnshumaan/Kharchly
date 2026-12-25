@@ -69,14 +69,14 @@ struct BillsView: View {
     private func list(_ month: MonthKey, _ items: [BillItem]) -> some View {
         List {
             Section { MonthGrid(month: month, today: store.today, items: items, day: $day).listRowBackground(Color.clear).listRowInsets(EdgeInsets()).listRowSeparator(.hidden) }
-            let choice = store.data.settings.reminders
-            if !choice.on && !choice.asked { ReminderOffer() }
+            let choice = store.data.settings.reminders, offering = !choice.on && !choice.asked
             if let day {
-                Section { ForEach(items.filter { $0.date == day }) { row($0) } } header: { HStack { Text(Dates.day(day, today: store.today)).foregroundStyle(Look.second); Spacer(); Button("Show All") { self.day = nil }.font(.subheadline) } }
+                Section { ForEach(items.filter { $0.date == day }) { row($0) } } header: { HStack { Text(Dates.day(day, today: store.today)).foregroundStyle(Look.second); Spacer(); TextButton(title: "Show All") { self.day = nil }.font(.subheadline) } }
             } else {
                 ForEach(BillItem.Part.allCases) { part in
                     let these = items.filter { $0.part == part }
                     if !these.isEmpty { Section { ForEach(these) { row($0) } } header: { HStack { Text(part.title); Spacer(); Text(Money.inr(these.reduce(0) { $0 + ($1.amount ?? 0) })) }.foregroundStyle(Look.second) } }
+                    if part == .overdue && offering { ReminderOffer() } // what is late comes first
                 }
                 if items.isEmpty { Section { Text("No bills in \(Dates.monthName(month)).").foregroundStyle(Look.second).listRowBackground(Look.card) } }
             }
@@ -234,7 +234,7 @@ struct BillSheet: View {
                 .safeAreaInset(edge: .bottom) {
                     VStack(spacing: 2) {
                         MainButton(title: "Log Payment") { router.show(.pay(rule)) }
-                        Button("Skip to \(Dates.near(Bills.nextOpen(Bills.skip(rule)), store.today))") { dismiss(); store.skip(rule) }.fontWeight(.medium).frame(minHeight: 44)
+                        TextButton(title: "Skip to \(Dates.near(Bills.nextOpen(Bills.skip(rule)), store.today))") { dismiss(); store.skip(rule) }.fontWeight(.medium)
                     }
                     .padding(.horizontal, 20).padding(.bottom, 6)
                 }
@@ -287,8 +287,8 @@ struct BillForm: View {
             Form {
                 Group {
                     Section {
-                        TextField("Name", text: $name, prompt: Text("Name, such as Rent")).onChange(of: name) { if name.count > 60 { name = String(name.prefix(60)) } }
-                        HStack { Text("Amount"); TextField("Amount", text: $raw, prompt: Text("₹0")).keyboardType(.decimalPad).multilineTextAlignment(.trailing).onChange(of: raw) { raw = Money.clean(raw) } }
+                        TextField("Name", text: $name, prompt: Text("Name, such as Rent")).accessibilityLabel("Name").onChange(of: name) { if name.count > 60 { name = String(name.prefix(60)) } }
+                        HStack { Text("Amount"); TextField("Amount", text: $raw, prompt: Text("₹0")).accessibilityLabel("Amount").keyboardType(.decimalPad).multilineTextAlignment(.trailing).onChange(of: raw) { raw = Money.clean(raw) } }
                     }
                     Section {
                         DatePicker(rule == nil ? "First due date" : "Due date", selection: $start, displayedComponents: .date)

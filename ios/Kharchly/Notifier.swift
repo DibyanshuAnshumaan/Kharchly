@@ -39,7 +39,7 @@ final class Notifier: NSObject {
         work = Task { [center] in
             await before?.value
             center.removeAllPendingNotificationRequests()
-            for (i, r) in plan.enumerated() { try? await center.add(Self.request(r, soon: Self.soon.map { $0 + Double(i) * 4 })) }
+            for r in Self.soon == nil ? plan : Array(plan.prefix(1)) { try? await center.add(Self.request(r, soon: Self.soon)) }
             // One still on the Lock Screen goes once its bill is paid or deleted.
             let old = await center.deliveredNotifications().map(\.request).filter { r in
                 guard let id = r.content.userInfo["rule"] as? String, !id.isEmpty, let due = r.content.userInfo["due"] as? String else { return false }
@@ -59,7 +59,7 @@ final class Notifier: NSObject {
         let p = Dates.parts(r.day), t = r.time.split(separator: ":").map { Int($0) ?? 0 }
         return UNCalendarNotificationTrigger(dateMatching: DateComponents(calendar: Calendar(identifier: .gregorian), year: p.y, month: p.m, day: p.d, hour: t[0], minute: t[1]), repeats: false)
     }
-    /// Only for tests: shows them after this many seconds.
+    /// Only for tests: shows the first one after this many seconds.
     private static var soon: Double? {
         #if DEBUG
         let n = UserDefaults.standard.double(forKey: "soon"); return n > 0 ? n : nil

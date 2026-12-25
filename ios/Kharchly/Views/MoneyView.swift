@@ -289,7 +289,7 @@ struct AccountForm: View {
             Form {
                 Group {
                     Section {
-                        TextField("Name", text: $name, prompt: Text(card ? "Name, such as Rewards Card" : "Name, such as Savings")).onChange(of: name) { if name.count > 24 { name = String(name.prefix(24)) } }
+                        TextField("Name", text: $name, prompt: Text(card ? "Name, such as Rewards Card" : "Name, such as Savings")).accessibilityLabel("Name").onChange(of: name) { if name.count > 24 { name = String(name.prefix(24)) } }
                         Picker("Type", selection: $type) { ForEach(AccountKind.allCases) { Text($0.label).tag($0) } }.onChange(of: type) { balance = nil }
                     } footer: { if taken { Text("You already have an account called \(clean).").foregroundStyle(Look.danger) } else { Text("Just a name, such as the bank. Never an account or card number.") } }
                     // A new account, or one whose balance now means something else.
@@ -380,12 +380,14 @@ struct FlowView: View {
     }
     private func place(_ label: String, _ value: Binding<String>, cards: Bool) -> some View {
         let list = store.data.accounts.filter { a in (!a.archived && (cards || !a.isCard)) || a.id == value.wrappedValue }.stableSorted { $0.order < $1.order }
-        return HStack {
-            Text(label)
-            Spacer(minLength: 8)
-            Picker(label, selection: value) { ForEach(list) { Text($0.name).tag($0.id) }; Text("Cash").tag(Balance.cash) }.labelsHidden().tint(Look.second)
+        return Menu {
+            Picker(label, selection: value) { ForEach(list) { Text($0.name).tag($0.id) }; Text("Cash").tag(Balance.cash) }.pickerStyle(.inline).labelsHidden()
+        } label: {
+            // The whole line opens the menu.
+            HStack(spacing: 6) { Text(label); Spacer(minLength: 8); Text(store.name(of: value.wrappedValue)).foregroundStyle(Look.second).lineLimit(1); Image(systemName: "chevron.up.chevron.down").font(.footnote).foregroundStyle(Look.second) }
+                .padding(.horizontal, 16).frame(minHeight: 48).contentShape(.rect)
         }
-        .padding(.leading, 16).padding(.trailing, 4).frame(minHeight: 48)
+        .menuOrder(.fixed).buttonStyle(.plain).accessibilityLabel("\(label), \(store.name(of: value.wrappedValue))")
     }
     private func fill() {
         guard !ready else { return }

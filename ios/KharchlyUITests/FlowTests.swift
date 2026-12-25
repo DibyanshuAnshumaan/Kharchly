@@ -98,7 +98,7 @@ final class FlowTests: XCTestCase {
         app.navigationBars["Bills"].buttons["Add bill"].tap(); try shown(app.navigationBars["New Bill"], "the form")
         XCTAssertFalse(app.navigationBars["New Bill"].buttons["Save"].isEnabled)
         app.textFields["Name"].tap(); app.textFields["Name"].typeText("Gym"); app.textFields["Amount"].tap(); app.textFields["Amount"].typeText("1200")
-        app.swipeUp(); try shown(app.buttons["Fun"], "the categories"); app.buttons["Fun"].tap(); write("bill form")
+        app.swipeUp(); try shown(app.buttons["Rent"], "the categories"); app.buttons["Rent"].tap(); write("bill form")
         app.navigationBars["New Bill"].buttons["Save"].tap(); XCTAssertTrue(app.navigationBars["New Bill"].waitForNonExistence(timeout: 5), "the form closes")
         try says("Gym")
         // an expense with its name is asked about
@@ -136,7 +136,7 @@ final class FlowTests: XCTestCase {
         if !banner.waitForExistence(timeout: 30) { XCTFail("no reminder arrived"); for e in phone.descendants(matching: .any).allElementsBoundByIndex.prefix(60) where !e.label.isEmpty { print("SEEN phone: \(e.elementType.rawValue) \(e.label.prefix(80))") }; throw Stop() }
         print("SEEN reminder: \(banner.label)"); banner.tap()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10)); XCTAssertTrue(tab("Bills").waitForExistence(timeout: 5) && tab("Bills").isSelected, "the reminder opens Bills")
-        tab("Home").tap(); app.buttons["Settings"].tap(); try scrolled(to: app.buttons["Early reminder"].exists ? app.buttons["Early reminder"] : app.staticTexts["Early reminder"], "the choices"); try says("Next reminder:"); write("reminder settings")
+        tab("Home").tap(); app.buttons["Settings"].tap(); try shown(app.navigationBars["Settings"], "Settings"); try scrolled(to: app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Early reminder'")).firstMatch, "the choices"); try says("Next reminder:"); write("reminder settings")
     }
     private func write(_ at: String) {
         for e in app.descendants(matching: .any).allElementsBoundByIndex.prefix(160) where !e.label.isEmpty { let f = e.frame; print("SEEN \(at): \(e.elementType.rawValue) \"\(e.label.prefix(60))\" x\(Int(f.minX))-\(Int(f.maxX)) y\(Int(f.minY))-\(Int(f.maxY))") }

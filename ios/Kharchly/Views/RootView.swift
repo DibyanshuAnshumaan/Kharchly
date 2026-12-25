@@ -49,7 +49,7 @@ struct Toast: View {
             if let notice = store.notice {
                 HStack(spacing: 14) {
                     Text(notice.text).font(.subheadline)
-                    if let undo = notice.undo { Button(notice.button) { store.notice = nil; undo() }.font(.subheadline.weight(.semibold)).frame(minHeight: 44) }
+                    if let undo = notice.undo { TextButton(title: notice.button) { store.notice = nil; undo() }.font(.subheadline.weight(.semibold)) }
                 }
                 .padding(.horizontal, 20).frame(minHeight: 48).glassEffect(.regular, in: .rect(cornerRadius: 24))
                 .transition(.opacity)
