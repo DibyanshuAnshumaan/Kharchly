@@ -1,20 +1,19 @@
 import { useState } from 'react';
-import { IoArrowDown, IoArrowUp } from 'react-icons/io5';
-import { inMonth, total } from '../lib/budget.ts';
-import { diffDays, monthLabel, monthName, monthOf, shiftMonth, shortDate, type MonthKey } from '../lib/dates.ts';
-import { byMode, compare, daily, monthly, slices } from '../lib/insights.ts';
-import { useCategories } from '../lib/look.ts';
+import { byCategory, inMonth, total } from '../lib/budget.ts';
+import { diffDays, monthLabel, monthName, monthOf, shiftMonth, type MonthKey } from '../lib/dates.ts';
+import { byMode, changes, compare, daily, monthly, slices } from '../lib/insights.ts';
+import { bgOf, useCategories } from '../lib/look.ts';
 import { formatINR } from '../lib/money.ts';
 import { costs } from '../lib/people.ts';
 import { useStore } from '../lib/store.ts';
 import { modeLabel } from '../lib/types.ts';
 import { EntryRow } from '../ui/EntryRow.tsx';
-import { DayBars, MonthBars, Pie } from '../ui/Graphs.tsx';
-import { Badge, Empty, Row } from '../ui/List.tsx';
+import { DayBars, MonthBars, Ring } from '../ui/Graphs.tsx';
+import { Empty, Row } from '../ui/List.tsx';
 import { Page } from '../ui/Page.tsx';
-import { Glyph } from '../ui/icons.tsx';
+import { TextButton } from '../ui/Sheet.tsx';
 import { useUI } from '../ui/nav.ts';
-import { BigAmount, MonthButtons, Section } from './Home.tsx';
+import { MonthButtons, Section } from './Home.tsx';
 
 export function Insights() {
   const { today, data } = useStore();
@@ -23,6 +22,7 @@ export function Insights() {
   const now = monthOf(today);
   const [picked, setPicked] = useState<MonthKey | null>(null);
   const month = picked && picked < now ? picked : now;
+  const [more, setMore] = useState(false);
   const pick = (m: MonthKey) => setPicked(m === now ? null : m);
   const all = costs(data); // after what friends have paid back
   const entries = inMonth(all, month);
@@ -37,55 +37,38 @@ export function Insights() {
   const modes = byMode(entries);
   const parts = spent ? slices(entries) : [];
   const title = month.slice(0, 4) === today.slice(0, 4) ? monthName(month) : monthLabel(month);
+  const was = new Map(changes(all, month, today).map((c) => [c.categoryId, c.before]));
 
   return (
     <Page title="Insights" trailing={<MonthButtons month={month} onChange={pick} />}>
-      <section key={month} className="mb-7 rounded-[28px] bg-cell p-5">
-        <h2 className="text-sub text-second">Spent in {title}</h2>
-        <BigAmount value={spent} />
-        {against && <Against {...against} month={month} />}
-      </section>
       {spent > 0 && (
-        <>
-          <Section title="Where it went" key={`p${month}`}>
-            <div className="px-4 pt-5 pb-3"><Pie slices={parts} total={spent} /></div>
-            {parts.map((s) => {
-              const c = s.categoryId === null ? null : find(s.categoryId);
-              const share = <span className="text-second">{s.share < 0.01 ? 'Under 1%' : `${Math.round(s.share * 100)}%`}</span>;
-              const value = <span className="tabular-nums"><span className="mr-3 text-sub">{share}</span>{formatINR(s.amount)}</span>;
-              return c ? <Row key={c.id} icon={<Badge icon={c.icon} color={c.color} />} title={c.name} value={value} onClick={() => { setFilter({ month, categoryId: s.categoryId, query: '' }); goTab('history'); }} chevron />
-                : <Row key="rest" icon={<span className="flex size-[38px] shrink-0 items-center justify-center rounded-full bg-second text-[19px] text-cell"><Glyph name="pricetag" /></span>} title="Everything else" value={value} />;
+        <div key={`c${month}`}>
+          <Ring slices={parts} total={spent} label={`Spent in ${title}`} />
+          {against && <Against {...against} month={month} />}
+          <section className="card mb-8 overflow-hidden rounded-[26px]">
+            {byCategory(entries).map(({ categoryId, amount }) => {
+              const c = find(categoryId), before = was.get(categoryId), gap = before === undefined ? 0 : amount - before, share = (amount / spent) * 100;
+              const detail = [share < 1 ? 'Under 1%' : `${Math.round(share)}%`, !against || gap === 0 ? null : `${formatINR(Math.abs(gap))} ${gap > 0 ? 'more' : 'less'}`].filter(Boolean).join(' · ');
+              return <Row key={categoryId} icon={<span aria-hidden className={`mx-1 size-2.5 shrink-0 rounded-full ${bgOf[c.color]}`} />} dot title={c.name} subtitle={detail} value={<span className="tabular-nums">{formatINR(amount)}</span>} onClick={() => { setFilter({ month, categoryId, query: '' }); goTab('history'); }} />;
             })}
-          </Section>
-          <Section title="Day by day" key={`d${month}`}><DayBars days={days} month={month} through={through} /></Section>
-        </>
+          </section>
+        </div>
       )}
       {data.entries.length > 0 && <Section title="Six months"><MonthBars rows={monthly(all, last)} month={month} first={first} onPick={pick} /></Section>}
-      {biggest.length > 0 && <Section title="Biggest expenses">{biggest.map((e) => <EntryRow key={e.id} entry={e} dated />)}</Section>}
-      {modes.length > 0 && (
-        <Section title="How you paid">
-          {modes.map(({ mode, amount }) => (
-            <Row key={mode} title={<span className="flex items-baseline justify-between gap-2"><span>{modeLabel(mode)}</span><span className="tabular-nums">{formatINR(amount)}</span></span>}>
-              <span aria-hidden className="mt-1.5 mb-1 block h-2 rounded-full bg-fill"><span className="block h-full min-w-2 rounded-full bg-tint" style={{ width: `${(amount / spent) * 100}%` }} /></span>
-            </Row>
-          ))}
-        </Section>
+      {spent > 0 && !more && <div className="flex justify-center"><TextButton onClick={() => setMore(true)}>Show More</TextButton></div>}
+      {spent > 0 && more && (
+        <>
+          <Section title="Day by day" key={`d${month}`}><DayBars days={days} month={month} through={through} /></Section>
+          <Section title="How you paid">{modes.map((m) => <Row key={m.mode ?? 'friend'} title={m.mode === null ? 'Paid by friends' : modeLabel(m.mode)} value={<span className="tabular-nums">{formatINR(m.amount)}</span>} />)}</Section>
+          <Section title="Biggest expenses">{biggest.map((e) => <EntryRow key={e.id} entry={e} dated />)}</Section>
+        </>
       )}
-      {spent === 0 && <Empty icon="receipt" title={month === now ? 'No expenses this month' : 'Nothing spent'}>{month === now ? 'Tap + to add one, and the graphs start here.' : `There are no expenses in ${monthLabel(month)}.`}</Empty>}
+      {spent === 0 && <Empty icon="receipt" title={month === now ? 'No expenses this month' : `Nothing spent in ${title}`}>{month === now && 'Tap + to add one, and the graphs start here.'}</Empty>}
     </Page>
   );
 }
-
 function Against({ now, before, until, month }: { now: number; before: number; until: string | null; month: MonthKey }) {
   const gap = now - before;
-  const prev = shiftMonth(month, -1);
-  const when = until ? `by ${shortDate(until, `${month}-01`)}` : `in ${monthName(prev)}`;
-  if (gap === 0) return <p className="mt-1.5 text-sub text-second">The same as {when}</p>;
-  const Icon = gap > 0 ? IoArrowUp : IoArrowDown;
-  return (
-    <p className="mt-1.5 flex items-center gap-1.5 text-sub text-second">
-      <Icon className={`shrink-0 text-[17px] ${gap > 0 ? 'text-warn' : 'text-good'}`} aria-hidden />
-      <span><span className="font-semibold text-label">{formatINR(Math.abs(gap))} {gap > 0 ? 'more' : 'less'}</span> than {when} ({formatINR(before)})</span>
-    </p>
-  );
+  const when = `${until ? 'this time in' : 'in'} ${monthName(shiftMonth(month, -1))}`;
+  return <p className="-mt-2 mb-7 text-center text-sub text-second">{gap === 0 ? `The same as ${when}` : `${formatINR(Math.abs(gap))} ${gap > 0 ? 'more' : 'less'} than ${when}`}</p>;
 }

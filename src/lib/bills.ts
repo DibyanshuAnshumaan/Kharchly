@@ -1,4 +1,4 @@
-import { diffDays, type ISODate } from './dates.ts';
+import { diffDays, endOfMonth, monthOf, type ISODate, type MonthKey } from './dates.ts';
 import type { Paise } from './money.ts';
 import { dueBetween, later, nextDue, upcoming } from './recurring.ts';
 import type { Entry, Link, Recurring, Schedule } from './types.ts';
@@ -72,7 +72,8 @@ export function planExpense(draft: Draft, old: Entry | null, ruleId: string | nu
   };
 }
 
-const words = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/** Small letters and digits only, for comparing names. */
+export const words = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 export interface Match { rule: Recurring; target: Target }
 /**
  * The bill to ask about when an expense is saved. The bill's full name in the note always counts, whatever
@@ -125,4 +126,23 @@ export function billsDue(rules: Recurring[], today: ISODate, through: ISODate): 
     if (seen) seen.more++; else out.set(rule.id, { rule, date, overdue: date < today, more: 0 });
   }
   return [...out.values()];
+}
+
+/** One bill on one date, paid or still to pay. `rule` is empty when the recurring expense has been deleted since. */
+export interface Due { key: string; rule: Recurring | null; entry: Entry | null; name: string; categoryId: string; date: ISODate; amount: Paise; state: 'paid' | 'overdue' | 'today' | 'upcoming' }
+/** Every bill of a month in date order. The current month also carries the ones still open from before it. */
+export function billsIn(month: MonthKey, all: { entries: Entry[]; recurring: Recurring[] }, today: ISODate): Due[] {
+  const out: Due[] = [];
+  for (const entry of all.entries) {
+    if (!entry.recurringId) continue;
+    const rule = all.recurring.find((r) => r.id === entry.recurringId) ?? null;
+    const date = entry.link && !(rule && countsFromPayment(rule)) ? entry.link.due : entry.id.startsWith('bill:') ? entry.id.slice(-10) : entry.date;
+    if (monthOf(date) === month) out.push({ key: entry.id, rule, entry, name: rule?.name ?? (entry.note || 'Bill'), categoryId: entry.categoryId, date, amount: entry.amount, state: 'paid' });
+  }
+  const now = monthOf(today);
+  for (const { rule, date } of upcoming(all.recurring, today, endOfMonth(`${month}-01`))) {
+    if (monthOf(date) !== month && !(month === now && date < today)) continue;
+    out.push({ key: `${rule.id}:${date}`, rule, entry: null, name: rule.name, categoryId: rule.categoryId, date, amount: rule.amount, state: date < today ? 'overdue' : date === today ? 'today' : 'upcoming' });
+  }
+  return out.sort((a, b) => (a.date !== b.date ? (a.date < b.date ? -1 : 1) : a.name < b.name ? -1 : 1));
 }

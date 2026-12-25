@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { IoAdd, IoHome, IoPieChart, IoTime, IoWallet } from 'react-icons/io5';
-import type { Tab } from './nav.ts';
+import { IoAdd, IoCalendar, IoCalendarOutline, IoHome, IoHomeOutline, IoPieChart, IoPieChartOutline, IoTime, IoTimeOutline, IoWallet, IoWalletOutline } from 'react-icons/io5';
+import { TABS, type Tab } from './nav.ts';
 
-const TABS: { id: Tab; label: string; Icon: (p: any) => any }[] = [
-  { id: 'home', label: 'Home', Icon: IoHome }, { id: 'history', label: 'History', Icon: IoTime },
-  { id: 'insights', label: 'Insights', Icon: IoPieChart }, { id: 'money', label: 'Money', Icon: IoWallet },
-];
+/** An outline, and a filled one for the chosen tab. */
+const ICON: Record<Tab, [(p: any) => any, (p: any) => any]> = { home: [IoHomeOutline, IoHome], history: [IoTimeOutline, IoTime], bills: [IoCalendarOutline, IoCalendar], insights: [IoPieChartOutline, IoPieChart], money: [IoWalletOutline, IoWallet] };
 const PAD = 4; // space between the bar's edge and the droplet
 const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(low, n));
 const place = (x: string, sx = 1, sy = 1) => `translateX(${x}) scale(${sx}, ${sy})`;
@@ -77,19 +75,19 @@ export function TabBar({ tab, goTab, add }: { tab: Tab; goTab: (t: Tab) => void;
   return (
     <>
       <div aria-hidden className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-[calc(64px+env(safe-area-inset-bottom))] bg-linear-to-t from-bg to-transparent" />
-      <div className="tabbar-pos pointer-events-none fixed inset-x-0 z-30 mx-auto flex max-w-[560px] items-center gap-2.5 px-4">
+      <div className="tabbar-pos pointer-events-none fixed inset-x-0 z-30 mx-auto flex max-w-[560px] items-center gap-2.5 px-3.5">
         <nav ref={bar} aria-label="Tabs" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
           className="glass pointer-events-auto relative flex h-[62px] flex-1 touch-none rounded-full p-1 select-none">
           <span ref={drop} aria-hidden className="lens absolute top-1 bottom-1 left-1 rounded-full transition-transform duration-[460ms] ease-spring"
             style={{ width: `calc((100% - ${PAD * 2}px) / ${TABS.length})` }} />
-          {TABS.map(({ id, label, Icon }, i) => (
+          {TABS.map(({ id, label }, i) => { const Icon = ICON[id][i === lit ? 1 : 0]; return (
             <button key={id} type="button" aria-current={id === tab ? 'page' : undefined} onClick={() => { if (!slid.current) goTab(id); slid.current = false; }}
               className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[10.5px] transition-[color] duration-150 ${i === lit ? 'font-semibold text-label' : 'font-medium text-second'}`}>
-              <Icon className="text-[24px]" aria-hidden />{label}
+              <Icon className="text-[23px]" aria-hidden />{label}
             </button>
-          ))}
+          ); })}
         </nav>
-        <button type="button" onClick={add} aria-label="Add expense" className="glass-tint pointer-events-auto flex size-[62px] shrink-0 items-center justify-center rounded-full text-[34px] text-ontint transition-[scale] duration-300 ease-spring active:scale-90"><IoAdd aria-hidden /></button>
+        <button type="button" onClick={add} aria-label="Add expense" className="glass-tint pointer-events-auto relative flex size-[62px] shrink-0 items-center justify-center rounded-full text-[32px] text-onpri transition-[scale] duration-300 ease-spring active:scale-90"><IoAdd aria-hidden /></button>
       </div>
     </>
   );

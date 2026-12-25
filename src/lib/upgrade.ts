@@ -4,9 +4,9 @@ import type { Account, Category, Entry, Flow, Recurring, Settings } from './type
 
 // Records saved by older versions lack the newer fields. These fill them in as they are read.
 type Old<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
-export const upEntry = (e: Old<Entry, 'time' | 'link' | 'shares'>): Entry => ({ ...withTime(e as Entry), link: e.link ?? null, shares: e.shares ?? [] });
+export const upEntry = (e: Old<Entry, 'time' | 'link' | 'shares' | 'paidBy'>): Entry => ({ ...withTime(e as Entry), link: e.link ?? null, shares: e.shares ?? [], paidBy: e.paidBy ?? null });
 export const upCategory = (c: Old<Category, 'limits'>): Category => ({ limits: [], ...c });
-export const upAccount = (a: Old<Account, 'opening' | 'kind'>): Account => ({ opening: null, kind: null, ...a });
+export const upAccount = (a: Old<Account, 'opening' | 'kind' | 'card'>): Account => ({ opening: null, kind: null, card: null, ...a });
 export const upRecurring = (r: Old<Recurring, 'auto'>): Recurring => ({ auto: true, ...r });
 export const upFlow = (f: Old<Flow, 'personId'>): Flow => ({ personId: null, ...f });
 export function upSettings(s: Partial<Settings>): Settings {

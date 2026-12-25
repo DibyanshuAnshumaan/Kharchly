@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { IoAdd, IoCheckmark } from 'react-icons/io5';
 import { settleOld, statusOf } from '../lib/bills.ts';
-import { budgetFor, withBudget } from '../lib/budget.ts';
+import { budgetFor, limitsIn, withBudget } from '../lib/budget.ts';
 import { monthName, monthOf, nearDate, shortDate, type ISODate } from '../lib/dates.ts';
-import { bgOf, colorName, useAccounts, useCategories } from '../lib/look.ts';
+import { atOf, bgOf, colorName, useAccounts, useCategories } from '../lib/look.ts';
 import { formatINR, paiseToTyped, typedToPaise } from '../lib/money.ts';
+import { costs } from '../lib/people.ts';
 import { dueBetween, nextDue, repeatLabel, resume } from '../lib/recurring.ts';
 import { addAccount, addCategory, deleteRecurring, newId, removeAccount, editAccount, removeCategory, saveCategory, saveRecurring, useStore } from '../lib/store.ts';
-import { canPay, COLORS, isCard, KINDS, type Account, type AccountKind, type Category, type Color, type Mode, type Recurring, type Repeat } from '../lib/types.ts';
-import { Badge, BigButton, Empty, Group, MoneyField, Row, SelectField, StateLabel, Switch, TextField } from '../ui/List.tsx';
+import { canPay, COLORS, isCard, KINDS, type Account, type AccountKind, type CardInfo, type Category, type Color, type Mode, type Recurring, type Repeat } from '../lib/types.ts';
+import { Badge, BigButton, Empty, Group, MoneyField, Row, SelectField, StateLabel, Switch, TextField, Well } from '../ui/List.tsx';
 import { Page } from '../ui/Page.tsx';
 import { CategoryPicker, DatePill, PaymentPicker } from '../ui/Pickers.tsx';
 import { askConfirm, GlassTextButton, Sheet, SheetBody, useCloseSheet } from '../ui/Sheet.tsx';
@@ -19,7 +20,7 @@ import { useBill } from './Bills.tsx';
 import { SaveButton } from './Goals.tsx';
 
 export const AddRow = ({ label, onClick }: { label: string; onClick: () => void }) => (
-  <Row tint icon={<span className="flex size-[38px] shrink-0 items-center justify-center rounded-full bg-fill text-[22px] text-tint"><IoAdd aria-hidden /></span>} title={label} onClick={onClick} />
+  <Row tint icon={<Well><IoAdd className="text-[22px]" aria-hidden /></Well>} title={label} onClick={onClick} />
 );
 
 /** Closes the sheet from inside a list row once the action has gone through. */
@@ -35,7 +36,7 @@ export function LookPicker({ icon, color, onIcon, onColor }: { icon: string; col
         <div role="group" aria-label="Colour" className="grid grid-cols-8 justify-items-center px-2 py-2.5">
           {COLORS.map((c) => (
             <button key={c} type="button" aria-label={colorName[c]} aria-pressed={c === color} onClick={() => onColor(c)} className="flex h-11 w-full items-center justify-center">
-              <span className={`flex size-[30px] items-center justify-center rounded-full text-[19px] text-white ${bgOf[c]}`}>{c === color && <IoCheckmark aria-hidden />}</span>
+              <span className={`flex size-[30px] items-center justify-center liquid rounded-full text-[19px] text-oncolor ${bgOf[c]}`}>{c === color && <IoCheckmark aria-hidden />}</span>
             </button>
           ))}
         </div>
@@ -44,7 +45,7 @@ export function LookPicker({ icon, color, onIcon, onColor }: { icon: string; col
         <div role="group" aria-label="Icon" className="grid grid-cols-6 justify-items-center gap-y-1 px-2 py-2.5">
           {Object.entries(ICONS).map(([key, { label }]) => (
             <button key={key} type="button" aria-label={label} aria-pressed={key === icon} onClick={() => onIcon(key)}
-              className={`flex size-11 items-center justify-center rounded-full text-[21px] transition-colors ${key === icon ? `${bgOf[color]} text-white` : 'text-label active:bg-press'}`}><Glyph name={key} /></button>
+              className={`flex size-11 items-center justify-center rounded-full text-[21px] transition-colors ${key === icon ? `liquid ${bgOf[color]} text-oncolor` : 'text-label active:bg-press'}`}><Glyph name={key} /></button>
           ))}
         </div>
       </Group>
@@ -55,12 +56,13 @@ export function LookPicker({ icon, color, onIcon, onColor }: { icon: string; col
 // ---------- categories ----------
 export function Categories() {
   const { active } = useCategories();
-  const month = monthOf(useStore().today);
+  const { today, data } = useStore();
+  const limits = limitsIn(active, costs(data), monthOf(today));
   const [open, setOpen] = useState<Category | 'new' | null>(null);
   return (
     <Page title="Categories" back={useBack()}>
       <Group footer="Tap a category to give it a monthly limit.">
-        {active.map((c) => { const limit = budgetFor(c.limits, month); return <Row key={c.id} icon={<Badge icon={c.icon} color={c.color} />} title={c.name} value={limit === null ? undefined : <span className="text-second">{formatINR(limit)}</span>} onClick={() => setOpen(c)} chevron />; })}
+        {active.map((c) => { const l = limits.find((x) => x.category.id === c.id); return <Row key={c.id} icon={<Badge icon={c.icon} color={c.color} />} title={c.name} subtitle={l && `${formatINR(l.spent)} of ${formatINR(l.limit)}`} onClick={() => setOpen(c)} chevron />; })}
         <AddRow label="New Category" onClick={() => setOpen('new')} />
       </Group>
       {open && <CategorySheet category={open === 'new' ? undefined : open} onClose={() => setOpen(null)} />}
@@ -112,13 +114,16 @@ export function AccountList({ title }: { title?: string }) {
   return (
     <>
       <Group {...(title ? { title } : {})} footer="Use any name you like, such as the bank's name. Never enter an account number.">
-        {active.map((a) => <Row key={a.id} icon={<span className="flex size-[38px] shrink-0 items-center justify-center rounded-full bg-fill text-[19px]"><Glyph name={isCard(a) ? 'card' : 'bank'} /></span>} title={a.name} subtitle={KINDS.find((k) => k.id === a.kind)?.label} onClick={() => setOpen(a)} chevron />)}
+        {active.map((a) => <Row key={a.id} icon={<Well at={isCard(a) ? atOf.magenta : atOf.violet}><Glyph name={isCard(a) ? 'card' : 'bank'} /></Well>} title={a.name} subtitle={KINDS.find((k) => k.id === a.kind)?.label} onClick={() => setOpen(a)} chevron />)}
         <AddRow label="Add Account" onClick={() => setOpen('new')} />
       </Group>
       {open && <AccountSheet account={open === 'new' ? undefined : open} onClose={() => setOpen(null)} />}
     </>
   );
 }
+const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`;
+const MONTH_DAYS = [{ value: '', label: 'Not set' }, ...Array.from({ length: 31 }, (_, i) => ({ value: String(i + 1), label: i === 30 ? 'Last day' : ordinal(i + 1) }))];
+
 export function AccountSheet({ account, kind: first = 'savings', onClose, onSaved }: { account?: Account | undefined; kind?: AccountKind; onClose: () => void; onSaved?: (id: string) => void }) {
   const { active } = useAccounts();
   const [balance, setNewBalance] = useState<number | null>(null);
@@ -130,14 +135,17 @@ export function AccountSheet({ account, kind: first = 'savings', onClose, onSave
   const clean = name.trim();
   const taken = active.some((a) => a.id !== account?.id && a.name.toLowerCase() === clean.toLowerCase());
   const signed = balance === null ? null : card ? -balance : balance; // money owed is kept as a negative balance
+  const [info, setInfo] = useState<CardInfo>(account?.card ?? { limit: null, statementDay: null, dueDay: null });
+  const [limiting, setLimiting] = useState(false);
+  const details = card && (info.limit !== null || info.statementDay !== null || info.dueDay !== null) ? info : null;
   const save = async () => {
-    if (account) return editAccount(account, clean, kind, signed);
-    const made = await addAccount(clean, kind ?? 'savings', signed);
+    if (account) return editAccount(account, clean, kind, signed, details);
+    const made = await addAccount(clean, kind ?? 'savings', signed, details);
     if (made) onSaved?.(made.id);
     return made !== null;
   };
   return (
-    <Sheet tall title={account ? 'Edit Account' : 'Add Account'} onClose={onClose} trailing={<SaveButton disabled={!clean || taken} save={save} />}>
+    <Sheet tall title={account ? (card ? 'Edit Credit Card' : 'Edit Account') : card ? 'Add Credit Card' : 'Add Account'} onClose={onClose} trailing={<SaveButton disabled={!clean || taken} save={save} />}>
       <SheetBody>
         <Group footer={taken ? <span className="text-danger">You already have an account called {clean}.</span> : 'Just a name, such as the bank. Never an account or card number.'}>
           <TextField label="Name" value={name} onChange={setName} placeholder={card ? 'Rewards Card' : 'Savings'} maxLength={24} />
@@ -148,6 +156,14 @@ export function AccountSheet({ account, kind: first = 'savings', onClose, onSave
             <Row title={card ? 'Owed now' : 'Balance now'} value={<span className="text-second">{balance === null ? 'Not set' : formatINR(balance)}</span>} onClick={() => setAsking(true)} chevron />
           </Group>
         )}
+        {card && (
+          <Group title="Limit and due dates" footer="All optional. You'll find them on the card's last statement. Kharchly then shows how much of the limit is used, and what to pay by when.">
+            <Row title="Credit limit" value={<span className="text-second">{info.limit === null ? 'Not set' : formatINR(info.limit)}</span>} onClick={() => setLimiting(true)} chevron />
+            <SelectField label="Statement comes on" value={String(info.statementDay ?? '')} options={MONTH_DAYS} onChange={(v) => setInfo({ ...info, statementDay: Number(v) || null })} />
+            <SelectField label="Payment due on" value={String(info.dueDay ?? '')} options={MONTH_DAYS} onChange={(v) => setInfo({ ...info, dueDay: Number(v) || null })} />
+          </Group>
+        )}
+        {limiting && <AmountSheet title="Credit Limit" start={info.limit ?? 0} allowZero={info.limit !== null} onClose={() => setLimiting(false)} hint="The most you can owe on the card." action={(amount) => (amount ? `Set ${formatINR(amount)}` : info.limit !== null ? 'Remove Limit' : 'Enter an amount')} save={(amount) => setInfo({ ...info, limit: amount || null })} />}
         {asking && <AmountSheet title={card ? 'Owed Now' : 'Balance Now'} start={balance ?? 0} allowZero onClose={() => setAsking(false)} hint={card ? 'What you owe on the card right now.' : 'What the account holds right now.'} action={(amount) => `Set to ${formatINR(amount)}`} save={setNewBalance} />}
         {account && (
           <RemoveRow title={card ? 'Remove Card' : 'Remove Account'} run={() => removeAccount(account)}

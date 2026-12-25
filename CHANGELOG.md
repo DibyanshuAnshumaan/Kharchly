@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.0.0 (25 December 2026)
+
+A new design, a Bills tab and four new features. Everything you've saved stays as it is.
+
+New look
+- A quiet, minimal look: near-black and white backgrounds, one accent colour, plain lists, and Liquid Glass on the bar and buttons. A soft light behind Home turns amber when your budget is nearly used up, and red once it's passed.
+- Home shows one number, your budget, and your spending against last month. Drag along the graph to read any day.
+- Quick Add is down to the amount, the name, the category and one line of details. Tap the payment mode to change it.
+- Credit cards look like cards. Money opens with tiles for bank accounts, credit cards, cash and friends.
+- A new app icon: the same wallet on a dark background.
+
+New
+- Bills tab: a month calendar with every bill on its due date, paid, overdue or upcoming. Look up to a year ahead, and mark a bill paid with one tap.
+- Quick Add remembers. Start typing a name and Kharchly offers it with its usual price, category and payment mode, ready to save in one tap. With nothing typed, it offers what you usually buy at that time of day.
+- What you owe friends. Choose A friend paid under Split and enter your share. Each friend has one amount: what they owe you, or what you owe them. Pay Back records settling it.
+- Credit card details: limit, statement day and due day. Kharchly shows how much of the limit is used, works out what each bill comes to, and puts its due date on the calendar.
+- Export to Excel, in Settings: any month or year as a spreadsheet with a summary, every expense, and money that came in or moved.
+
+Changed
+- Home shows the three bills that need you first, and only the category limits that are nearly used up. All bills are on the Bills tab, and all limits are under Categories in Settings.
+- Insights compares each category with the month before. Day by day, How you paid and Biggest expenses are under Show More.
+- Lists show the category and time. How an expense was paid is a tap away, and search still finds it.
+- Backups made with this version need version 2.0.0 or later to open. Older backups still work.
+
 ## 1.6.1 (25 December 2026)
 
 Security fixes, found in a full check of the app and the backup server. None of them exposed anyone's data.

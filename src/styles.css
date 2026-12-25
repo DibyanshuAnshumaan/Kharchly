@@ -17,42 +17,58 @@
   --ease-spring: var(--spring);
   --animate-rise: rise 260ms var(--ease-ios) both;
   --animate-push: push 280ms var(--ease-ios) both;
+  --animate-digit: digit 520ms var(--ease-ios) both;
+  /* Only movement and opacity: the phone's graphics chip does these without redrawing anything */
+  --animate-fillup: slip 760ms var(--ease-ios) both;
+  --animate-growup: growup 620ms var(--ease-ios) both;
   @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
   @keyframes push { from { opacity: 0; transform: translateX(32px); } }
+  @keyframes digit { from { opacity: 0; transform: translateY(0.34em); } }
+  --animate-unslip: unslip 760ms var(--ease-ios) both;
+  @keyframes slip { from { transform: translateX(-101%); } }
+  @keyframes unslip { from { transform: translateX(101%); } }
+  @keyframes growup { from { transform: scaleY(0.04); } }
 }
 @theme inline {
   --color-bg: var(--bg); --color-cell: var(--cell); --color-label: var(--label); --color-second: var(--second);
   --color-line: var(--line); --color-fill: var(--fill); --color-fill2: var(--fill2); --color-press: var(--press);
-  --color-tint: var(--tint); --color-ontint: var(--ontint); --color-tintsoft: var(--tintsoft); --color-danger: var(--danger); --color-warn: var(--warn); --color-good: var(--good);
-  --color-pill: var(--pill); --color-thumb: var(--thumb);
+  --color-tint: var(--tint); --color-danger: var(--danger); --color-warn: var(--warn); --color-good: var(--good);
+  --color-pill: var(--pill); --color-thumb: var(--thumb); --color-pri: var(--pri); --color-onpri: var(--onpri); --color-amber: var(--amber); --color-oncolor: var(--oncolor); --color-tube: var(--tube);
   --color-c-blue: var(--c-blue); --color-c-orange: var(--c-orange); --color-c-aqua: var(--c-aqua); --color-c-yellow: var(--c-yellow);
   --color-c-magenta: var(--c-magenta); --color-c-green: var(--c-green); --color-c-violet: var(--c-violet); --color-c-red: var(--c-red);
 }
 
 :root {
   color-scheme: light;
-  /* Light: colorhunt.co/palette/6f5849a78b71e5bf89f6ebce, with a paler cream for cards and a deeper brown for text */
-  --bg: #f6ebce; --cell: #fffaee; --label: #33271f; --second: #77604f; --line: rgb(111 88 73 / 0.22);
-  --fill: rgb(167 139 113 / 0.2); --fill2: rgb(167 139 113 / 0.42); --press: rgb(167 139 113 / 0.24);
-  --tint: #6f5849; --ontint: #fffaee; --tintsoft: #e5bf89; --pill: rgb(229 191 137 / 0.55); --danger: #b3261e; --warn: #96590a; --good: #3f6b22;
-  --thumb: #fffaee; --glass: rgb(255 250 238 / 0.62); --panel: rgb(249 240 216 / 0.88);
-  --rim: rgb(111 88 73 / 0.16); --shine: rgb(255 255 255 / 0.95); --shine2: rgb(255 255 255 / 0.55); --drop: rgb(74 54 38 / 0.18);
-  --spring: cubic-bezier(0.32, 0.72, 0, 1);
-  --c-blue: #2f6f9f; --c-orange: #cf6a2a; --c-aqua: #0a8b78; --c-yellow: #b07d12;
-  --c-magenta: #b8497d; --c-green: #5b7f2e; --c-violet: #7a56a8; --c-red: #c0432f;
+  --bg: #f8f9fa; --cell: #ffffff; --label: #141619; --second: #5f6772; --line: rgb(15 18 25 / 0.09);
+  --fill: rgb(15 18 25 / 0.055); --fill2: rgb(15 18 25 / 0.13); --press: rgb(15 18 25 / 0.05);
+  --tint: #4f46e5; --pri: #5d60ef; --onpri: #ffffff; --danger: #c2321a; --warn: #b45309; --good: #047857; --amber: #f9ae16;
+  --pill: rgb(15 18 25 / 0.075); --thumb: #ffffff; --tube: rgb(15 18 25 / 0.07);
+  /* Glass: its body, the soft light across its top, the line round it, and the bright edges */
+  --glass: rgb(255 255 255 / 0.5); --panel: rgb(255 255 255 / 0.76); --sheen: rgb(255 255 255 / 0.75);
+  --rim: rgb(15 18 25 / 0.09); --shine: rgb(255 255 255 / 1); --shine2: rgb(255 255 255 / 0.8); --drop: rgb(30 34 60 / 0.15);
+  --lift: 0 1px 2px rgb(20 24 50 / 0.03), 0 6px 24px rgb(20 24 50 / 0.035);
+  /* The light behind the top of a page */
+  --glow: rgb(129 140 248 / 0.24);
+  --spring: cubic-bezier(0.32, 0.72, 0, 1); --oncolor: #ffffff;
+  --c-blue: #2563eb; --c-orange: #df6d16; --c-aqua: #0b9384; --c-yellow: #b58005;
+  --c-magenta: #d6337f; --c-green: #4d8b1b; --c-violet: #5f57e8; --c-red: #d33a2c;
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  /* Dark: colorhunt.co/palette/222831393e46948979dfd0b8, with lighter steps for text */
-  --bg: #222831; --cell: #393e46; --label: #f6f0e6; --second: #b8ad9b; --line: rgb(148 137 121 / 0.32);
-  --fill: rgb(148 137 121 / 0.22); --fill2: rgb(148 137 121 / 0.45); --press: rgb(148 137 121 / 0.26);
-  --tint: #dfd0b8; --ontint: #222831; --tintsoft: #948979; --pill: rgb(148 137 121 / 0.4); --danger: #ff9d8f; --warn: #f0b95e; --good: #a9cf6e;
-  --thumb: #6b6a68; --glass: rgb(72 79 90 / 0.56); --panel: rgb(42 48 57 / 0.88);
-  --rim: rgb(255 255 255 / 0.1); --shine: rgb(255 255 255 / 0.42); --shine2: rgb(255 255 255 / 0.16); --drop: rgb(0 0 0 / 0.34);
-  --c-blue: #5b9bd0; --c-orange: #e08347; --c-aqua: #3fae9c; --c-yellow: #c5932d;
-  --c-magenta: #d9749f; --c-green: #84a746; --c-violet: #a98ad6; --c-red: #e5705c;
+  --bg: #0b0d11; --cell: #14171e; --label: #f8f9fa; --second: #98a2af; --line: rgb(255 255 255 / 0.085);
+  --fill: rgb(255 255 255 / 0.07); --fill2: rgb(255 255 255 / 0.15); --press: rgb(255 255 255 / 0.055);
+  --tint: #a5acfb; --pri: #818cf8; --onpri: #0b0d11; --danger: #f87171; --warn: #fbbf24; --good: #34d399; --amber: #fbbf24;
+  --pill: rgb(255 255 255 / 0.12); --thumb: rgb(255 255 255 / 0.17); --tube: rgb(255 255 255 / 0.09);
+  --glass: rgb(40 45 58 / 0.5); --panel: rgb(24 28 38 / 0.74); --sheen: rgb(255 255 255 / 0.07);
+  --rim: rgb(255 255 255 / 0.1); --shine: rgb(255 255 255 / 0.4); --shine2: rgb(255 255 255 / 0.14); --drop: rgb(0 0 0 / 0.42);
+  --lift: 0 0 0 transparent;
+  --glow: rgb(99 102 241 / 0.27); --oncolor: #0b0d11;
+  --c-blue: #60a5fa; --c-orange: #fb9f3c; --c-aqua: #2dd4bf; --c-yellow: #facc15;
+  --c-magenta: #f472b6; --c-green: #86d95b; --c-violet: #9a8cfa; --c-red: #f87171;
 }
-:root[data-theme='dark'] dialog { --bg: #2a3039; }
+/* Sheets sit a step closer than the page. */
+:root[data-theme='dark'] dialog:not(.lock) { --bg: #0f1218; --cell: #191d26; }
 
 @layer base {
   html { font-size: 17px; font-family: var(--font-sans); -webkit-text-size-adjust: 100%; background: var(--bg); overscroll-behavior-y: auto; }
@@ -78,36 +94,64 @@
 /* ---------- Liquid Glass ----------
    Controls that float over the page: tab bar, corner buttons, short sheets, alerts and messages.
    Lists and cards stay solid, which keeps them readable and quick to scroll.
-   Safari can't bend what's behind a web element, so this is blur, colour and light on the edges.
-   The filters are written out in full because older Safari ignores a blur that comes from a variable. */
+   Safari can't bend what's behind a web element, so this is blur, colour, and light that catches the edges:
+   brightest at the top left and again, softer, at the bottom right.
+   The filters are written out in full because older Safari ignores a blur that comes from a variable.
+   Whatever wears one of these needs a position of its own, because the bright edge is drawn on top of it. */
 @utility glass-edge {
-  box-shadow:
-    inset 0 0 0 0.5px var(--rim),
-    inset 0.8px 1.2px 0.8px -0.5px var(--shine),
-    inset -0.8px -1.2px 0.8px -0.5px var(--shine2),
-    0 6px 22px var(--drop), 0 1px 3px rgb(0 0 0 / 0.07);
+  &::after {
+    content: ''; position: absolute; inset: 0; padding: 1px; border-radius: inherit; pointer-events: none;
+    background: linear-gradient(140deg, var(--shine), color-mix(in srgb, var(--shine2) 45%, transparent) 26%, transparent 48%, color-mix(in srgb, var(--shine2) 30%, transparent) 74%, var(--shine2));
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  }
 }
 @utility glass {
   @apply glass-edge;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--shine2) 40%, transparent), transparent 55%), var(--glass);
-  backdrop-filter: blur(16px) saturate(190%);
+  background: linear-gradient(180deg, var(--sheen), transparent 58%), var(--glass);
+  backdrop-filter: blur(20px) saturate(190%);
+  box-shadow: inset 0 0 0 0.5px var(--rim), inset 0 -8px 16px -12px var(--shine2), 0 10px 30px var(--drop), 0 1px 3px rgb(0 0 0 / 0.08);
 }
 @utility glass-flat {
-  background: var(--glass);
-  backdrop-filter: blur(12px) saturate(180%);
-  box-shadow: inset 0 0 0 0.5px var(--rim), inset 0.8px 1.2px 0.8px -0.5px var(--shine), inset -0.8px -1.2px 0.8px -0.5px var(--shine2), 0 2px 10px color-mix(in srgb, var(--drop) 55%, transparent);
+  @apply glass-edge;
+  background: linear-gradient(180deg, var(--sheen), transparent 60%), var(--glass);
+  backdrop-filter: blur(14px) saturate(180%);
+  box-shadow: inset 0 0 0 0.5px var(--rim), 0 4px 14px color-mix(in srgb, var(--drop) 50%, transparent);
 }
+/* The main button: coloured glass, lit from above */
 @utility glass-tint {
-  background: linear-gradient(180deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0) 60%), var(--tint);
-  box-shadow: inset 0.8px 1.2px 0.8px -0.5px rgb(255 255 255 / 0.55), inset -0.8px -1.2px 0.8px -0.5px rgb(255 255 255 / 0.22), 0 4px 16px var(--drop);
+  @apply glass-edge;
+  --shine: rgb(255 255 255 / 0.55); --shine2: rgb(255 255 255 / 0.2);
+background: linear-gradient(180deg, rgb(255 255 255 / 0.18), rgb(255 255 255 / 0) 70%), var(--pri);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--pri) 20%, transparent);
 }
 @utility glass-panel {
-  background: var(--panel);
-  backdrop-filter: blur(26px) saturate(180%);
-  box-shadow: inset 0 0 0 0.5px var(--rim), inset 1px 1.4px 1px -0.6px var(--shine), inset -1px -1.4px 1px -0.6px var(--shine2), 0 18px 60px rgb(0 0 0 / 0.28);
+  @apply glass-edge;
+  background: linear-gradient(180deg, var(--sheen), transparent 90px), var(--panel);
+  backdrop-filter: blur(30px) saturate(190%);
+  box-shadow: inset 0 0 0 0.5px var(--rim), 0 18px 60px rgb(0 0 0 / 0.3);
 }
 /* The droplet behind the selected tab or option */
-.lens { background: var(--lens, var(--pill)); box-shadow: inset 0 0 0 0.5px var(--rim), inset 0.6px 1px 0.6px -0.4px var(--shine), 0 1px 5px color-mix(in srgb, var(--drop) 60%, transparent); }
+.lens { background: var(--lens, var(--pill)); box-shadow: inset 0 0 0 0.5px var(--rim), 0 1px 4px color-mix(in srgb, var(--drop) 40%, transparent); }
+
+/* Solid cards. Nothing round them: the page's own space keeps things apart. */
+@utility card { background: var(--cell); box-shadow: var(--lift); }
+/* An icon in its colour, on a plain round */
+@utility well { color: var(--at); background: var(--fill); }
+/* A glass tube, and the colour inside it */
+@utility tube { background: var(--tube); }
+@utility liquid { background-image: linear-gradient(180deg, rgb(255 255 255 / 0.2), rgb(255 255 255 / 0) 60%); }
+
+/* A credit card: dark glass with coloured light in it, the same in light and dark */
+.card-indigo, .card-teal, .card-plum { box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.14), 0 10px 26px -12px color-mix(in srgb, var(--one) 45%, transparent); background: radial-gradient(110% 130% at 100% 0%, var(--one), transparent 78%), #16152c; }
+.card-indigo { --one: #4f44c4; }
+.card-teal { --one: #0d6866; }
+.card-plum { --one: #84306a; }
+
+/* Soft light behind the top of a page. It fades out at the very top, where the page meets the clock. */
+.aura { position: absolute; inset: 0 0 auto; height: 420px; pointer-events: none; overflow: clip; mask: linear-gradient(transparent, #000 110px, #000 50%, transparent); }
+.aura::before { content: ''; position: absolute; left: -30%; top: -90px; width: 520px; height: 420px; border-radius: 50%; background: radial-gradient(closest-side, var(--glow), transparent); }
+.aura[data-mood='near'] { --glow: rgb(251 191 36 / 0.17); }
+.aura[data-mood='over'] { --glow: rgb(248 113 113 / 0.2); }
 
 /* The page fades out under the clock instead of meeting a hard bar */
 .top-fade { height: calc(76px + env(safe-area-inset-top)); background: linear-gradient(to bottom, var(--bg) 46%, transparent); }
@@ -116,7 +160,7 @@
 
 /* While the app is away and a lock is on, nothing shows in the app switcher. */
 html.covered #root { visibility: hidden; }
-.lock { background: var(--bg); }
+.lock { background: radial-gradient(120% 340px at 50% 24%, color-mix(in srgb, var(--glow) 60%, transparent), transparent), var(--bg); }
 .lock::backdrop { background: var(--bg); animation: none; }
 @keyframes wrong { 20%, 60% { transform: translateX(-9px); } 40%, 80% { transform: translateX(9px); } }
 .wrong { animation: wrong 320ms; }
@@ -126,15 +170,15 @@ html.covered #root { visibility: hidden; }
    'hidden' box would scroll down to reach it. The sheet would then slide up from the wrong place, off the top. */
 dialog { margin: 0; padding: 0; border: 0; background: transparent; color: inherit; width: 100vw; height: 100dvh; max-width: none; max-height: none; overflow: clip; }
 /* Clear at the very top, so it meets the strip behind the clock without a line. */
-dialog::backdrop { background: linear-gradient(to bottom, transparent, rgb(0 0 0 / 0.34) 130px); animation: fade 220ms both; }
+dialog::backdrop { background: linear-gradient(to bottom, transparent, rgb(0 0 0 / 0.42) 130px); animation: fade 220ms both; }
 dialog[data-closing] { pointer-events: none; }
 dialog[data-closing]::backdrop { animation: fade 200ms reverse both; }
 .sheet { position: absolute; max-width: 560px; transform: translateY(110%); transition: transform 360ms cubic-bezier(0.32, 0.72, 0, 1); }
-.sheet-tall { inset-inline: 0; bottom: 0; height: calc(100dvh - 10px - env(safe-area-inset-top)); border-radius: 38px 38px 0 0; background: var(--bg); box-shadow: inset 0 1px 0 var(--shine2), 0 -6px 40px rgb(0 0 0 / 0.22); }
+.sheet-tall { inset-inline: 0; bottom: 0; height: calc(100dvh - 10px - env(safe-area-inset-top)); border-radius: 38px 38px 0 0; background: var(--bg); box-shadow: inset 0 1px 0 var(--shine2), 0 -6px 40px rgb(0 0 0 / 0.3); }
 .sheet-float { @apply glass-panel; inset-inline: 8px; bottom: max(8px, calc(env(safe-area-inset-bottom) - 18px)); border-radius: 40px; max-height: calc(100dvh - 48px - env(safe-area-inset-top)); }
 .sheet-tall .sheet-body { padding-bottom: calc(28px + env(safe-area-inset-bottom) + var(--kb, 0px)); }
 .sheet-float .sheet-body { padding-bottom: 2px; }
-.sheet .glass-flat { backdrop-filter: none; background: var(--fill); }
+.sheet .glass-flat { backdrop-filter: none; background: linear-gradient(180deg, var(--sheen), transparent 60%), var(--fill); }
 dialog[data-open] > .sheet { transform: translateY(0); }
 dialog[data-closing] > .sheet { transition: transform 210ms cubic-bezier(0.4, 0, 0.6, 1); transform: translateY(110%) !important; }
 .alert { opacity: 0; transform: scale(1.1); transition: opacity 180ms, transform 240ms cubic-bezier(0.32, 0.72, 0, 1); }

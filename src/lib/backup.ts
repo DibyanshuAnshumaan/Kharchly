@@ -1,9 +1,9 @@
 import { isClockTime, isISODate } from './dates.ts';
 import { defaultSettings } from './defaults.ts';
 import { upEntry } from './upgrade.ts';
-import { COLORS, EVERY, KINDS, MODES, type Account, type AccountKind, type Category, type Color, type Data, type Entry, type Every, type Flow, type FromMonth, type Goal, type Link, type Mode, type Opening, type Person, type Recurring, type RepeatUnit, type Schedule, type Share } from './types.ts';
+import { COLORS, EVERY, KINDS, MODES, type Account, type AccountKind, type CardInfo, type Category, type Color, type Data, type Entry, type Every, type Flow, type FromMonth, type Goal, type Link, type Mode, type Opening, type Person, type Recurring, type RepeatUnit, type Schedule, type Share } from './types.ts';
 
-export const BACKUP_VERSION = 3; // 2 added balances, limits, money in and linked bills. 3 added friends and account types. Older files still import.
+export const BACKUP_VERSION = 4; // 2 added balances, limits, money in and linked bills. 3 added friends and account types. 4 added what friends paid, and card details. Older files still import.
 
 /** The lock and the recovery code belong to this phone, so they stay out of every backup. */
 const shared = (data: Data): Data => ({ ...data, settings: { ...data.settings, lock: null, cloud: null } });
@@ -42,6 +42,8 @@ const opening = (v: unknown, what: string): Opening | null => {
   if (!isClockTime(o['time'])) throw new Bad(what);
   return { amount: int(o['amount'], what), date: date(o['date'], what), time: o['time'], setAt: int(o['setAt'], what) };
 };
+const day = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 31 ? v : null);
+const card = (v: unknown, what: string): CardInfo | null => { if (v == null) return null; const c = obj(v, what); return { limit: c['limit'] == null ? null : positive(c['limit'], what), statementDay: day(c['statementDay']), dueDay: day(c['dueDay']) }; };
 const schedule = (v: unknown, what: string): Schedule => { const s = obj(v, what); return { start: date(s['start'], what), processedThrough: s['processedThrough'] == null ? null : date(s['processedThrough'], what) }; };
 const link = (v: unknown, what: string): Link | null => { if (v == null) return null; const l = obj(v, what); return { ruleId: id(l['ruleId'], what), due: date(l['due'], what), before: schedule(l['before'], what), after: schedule(l['after'], what) }; };
 const shares = (v: unknown, what: string): Share[] => list(v ?? [], what).map((x) => { const s = obj(x, what); return { personId: id(s['personId'], what), amount: positive(s['amount'], what) }; });
@@ -72,11 +74,11 @@ export function parseBackup(text: string): ParsedBackup {
     }), 'categories');
     const accounts = unique(list(d['accounts'], 'accounts').map((v, i): Account => {
       const a = obj(v, `account ${i + 1}`);
-      return { id: id(a['id'], `account ${i + 1}`), name: id(a['name'], `account ${i + 1}`), kind: kind(a['kind']), order: int(a['order'], `account ${i + 1}`), archived: a['archived'] === true, opening: opening(a['opening'], `account ${i + 1}`) };
+      return { id: id(a['id'], `account ${i + 1}`), name: id(a['name'], `account ${i + 1}`), kind: kind(a['kind']), order: int(a['order'], `account ${i + 1}`), archived: a['archived'] === true, opening: opening(a['opening'], `account ${i + 1}`), card: card(a['card'], `account ${i + 1}`) };
     }), 'accounts');
     const entries = unique(list(d['entries'], 'expenses').map((v, i): Entry => {
       const w = `expense ${i + 1}`; const e = obj(v, w);
-      return upEntry({ id: id(e['id'], w), amount: positive(e['amount'], w), categoryId: id(e['categoryId'], w), note: str(e['note'], w), mode: mode(e['mode'], w), accountId: orNull(e['accountId']), date: date(e['date'], w), createdAt: int(e['createdAt'], w), recurringId: orNull(e['recurringId']), time: e['time'] as string, link: link(e['link'], w), shares: shares(e['shares'], w) });
+      return upEntry({ id: id(e['id'], w), amount: positive(e['amount'], w), categoryId: id(e['categoryId'], w), note: str(e['note'], w), mode: mode(e['mode'], w), accountId: orNull(e['accountId']), date: date(e['date'], w), createdAt: int(e['createdAt'], w), recurringId: orNull(e['recurringId']), time: e['time'] as string, link: link(e['link'], w), shares: orNull(e['paidBy']) ? [] : shares(e['shares'], w), paidBy: orNull(e['paidBy']) });
     }), 'expenses');
     const recurring = unique(list(d['recurring'], 'recurring expenses').map((v, i): Recurring => {
       const w = `recurring expense ${i + 1}`; const r = obj(v, w); const rep = obj(r['repeat'], w);
@@ -97,7 +99,8 @@ export function parseBackup(text: string): ParsedBackup {
     }), 'goals');
     const flows = unique(list(d['flows'] ?? [], 'money in').map((v, i): Flow => {
       const w = `money in ${i + 1}`; const f = obj(v, w);
-      return { id: id(f['id'], w), amount: positive(f['amount'], w), from: orNull(f['from']), to: id(f['to'], w), note: str(f['note'], w), date: date(f['date'], w), time: isClockTime(f['time']) ? f['time'] : null, createdAt: int(f['createdAt'], w), personId: orNull(f['personId']) };
+      if (!orNull(f['to']) && !(orNull(f['from']) && orNull(f['personId']))) throw new Bad(w); // only money for a friend leaves for good
+      return { id: id(f['id'], w), amount: positive(f['amount'], w), from: orNull(f['from']), to: orNull(f['to']), note: str(f['note'], w), date: date(f['date'], w), time: isClockTime(f['time']) ? f['time'] : null, createdAt: int(f['createdAt'], w), personId: orNull(f['personId']) };
     }), 'money in');
     const people = unique(list(d['people'] ?? [], 'friends').map((v, i): Person => {
       const w = `friend ${i + 1}`; const p = obj(v, w);

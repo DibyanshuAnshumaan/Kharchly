@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { IoCheckmark, IoCloudOfflineOutline, IoCloudUpload, IoCopyOutline, IoKey, IoLockClosed } from 'react-icons/io5';
+import { IoCheckmark, IoCloudOfflineOutline, IoCloudUploadOutline, IoCopyOutline, IoKeyOutline, IoLockClosedOutline } from 'react-icons/io5';
 import { applyBackup, backUpNow, deleteCloud, fetchBackup, listFor, startCloud, stopCloud, useCloudNow } from '../lib/autobackup.ts';
 import { CloudError, isLate, newCode, readCode, showCode, type Stored, type Trouble } from '../lib/cloud.ts';
 import { clockTime, dayLabel, todayISO } from '../lib/dates.ts';
 import { patchSettings, useStore } from '../lib/store.ts';
 import { EVERY, type Every } from '../lib/types.ts';
-import { BigButton, Group, Row, Segmented } from '../ui/List.tsx';
+import { BigButton, Group, Row, Segmented, Well } from '../ui/List.tsx';
 import { Page } from '../ui/Page.tsx';
 import { askConfirm, Sheet, SheetBody, TextButton, useCloseSheet } from '../ui/Sheet.tsx';
 import { toast } from '../ui/Toast.tsx';
@@ -26,7 +26,7 @@ const problem = (title: string, message: string) => void askConfirm({ title, mes
 /** "Today, 14:05" */
 export function momentLabel(at: number, today: string): string { const d = new Date(at); return `${dayLabel(todayISO(d), today)}, ${clockTime(d)}`; }
 const FREQUENCY = EVERY.map(({ id, label }) => ({ id: String(id), label, ...(id === 14 ? { short: '14 days' } : {}) }));
-const Dot = ({ children }: { children: ReactNode }) => <span className="flex size-[38px] shrink-0 items-center justify-center rounded-full bg-tint text-[19px] text-ontint" aria-hidden>{children}</span>;
+const Dot = ({ children }: { children: ReactNode }) => <Well>{children}</Well>;
 
 export function CloudPage() {
   const { today, data } = useStore();
@@ -62,9 +62,9 @@ export function CloudPage() {
       {!cloud ? (
         <>
           <Group>
-            <Row icon={<Dot><IoCloudUpload /></Dot>} title="Backs up by itself" subtitle="Lose or change your iPhone, and you can get everything back." />
-            <Row icon={<Dot><IoLockClosed /></Dot>} title="Only you can read it" subtitle="Your data is encrypted on this iPhone before it's sent. Nobody else can open it, not even the maker of Kharchly." />
-            <Row icon={<Dot><IoKey /></Dot>} title="A code, not an account" subtitle="You get a recovery code to keep. If you lose it, nobody can open your backups for you." />
+            <Row icon={<Dot><IoCloudUploadOutline /></Dot>} title="Backs up by itself" subtitle="Lose or change your iPhone, and you can get everything back." />
+            <Row icon={<Dot><IoLockClosedOutline /></Dot>} title="Only you can read it" subtitle="Your data is encrypted on this iPhone before it's sent. Nobody else can open it, not even the maker of Kharchly." />
+            <Row icon={<Dot><IoKeyOutline /></Dot>} title="A code, not an account" subtitle="You get a recovery code to keep. If you lose it, nobody can open your backups for you." />
           </Group>
           <Group title="How often" footer="Kharchly backs up when you open it, because iPhones don't let web apps work in the background."><div className="p-2"><Segmented label="How often" value={String(every)} options={FREQUENCY} onChange={(v) => setEvery(Number(v) as Every)} /></div></Group>
           <div className="mb-3"><BigButton onClick={() => setSheet('new')}>Turn On Cloud Backup</BigButton></div>
@@ -107,7 +107,7 @@ function CodeBody({ given, onSaved }: { given: string | undefined; onSaved: ((co
   return (
     <SheetBody>
       <p className="mb-4 px-2 text-center text-second">This is the only way to open your backups on another iPhone. Nobody can recover it for you.</p>
-      <div className="mb-3 rounded-[24px] bg-cell px-4 pt-5 pb-3 text-center">
+      <div className="card mb-3 rounded-[26px] px-4 pt-5 pb-3 text-center">
         <p className="mx-auto min-h-[60px] max-w-[290px] font-mono text-[21px] leading-[30px] font-semibold tracking-wide select-all" aria-label={`Recovery code ${[...code].join(' ')}`}>{showCode(code)}</p>
         <div className="mt-1 flex justify-center" aria-live="polite"><TextButton onClick={() => void copy()}>{copied ? <><IoCheckmark className="mr-1.5" aria-hidden />Copied</> : <><IoCopyOutline className="mr-1.5" aria-hidden />Copy Code</>}</TextButton></div>
         {copied === false && <p className="pb-2 text-sub text-danger">Couldn't copy it. Press and hold the code instead.</p>}
@@ -166,7 +166,7 @@ function RestoreBody({ own }: { own: string | undefined }) {
     <SheetBody>
       {!own && !found && (
         <>
-          <label className="block rounded-[24px] bg-cell px-4 py-3">
+          <label className="card block rounded-[26px] px-4 py-3">
             <span className="block text-sub font-semibold text-second">Recovery code</span>
             <textarea ref={field} rows={2} value={typed} autoComplete="off" autoCorrect="off" autoCapitalize="characters" spellCheck={false} enterKeyHint="search" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
               onChange={(e: any) => { setTyped(e.target.value); setError(''); }} onKeyDown={(e: any) => { if (e.key === 'Enter') { e.preventDefault(); void look(typed); } }}

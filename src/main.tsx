@@ -4,17 +4,18 @@ import { autoBackup, HAS_CLOUD } from './lib/autobackup.ts';
 import { monthOf } from './lib/dates.ts';
 import { checkingOwner } from './lib/lock.ts';
 import { getState, refresh, useStore } from './lib/store.ts';
-import type { Entry, Recurring } from './lib/types.ts';
+import type { Entry } from './lib/types.ts';
+import { BillsTab } from './screens/BillsTab.tsx';
 import { CloudPage } from './screens/Cloud.tsx';
 import { Crash } from './screens/Crash.tsx';
-import { ExpenseSheet } from './screens/Expense.tsx';
+import { ExpenseSheet, type Start } from './screens/Expense.tsx';
 import { History } from './screens/History.tsx';
 import { Home } from './screens/Home.tsx';
 import { Insights } from './screens/Insights.tsx';
 import { LockPage, LockScreen } from './screens/Lock.tsx';
 import { Categories, RecurringList } from './screens/Manage.tsx';
-import { Money, PlacePage } from './screens/Money.tsx';
-import { PersonPage } from './screens/People.tsx';
+import { BanksPage, CardsPage, Money, PlacePage } from './screens/Money.tsx';
+import { FriendsPage, PersonPage } from './screens/People.tsx';
 import { Privacy } from './screens/Privacy.tsx';
 import { Settings } from './screens/Settings.tsx';
 import { Welcome } from './screens/Welcome.tsx';
@@ -24,17 +25,17 @@ import { ToastHost } from './ui/Toast.tsx';
 import './ui/keyboard.ts';
 import { TabBar } from './ui/TabBar.tsx';
 import { useThisTheme } from './ui/theme.ts';
-import { UIContext, type Filter, type Tab, type UI } from './ui/nav.ts';
+import { TABS, UIContext, type Filter, type Tab, type UI } from './ui/nav.ts';
 
-const TABS: Tab[] = ['home', 'history', 'insights', 'money'];
 interface Route { tab: Tab; pages: string[] }
-const isPage = (tab: Tab, page: string) => (tab === 'home' ? ['settings', 'recurring', 'categories', 'lock', 'privacy', ...(HAS_CLOUD ? ['cloud'] : [])].includes(page) : tab === 'money' && /^(place|person)-/.test(page));
+const PAGES: Record<Tab, string[]> = { home: ['settings', 'recurring', 'categories', 'lock', 'privacy', ...(HAS_CLOUD ? ['cloud'] : [])], history: [], bills: ['recurring'], insights: [], money: ['banks', 'cards', 'friends'] };
+const isPage = (tab: Tab, page: string) => PAGES[tab].includes(page) || (tab !== 'history' && tab !== 'insights' && page.startsWith('place-')) || (tab === 'money' && page.startsWith('person-'));
 /** A page's name from its address. A broken address gives an empty name, which shows as something that no longer exists. */
 const nameIn = (page: string): string => { try { return decodeURIComponent(page.slice(page.indexOf('-') + 1)); } catch { return ''; } };
 const hashOf = ({ tab, pages }: Route) => `#/${[tab, ...pages].join('/')}`;
 function readRoute(): Route {
   const [first = '', ...pages] = location.hash.replace(/^#\/?/, '').split('/');
-  const tab = TABS.find((t) => t === first) ?? 'home';
+  const tab = TABS.find((t) => t.id === first)?.id ?? 'home';
   return { tab, pages: pages.every((p) => isPage(tab, p)) ? pages : [] };
 }
 
@@ -45,7 +46,7 @@ function App() {
   const { status, today, data } = useStore();
   const [route, setRoute] = useState(readRoute);
   const [filter, setFilterState] = useState<Filter>({ month: monthOf(today), categoryId: null, query: '' });
-  const [sheet, setSheet] = useState<{ entry?: Entry; bill?: Recurring | undefined; key: number } | null>(null);
+  const [sheet, setSheet] = useState<{ entry?: Entry; start?: Start | undefined; key: number } | null>(null);
   const scroll = useRef<Record<string, number>>({});
   const at = useRef('');
 
@@ -93,7 +94,7 @@ function App() {
       history.replaceState(null, '', hashOf(next)); setRoute(next);
     },
     setFilter: (f) => setFilterState((old) => ({ ...old, ...f })),
-    add: (bill) => setSheet({ bill, key: Date.now() }),
+    add: (start) => setSheet({ start, key: Date.now() }),
     edit: (entry) => setSheet({ entry, key: Date.now() }),
   }), [route, filter]);
 
@@ -112,14 +113,14 @@ function App() {
   if (!data.settings.onboarded) return <><Welcome /><ToastHost /><AlertHost /></>;
   const page = route.pages.at(-1) ?? '';
   const screen = page === 'settings' ? <Settings /> : page === 'recurring' ? <RecurringList /> : page === 'categories' ? <Categories /> : page === 'lock' ? <LockPage /> : page === 'cloud' ? <CloudPage /> : page === 'privacy' ? <Privacy />
-    : page.startsWith('person-') ? <PersonPage id={nameIn(page)} />
+    : page === 'banks' ? <BanksPage /> : page === 'cards' ? <CardsPage /> : page === 'friends' ? <FriendsPage /> : page.startsWith('person-') ? <PersonPage id={nameIn(page)} />
     : page ? <PlacePage place={nameIn(page)} />
-    : route.tab === 'history' ? <History /> : route.tab === 'insights' ? <Insights /> : route.tab === 'money' ? <Money /> : <Home />;
+    : route.tab === 'history' ? <History /> : route.tab === 'bills' ? <BillsTab /> : route.tab === 'insights' ? <Insights /> : route.tab === 'money' ? <Money /> : <Home />;
   return (
     <UIContext value={ui}>
       <main key={spot}>{screen}</main>
       <TabBar tab={route.tab} goTab={goTab} add={() => ui.add()} />
-      {sheet && <ExpenseSheet key={sheet.key} entry={sheet.entry} bill={sheet.bill} onClose={() => setSheet(null)} />}
+      {sheet && <ExpenseSheet key={sheet.key} entry={sheet.entry} start={sheet.start} onClose={() => setSheet(null)} />}
       {shut && <LockScreen lock={lock} onOpen={() => setLocked(false)} />}
       <ToastHost />
       <AlertHost />

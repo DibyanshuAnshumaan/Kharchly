@@ -7,7 +7,8 @@ import * as db from './db.ts';
 import { emptyData } from './defaults.ts';
 import { costs, tabs } from './people.ts';
 import { formatINR, type Paise } from './money.ts';
-import { CASH, type Account, type AccountKind, type Category, type Cloud, type Data, type Entry, type Flow, type Goal, type GoalMove, type Opening, type Person, type Place, type Recurring, type Settings } from './types.ts';
+import { workbook, type Span } from './excel.ts';
+import { CASH, type Account, type AccountKind, type CardInfo, type Category, type Cloud, type Data, type Entry, type Flow, type Goal, type GoalMove, type Opening, type Person, type Place, type Recurring, type Settings } from './types.ts';
 import { toast } from '../ui/Toast.tsx';
 
 export interface State { status: 'loading' | 'ready' | 'failed'; today: ISODate; data: Data }
@@ -106,12 +107,13 @@ const limitText = ({ category, limit, left }: Limit) =>
 /**
  * Saves a new or changed expense, together with the recurring expense it pays, if any.
  * A new one also becomes the starting point for the next: same payment mode, same account.
+ * `quick` is for one saved with a single tap: it offers to take it back, and the next expense starts as before.
  */
-export async function saveExpense(draft: Draft, old: Entry | null, ruleId: string | null, newPeople: Person[] = []): Promise<void> {
+export async function saveExpense(draft: Draft, old: Entry | null, ruleId: string | null, newPeople: Person[] = [], quick = false): Promise<void> {
   const before = state.data;
   const plan = planExpense(draft, old, ruleId, before, { id: newId(), createdAt: Date.now() });
   const ops: db.Op[] = [{ store: 'entries', put: plan.entry }, ...plan.rules.map((put): db.Op => ({ store: 'recurring', put })), ...plan.drop.map((del): db.Op => ({ store: 'entries', del })), ...newPeople.map((put): db.Op => ({ store: 'people', put }))];
-  if (!old) {
+  if (!old && !draft.paidBy && !quick) {
     const s = before.settings;
     ops.push({ store: 'settings', put: { ...s, lastMode: draft.mode, lastAccount: draft.mode === 'cash' ? s.lastAccount : { ...s.lastAccount, [draft.mode]: draft.accountId } } });
   }
@@ -120,15 +122,18 @@ export async function saveExpense(draft: Draft, old: Entry | null, ruleId: strin
   const month = monthOf(state.today);
   const limit = monthOf(draft.date) === month ? limitToMention(before.categories, draft.categoryId, costs(before), costs(state.data), month) : null;
   const rule = plan.entry.link && plan.entry.link.ruleId !== old?.link?.ruleId ? plan.rules.find((r) => r.id === ruleId) : undefined;
-  const text = [old ? '' : `Added ${formatINR(draft.amount)}.`, rule ? `${rule.name} is marked paid, next due ${nearDate(nextOpen(rule), state.today)}.` : '', limit ? limitText(limit) : ''].filter(Boolean).join(' ');
+  const text = [
+    old || (quick && rule) ? '' : `Added ${quick ? `${draft.note}, ` : ''}${formatINR(draft.amount)}.`,
+    rule ? `${rule.name} is marked paid, next due ${nearDate(nextOpen(rule), state.today)}.` : '', limit ? limitText(limit) : '',
+  ].filter(Boolean).join(' ');
   const raised = rule && rule.amount !== draft.amount;
-  if (text) toast(!rule && !limit ? text.slice(0, -1) : text, raised ? { label: `Set bill to ${formatINR(draft.amount)}`, run: () => { const r = findRule(rule.id); if (r) void saveRecurring({ ...r, amount: draft.amount }); } } : undefined);
+  if (text) toast(!rule && !limit ? text.slice(0, -1) : text, quick ? { label: 'Undo', run: () => void deleteEntry(plan.entry, true) } : raised ? { label: `Set bill to ${formatINR(draft.amount)}`, run: () => { const r = findRule(rule.id); if (r) void saveRecurring({ ...r, amount: draft.amount }); } } : undefined);
   if ((await saving) && plan.rules.length) await refresh(); // a recharge logged for an old date may already be due again
 }
 const findRule = (id: string) => state.data.recurring.find((r) => r.id === id);
 
 /** Deleting the payment for a recurring expense makes that expense due again. */
-export async function deleteEntry(entry: Entry): Promise<void> {
+export async function deleteEntry(entry: Entry, undone = false): Promise<void> {
   const rule = entry.link ? findRule(entry.link.ruleId) : undefined;
   const reverted = rule && entry.link ? unpay(rule, entry.link) : undefined;
   const ops: db.Op[] = [{ store: 'entries', del: entry.id }];
@@ -142,15 +147,17 @@ export async function deleteEntry(entry: Entry): Promise<void> {
     }
     void commit(back);
   };
-  if (await commit(ops)) toast(reverted && reverted !== rule ? `Expense deleted. ${reverted.name} is due ${nearDate(nextOpen(reverted), state.today)} again` : 'Expense deleted', { label: 'Undo', run: undo });
+  if (!(await commit(ops))) return;
+  if (undone) toast('Not added'); else toast(reverted && reverted !== rule ? `Expense deleted. ${reverted.name} is due ${nearDate(nextOpen(reverted), state.today)} again` : 'Expense deleted', { label: 'Undo', run: undo });
 }
 
 // ----- friends -----
 export const savePerson = (p: Person): Promise<boolean> => putRow('people', p);
 /** Someone in an old expense is hidden rather than erased, so the expense keeps their name. */
 export const removePerson = (p: Person): Promise<boolean> =>
-  state.data.entries.some((e) => e.shares.some((s) => s.personId === p.id)) || state.data.flows.some((f) => f.personId === p.id) ? putRow('people', { ...p, archived: true }) : delRow('people', p.id);
-export const owedBy = (id: string): Paise => tabs(state.data).get(id)?.owed ?? 0;
+  state.data.entries.some((e) => e.paidBy === p.id || e.shares.some((s) => s.personId === p.id)) || state.data.flows.some((f) => f.personId === p.id) ? putRow('people', { ...p, archived: true }) : delRow('people', p.id);
+/** Above zero they owe you, below zero you owe them. */
+export const standingWith = (id: string): Paise => tabs(state.data).get(id)?.net ?? 0;
 
 // ----- money in, and moves between accounts -----
 export type FlowDraft = Omit<Flow, 'id' | 'createdAt'>;
@@ -174,13 +181,13 @@ export async function addCategory(c: Pick<Category, 'name' | 'icon' | 'color' | 
   return (await putRow('categories', row)) ? row : null;
 }
 export const saveCategory = (c: Category): Promise<boolean> => putRow('categories', c);
-export async function addAccount(name: string, kind: AccountKind, balance: Paise | null): Promise<Account | null> {
-  const row: Account = { id: newId(), name, kind, order: nextOrder(state.data.accounts), archived: false, opening: balance === null ? null : openingNow(balance) };
+export async function addAccount(name: string, kind: AccountKind, balance: Paise | null, card: CardInfo | null): Promise<Account | null> {
+  const row: Account = { id: newId(), name, kind, order: nextOrder(state.data.accounts), archived: false, opening: balance === null ? null : openingNow(balance), card };
   return (await putRow('accounts', row)) ? row : null;
 }
 /** Changes a name or type. Moving between bank account and credit card starts the balance afresh, because one counts what's held and the other what's owed. */
-export const editAccount = (a: Account, name: string, kind: AccountKind | null, balance: Paise | null): Promise<boolean> =>
-  saveAccount({ ...a, name, kind, opening: (a.kind === 'credit') === (kind === 'credit') ? a.opening : balance === null ? null : openingNow(balance) });
+export const editAccount = (a: Account, name: string, kind: AccountKind | null, balance: Paise | null, card: CardInfo | null): Promise<boolean> =>
+  saveAccount({ ...a, name, kind, card, opening: (a.kind === 'credit') === (kind === 'credit') ? a.opening : balance === null ? null : openingNow(balance) });
 export const saveAccount = (a: Account): Promise<boolean> => putRow('accounts', a);
 
 const used = (key: 'categoryId' | 'accountId', id: string) =>
@@ -215,15 +222,21 @@ export async function exportBackup(): Promise<void> {
   const name = `Kharchly backup ${state.today}.json`;
   const at = Date.now();
   const text = makeBackup({ ...state.data, settings: { ...state.data.settings, lastBackupAt: at } });
-  const file = new File([text], name, { type: 'application/json' });
+  if (await hand(new File([text], name, { type: 'application/json' }))) await patchSettings({ lastBackupAt: at });
+}
+/** Every expense and money movement of a month or a year, as an Excel file. */
+export const exportExcel = (span: Span): Promise<boolean> =>
+  hand(new File([workbook(state.data, span)], `Kharchly ${span}.xlsx`, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+/** Gives a file to the person. False when they closed the share sheet without choosing anything. */
+async function hand(file: File): Promise<boolean> {
   const phone = matchMedia('(pointer: coarse)').matches;
   if (phone && navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file] }); } catch (e) {
-      if ((e as DOMException).name === 'AbortError') return; // closed without saving
-      download(file, name);
+    try { await navigator.share({ files: [file] }); return true; } catch (e) {
+      if ((e as DOMException).name === 'AbortError') return false;
     }
-  } else download(file, name);
-  await patchSettings({ lastBackupAt: at });
+  }
+  download(file, file.name);
+  return true;
 }
 function download(file: File, name: string) {
   const url = URL.createObjectURL(file);

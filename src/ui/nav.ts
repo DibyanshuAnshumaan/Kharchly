@@ -1,16 +1,19 @@
 import { createContext, useContext } from 'react';
 import type { MonthKey } from '../lib/dates.ts';
-import type { Entry, Recurring } from '../lib/types.ts';
+import type { Entry } from '../lib/types.ts';
+import type { Start } from '../screens/Expense.tsx';
 
-export type Tab = 'home' | 'history' | 'insights' | 'money';
+export type Tab = 'home' | 'history' | 'bills' | 'insights' | 'money';
+export const TABS: { id: Tab; label: string }[] = [{ id: 'home', label: 'Home' }, { id: 'history', label: 'History' }, { id: 'bills', label: 'Bills' }, { id: 'insights', label: 'Insights' }, { id: 'money', label: 'Money' }];
+const PAGES: Record<string, string> = { settings: 'Settings', cloud: 'Cloud Backup', recurring: 'Recurring', banks: 'Bank Accounts', cards: 'Credit Cards', friends: 'Friends' };
 export interface Filter { month: MonthKey; categoryId: string | null; query: string }
 export interface UI {
   /** Pages opened on top of the tab, the front one last. */
   tab: Tab; pages: string[]; filter: Filter;
   goTab: (tab: Tab) => void; push: (page: string) => void; back: () => void;
-  setFilter: (f: Partial<Filter>) => void; 
-  /** Opens Quick Add, filled in for a recurring expense if one is given. */
-  add: (bill?: Recurring) => void; edit: (e: Entry) => void;
+  setFilter: (f: Partial<Filter>) => void;
+  /** Opens Quick Add, filled in for a recurring expense or a friend if one is given. */
+  add: (start?: Start) => void; edit: (e: Entry) => void;
 }
 export const UIContext = createContext<UI>(null as unknown as UI);
 export const useUI = (): UI => useContext(UIContext);
@@ -18,5 +21,5 @@ export const useUI = (): UI => useContext(UIContext);
 export function useBack(): { label: string; go: () => void } {
   const { tab, pages, back } = useUI();
   const under = pages.at(-2);
-  return { label: under ? (under === 'cloud' ? 'Cloud Backup' : 'Settings') : { home: 'Home', history: 'History', insights: 'Insights', money: 'Money' }[tab], go: back };
+  return { label: (under && PAGES[under]) ?? TABS.find((t) => t.id === tab)!.label, go: back };
 }

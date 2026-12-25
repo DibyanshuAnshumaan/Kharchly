@@ -3,7 +3,7 @@ import { IoChevronBack } from 'react-icons/io5';
 import { RoundButton } from './Sheet.tsx';
 
 /** Large title that shrinks to the top. Controls float on glass and the page fades out behind them. */
-export function Page({ title, back, trailing, children }: { title: string; back?: { label: string; go: () => void }; trailing?: ReactNode; children: ReactNode }) {
+export function Page({ title, back, trailing, mood, children }: { title: string; /** Tints the light behind the top. */ mood?: 'near' | 'over' | undefined; back?: { label: string; go: () => void }; trailing?: ReactNode; children: ReactNode }) {
   const mark = useRef<HTMLDivElement>(null);
   const [small, setSmall] = useState(false);
   useEffect(() => {
@@ -12,7 +12,9 @@ export function Page({ title, back, trailing, children }: { title: string; back?
     return () => io.disconnect();
   }, []);
   return (
-    <div className="mx-auto max-w-[560px]">
+    <>
+    <div aria-hidden className="aura" data-mood={mood} />
+    <div className="relative mx-auto max-w-[560px]">
       <header className="pointer-events-none sticky top-0 z-20 pt-[env(safe-area-inset-top)]">
         <div aria-hidden className={`top-fade absolute inset-x-0 top-0 transition-opacity duration-150 ${small ? 'opacity-100' : 'opacity-0'}`} />
         <div className="relative grid min-h-13 grid-cols-[1fr_auto_1fr] items-center px-3">
@@ -24,10 +26,11 @@ export function Page({ title, back, trailing, children }: { title: string; back?
         </div>
       </header>
       <div className={`px-4 pb-tabbar ${back ? 'animate-push' : ''}`}>
-        <h1 className="px-1 pt-0.5 pb-3 text-large font-bold">{title}</h1>
+        <h1 className="px-1 pt-0.5 pb-3.5 text-large font-bold tracking-[-0.025em]">{title}</h1>
         <div ref={mark} className="h-px -translate-y-4" />
         {children}
       </div>
     </div>
+    </>
   );
 }

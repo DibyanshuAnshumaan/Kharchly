@@ -21,7 +21,7 @@ const STEPS = [
   <>Open Kharchly from its new icon and start there.</>,
 ];
 const Steps = () => (
-  <ol className="mb-6 overflow-hidden rounded-[24px] bg-cell">
+  <ol className="card mb-6 overflow-hidden rounded-[26px]">
     {STEPS.map((s, i) => (
       <li key={i} className="flex items-start gap-3 px-4 py-3"><span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-fill text-sub font-semibold">{i + 1}</span><span className="pt-0.5">{s}</span></li>
     ))}
@@ -39,18 +39,20 @@ export function Welcome() {
   const budget = budgetFor(data.settings.budgets, monthOf(today));
   const start = () => { window.scrollTo(0, 0); void patchSettings({ onboarded: true }); };
   return (
-    <main className="mx-auto flex min-h-dvh max-w-[560px] flex-col px-5 pt-[calc(28px+env(safe-area-inset-top))] pb-[calc(20px+env(safe-area-inset-bottom))]">
-      <img src="icon-192.png" alt="" width="68" height="68" className="mb-5 rounded-[16px]" />
+    <>
+    <div aria-hidden className="aura" />
+    <main className="relative mx-auto flex min-h-dvh max-w-[560px] flex-col px-5 pt-[calc(28px+env(safe-area-inset-top))] pb-[calc(20px+env(safe-area-inset-bottom))]">
+      <img src="icon-192.png" alt="" width="68" height="68" className="mb-5 rounded-[17px] shadow-[0_10px_30px_var(--drop)]" />
       {install ? (
         <>
-          <h1 className="text-large font-bold">Put Kharchly on your Home Screen</h1>
+          <h1 className="text-large font-bold tracking-[-0.025em]">Put Kharchly on your Home Screen</h1>
           <p className="mt-2 mb-6 text-second">Do this first. Expenses you add here in Safari won't move to the installed app.</p>
           <Steps />
           <div className="mt-auto flex justify-center"><TextButton onClick={() => setInstall(false)}>Use it in Safari anyway</TextButton></div>
         </>
       ) : (
         <>
-          <h1 className="text-large font-bold">Welcome to Kharchly</h1>
+          <h1 className="text-large font-bold tracking-[-0.025em]">Welcome to Kharchly</h1>
           <p className="mt-2 mb-6 text-second">Two quick things. You can skip them, or change them later in the app.</p>
           <Group footer="The most you want to spend in a month, including rent and bills.">
             <Row title="Monthly budget" value={<span className="text-second">{budget === null ? 'Not set' : formatINR(budget)}</span>} onClick={() => setBudgetOpen(true)} chevron />
@@ -63,5 +65,6 @@ export function Welcome() {
         </>
       )}
     </main>
+    </>
   );
 }

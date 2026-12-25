@@ -23,7 +23,12 @@ export const KINDS: { id: AccountKind; label: string }[] = [
   { id: 'minor', label: 'Minor Account' }, { id: 'credit', label: 'Credit Card' },
 ];
 /** `kind` is empty for accounts added before version 1.5.0, until the person picks one. A credit card's balance is negative while money is owed on it. */
-export interface Account { id: string; name: string; kind: AccountKind | null; order: number; archived: boolean; opening: Opening | null }
+export interface Account { id: string; name: string; kind: AccountKind | null; order: number; archived: boolean; opening: Opening | null;
+  /** Only for a credit card, and only what the person has filled in. */
+  card: CardInfo | null;
+}
+/** A credit card's limit, and the days of the month its statement comes and its bill is due. */
+export interface CardInfo { limit: Paise | null; statementDay: number | null; dueDay: number | null }
 export const isCard = (a: Pick<Account, 'kind'> | null | undefined): boolean => a?.kind === 'credit';
 /** Whether an account can be used with a payment mode. UPI works with bank accounts and with some credit cards. */
 export const canPay = (mode: Mode, a: Pick<Account, 'kind'>): boolean => (mode === 'credit' ? isCard(a) : mode === 'upi' ? true : mode !== 'cash' && !isCard(a));
@@ -31,9 +36,9 @@ export const canPay = (mode: Mode, a: Pick<Account, 'kind'>): boolean => (mode =
 /** Where money sits: an account's id, or cash. */
 export type Place = string;
 export const CASH: Place = 'cash';
-/** Money received (`from` is empty) or moved between two places. Neither is spending. */
-export interface Flow { id: string; amount: Paise; from: Place | null; to: Place; note: string; date: ISODate; time: string | null; createdAt: number;
-  /** Set when this is a friend paying back what they owe. */
+/** Money received (`from` is empty), moved between two places, or paid to a friend (`to` is empty). None of it is spending. */
+export interface Flow { id: string; amount: Paise; from: Place | null; to: Place | null; note: string; date: ISODate; time: string | null; createdAt: number;
+  /** Set when a friend pays back what they owe, or is paid back what they were owed. */
   personId: string | null;
 }
 
@@ -52,6 +57,8 @@ export interface Entry {
   link: Link | null;
   /** Friends who owe part of this. */
   shares: Share[];
+  /** The friend who paid. The amount is then only this person's own share, and no account of theirs changes. */
+  paidBy: string | null;
 }
 
 export type Schedule = { start: ISODate; processedThrough: ISODate | null };

@@ -50,8 +50,8 @@ function PinEntry({ done, disabled, extra }: { done: (pin: string) => Promise<bo
     addEventListener('keydown', on);
     return () => removeEventListener('keydown', on);
   }, []);
-  const key = 'flex h-[68px] touch-manipulation items-center justify-center rounded-[24px] text-[28px] font-medium active:bg-fill2';
-  const button = (k: string) => <button key={k} type="button" disabled={disabled} onPointerDown={(e: any) => { if (e.button === 0) void press(k); }} onClick={(e: any) => { if (e.detail === 0) void press(k); }} className={`${key} bg-cell disabled:opacity-40`}>{k}</button>;
+  const key = 'flex h-[68px] touch-manipulation items-center justify-center rounded-full text-[30px] active:bg-fill2';
+  const button = (k: string) => <button key={k} type="button" disabled={disabled} onPointerDown={(e: any) => { if (e.button === 0) void press(k); }} onClick={(e: any) => { if (e.detail === 0) void press(k); }} className={`${key} disabled:opacity-40`}>{k}</button>;
   return (
     <div ref={inside}>
       <PinDots count={pin.length} wrong={wrong} />
@@ -102,7 +102,7 @@ export function LockScreen({ lock, onOpen, onCancel }: { lock: Lock; onOpen: () 
       <div className="mx-auto flex h-full max-w-[380px] flex-col px-6 pt-[calc(env(safe-area-inset-top)+12px)] pb-[calc(env(safe-area-inset-bottom)+16px)]">
         <div className="flex min-h-11 justify-start">{onCancel && <RoundButton label="Cancel" onClick={onCancel}><IoClose aria-hidden /></RoundButton>}</div>
         <div className="flex flex-1 flex-col items-center justify-center text-center">
-          <img src="icon-192.png" alt="" width="68" height="68" className="mb-4 rounded-[16px] short:hidden" />
+          <img src="icon-192.png" alt="" width="68" height="68" className="mb-4 rounded-[17px] shadow-[0_10px_30px_var(--drop)] short:hidden" />
           <h1 className="text-title font-bold">Kharchly is locked</h1>
           <p aria-live="polite" className={`mt-1 text-sub ${tries.wrong ? 'text-danger' : 'text-second'}`}>{message}</p>
         </div>

@@ -1,22 +1,24 @@
 import {
-  IoAirplane, IoBag, IoBarbell, IoBicycle, IoBook, IoBus, IoBusiness, IoCafe, IoCamera, IoCar, IoCard, IoCart, IoCash, IoFastFood, IoFilm, IoFlash,
-  IoGameController, IoGift, IoGlobe, IoHeart, IoHome, IoLaptop, IoLeaf, IoMedkit, IoMusicalNotes, IoPaw, IoPeople, IoPhonePortrait,
-  IoPricetag, IoReceipt, IoRestaurant, IoSchool, IoShield, IoShirt, IoStar, IoTicket, IoTrain, IoTv, IoWater, IoWifi,
+  IoAirplaneOutline, IoBagOutline, IoBarbellOutline, IoBicycleOutline, IoBookOutline, IoBusOutline, IoBusinessOutline, IoCafeOutline,
+  IoCameraOutline, IoCarOutline, IoCardOutline, IoCartOutline, IoCashOutline, IoFastFoodOutline, IoFilmOutline, IoFlashOutline,
+  IoGameControllerOutline, IoGiftOutline, IoGlobeOutline, IoHeartOutline, IoHomeOutline, IoLaptopOutline, IoLeafOutline, IoMedkitOutline,
+  IoMusicalNotesOutline, IoPawOutline, IoPeopleOutline, IoPhonePortraitOutline, IoPricetagOutline, IoReceiptOutline, IoRestaurantOutline, IoSchoolOutline,
+  IoShieldOutline, IoShirtOutline, IoStarOutline, IoTicketOutline, IoTrainOutline, IoTvOutline, IoWaterOutline, IoWifiOutline,
 } from 'react-icons/io5';
 
 export const ICONS: Record<string, { Icon: (p: any) => any; label: string }> = {
-  restaurant: { Icon: IoRestaurant, label: 'Fork and knife' }, cafe: { Icon: IoCafe, label: 'Cup' }, fastfood: { Icon: IoFastFood, label: 'Fast food' }, cart: { Icon: IoCart, label: 'Cart' },
-  bag: { Icon: IoBag, label: 'Bag' }, shirt: { Icon: IoShirt, label: 'Shirt' }, gift: { Icon: IoGift, label: 'Gift' }, home: { Icon: IoHome, label: 'House' },
-  flash: { Icon: IoFlash, label: 'Electricity' }, water: { Icon: IoWater, label: 'Water' }, wifi: { Icon: IoWifi, label: 'Wi-Fi' }, phone: { Icon: IoPhonePortrait, label: 'Phone' },
-  tv: { Icon: IoTv, label: 'TV' }, receipt: { Icon: IoReceipt, label: 'Receipt' }, car: { Icon: IoCar, label: 'Car' }, bus: { Icon: IoBus, label: 'Bus' },
-  train: { Icon: IoTrain, label: 'Train' }, bicycle: { Icon: IoBicycle, label: 'Bicycle' }, airplane: { Icon: IoAirplane, label: 'Aeroplane' }, globe: { Icon: IoGlobe, label: 'Globe' },
-  book: { Icon: IoBook, label: 'Book' }, school: { Icon: IoSchool, label: 'Graduation cap' }, laptop: { Icon: IoLaptop, label: 'Laptop' }, camera: { Icon: IoCamera, label: 'Camera' },
-  medkit: { Icon: IoMedkit, label: 'Medical' }, barbell: { Icon: IoBarbell, label: 'Fitness' }, heart: { Icon: IoHeart, label: 'Heart' }, leaf: { Icon: IoLeaf, label: 'Leaf' },
-  film: { Icon: IoFilm, label: 'Film' }, game: { Icon: IoGameController, label: 'Games' }, music: { Icon: IoMusicalNotes, label: 'Music' }, ticket: { Icon: IoTicket, label: 'Ticket' },
-  people: { Icon: IoPeople, label: 'People' }, paw: { Icon: IoPaw, label: 'Pets' }, shield: { Icon: IoShield, label: 'Insurance' }, bank: { Icon: IoBusiness, label: 'Building' },
-  star: { Icon: IoStar, label: 'Star' }, pricetag: { Icon: IoPricetag, label: 'Tag' },
+  restaurant: { Icon: IoRestaurantOutline, label: 'Fork and knife' }, cafe: { Icon: IoCafeOutline, label: 'Cup' }, fastfood: { Icon: IoFastFoodOutline, label: 'Fast food' }, cart: { Icon: IoCartOutline, label: 'Cart' },
+  bag: { Icon: IoBagOutline, label: 'Bag' }, shirt: { Icon: IoShirtOutline, label: 'Shirt' }, gift: { Icon: IoGiftOutline, label: 'Gift' }, home: { Icon: IoHomeOutline, label: 'House' },
+  flash: { Icon: IoFlashOutline, label: 'Electricity' }, water: { Icon: IoWaterOutline, label: 'Water' }, wifi: { Icon: IoWifiOutline, label: 'Wi-Fi' }, phone: { Icon: IoPhonePortraitOutline, label: 'Phone' },
+  tv: { Icon: IoTvOutline, label: 'TV' }, receipt: { Icon: IoReceiptOutline, label: 'Receipt' }, car: { Icon: IoCarOutline, label: 'Car' }, bus: { Icon: IoBusOutline, label: 'Bus' },
+  train: { Icon: IoTrainOutline, label: 'Train' }, bicycle: { Icon: IoBicycleOutline, label: 'Bicycle' }, airplane: { Icon: IoAirplaneOutline, label: 'Aeroplane' }, globe: { Icon: IoGlobeOutline, label: 'Globe' },
+  book: { Icon: IoBookOutline, label: 'Book' }, school: { Icon: IoSchoolOutline, label: 'Graduation cap' }, laptop: { Icon: IoLaptopOutline, label: 'Laptop' }, camera: { Icon: IoCameraOutline, label: 'Camera' },
+  medkit: { Icon: IoMedkitOutline, label: 'Medical' }, barbell: { Icon: IoBarbellOutline, label: 'Fitness' }, heart: { Icon: IoHeartOutline, label: 'Heart' }, leaf: { Icon: IoLeafOutline, label: 'Leaf' },
+  film: { Icon: IoFilmOutline, label: 'Film' }, game: { Icon: IoGameControllerOutline, label: 'Games' }, music: { Icon: IoMusicalNotesOutline, label: 'Music' }, ticket: { Icon: IoTicketOutline, label: 'Ticket' },
+  people: { Icon: IoPeopleOutline, label: 'People' }, paw: { Icon: IoPawOutline, label: 'Pets' }, shield: { Icon: IoShieldOutline, label: 'Insurance' }, bank: { Icon: IoBusinessOutline, label: 'Building' },
+  star: { Icon: IoStarOutline, label: 'Star' }, pricetag: { Icon: IoPricetagOutline, label: 'Tag' },
 };
 export function Glyph({ name, className }: { name: string; className?: string }) {
-  const Icon = name === 'cash' ? IoCash : name === 'card' ? IoCard : ICONS[Object.hasOwn(ICONS, name) ? name : 'pricetag']!.Icon;
+  const Icon = name === 'cash' ? IoCashOutline : name === 'card' ? IoCardOutline : ICONS[Object.hasOwn(ICONS, name) ? name : 'pricetag']!.Icon;
   return <Icon className={className} aria-hidden />;
 }

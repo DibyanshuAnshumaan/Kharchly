@@ -18,7 +18,7 @@ import type { Entry, Recurring, RepeatUnit } from '../src/lib/types.ts';
 const rs = (n: number) => Math.round(n * 100);
 let seq = 0;
 const entry = (amount: number, date: string, categoryId = 'food'): Entry =>
-  ({ id: `e${++seq}`, amount: rs(amount), categoryId, note: '', mode: 'upi', accountId: null, date, createdAt: seq, recurringId: null, time: null, link: null, shares: [] });
+  ({ id: `e${++seq}`, amount: rs(amount), categoryId, note: '', mode: 'upi', accountId: null, date, createdAt: seq, recurringId: null, time: null, link: null, shares: [], paidBy: null });
 const rule = (start: string, unit: RepeatUnit, every = 1, amount = 8000, over: Partial<Recurring> = {}): Recurring =>
   ({ id: `r${++seq}`, name: 'Rent', amount: rs(amount), categoryId: 'rent', mode: 'upi', accountId: null, start, repeat: { unit, every }, paused: false, auto: true, createdAt: seq, processedThrough: null, ...over });
 
@@ -204,7 +204,7 @@ test('recurring expenses are added without a time', () => {
 const held = (amount: number, date = '2026-12-01', time = '08:00', setAt = 0) => ({ amount: rs(amount), date, time, setAt });
 test('a balance follows spending, money in and moves, and nothing else', () => {
   const d = emptyData();
-  d.accounts = [{ id: 'a', name: 'A', order: 0, archived: false, kind: null, opening: held(5000) }, { id: 'b', name: 'B', order: 1, archived: false, kind: null, opening: null }];
+  d.accounts = [{ id: 'a', name: 'A', order: 0, archived: false, kind: null, opening: held(5000), card: null }, { id: 'b', name: 'B', order: 1, archived: false, kind: null, opening: null, card: null }];
   d.settings.cashOpening = held(300);
   const e = (amount: number, mode: 'upi' | 'cash' | 'card', accountId: string | null): Entry => ({ ...entry(amount, '2026-12-10'), mode, accountId });
   d.entries = [e(450.5, 'upi', 'a'), e(99, 'card', 'a'), e(120, 'cash', null), e(70, 'upi', 'b'), e(1000, 'upi', null)];
@@ -248,7 +248,7 @@ test('a limit is mentioned on passing 80% and whenever it is over', () => {
 });
 
 // ---------- bills ----------
-const draft = (amount: number, date: string, note = '', categoryId = 'rent') => ({ amount: rs(amount), categoryId, note, mode: 'upi' as const, accountId: null, date, time: '09:00', shares: [] });
+const draft = (amount: number, date: string, note = '', categoryId = 'rent') => ({ amount: rs(amount), categoryId, note, mode: 'upi' as const, accountId: null, date, time: '09:00', shares: [], paidBy: null });
 const fresh = { id: 'new', createdAt: 1 };
 const run = (rules: Recurring[], today: string) => { const c = R.catchUp(rules, today); return { entries: c.entries, recurring: rules.map((r) => c.rules.find((x) => x.id === r.id) ?? r) }; };
 test('paying rent early: not added again, and next month keeps its date', () => {
@@ -382,7 +382,7 @@ test('friends: the full amount counts until they pay back, oldest expense first'
   const dinner = { ...entry(600, '2026-11-28'), shares: [{ personId: 'aman', amount: rs(200) }, { personId: 'riya', amount: rs(200) }] };
   const cab = { ...entry(300, '2026-12-10', 'travel'), shares: [{ personId: 'aman', amount: rs(150) }] };
   d.entries = [cab, dinner, entry(50, '2026-12-11')];
-  const owed = () => { const t = P.tabs(d); return [t.get('aman')!.owed, t.get('riya')?.owed, t.get('aman')!.extra]; };
+  const owed = () => { const t = P.tabs(d); return [Math.max(0, t.get('aman')!.net), t.get('riya')?.net, Math.max(0, -t.get('aman')!.net)]; };
   const month = (m: string) => B.total(B.inMonth(P.costs(d), m));
   assert.deepEqual([owed(), month('2026-11'), month('2026-12')], [[rs(350), rs(200), 0], rs(600), rs(350)]);
   d.flows = [back(250, '2026-12-20', 'aman')];
@@ -390,7 +390,7 @@ test('friends: the full amount counts until they pay back, oldest expense first'
   d.flows = [...d.flows, back(100, '2026-12-21', 'aman'), back(200, '2026-12-21', 'riya')];
   assert.deepEqual([owed(), month('2026-11'), month('2026-12')], [[0, 0, 0], rs(200), rs(200)]);
   assert.equal(d.entries[1]!.amount, rs(600)); // the expense itself is untouched
-  d.accounts = [{ id: 'a', name: 'A', order: 0, archived: false, kind: 'savings', opening: held(1000) }];
+  d.accounts = [{ id: 'a', name: 'A', order: 0, archived: false, kind: 'savings', opening: held(1000), card: null }];
   assert.equal(Bal.balanceOf('a', d), rs(1550)); // money back goes into the account it was paid to
   d.entries = d.entries.filter((e) => e !== cab); // deleting a settled expense leaves the friend ahead
   assert.deepEqual(owed(), [0, 0, rs(150)]);
@@ -400,7 +400,7 @@ test('friends: the full amount counts until they pay back, oldest expense first'
 // ---------- accounts ----------
 test('a credit card counts what is owed, and paying its bill is not spending', () => {
   const d = emptyData();
-  d.accounts = [{ id: 'bank', name: 'B', order: 0, archived: false, kind: 'savings', opening: held(10000) }, { id: 'cc', name: 'C', order: 1, archived: false, kind: 'credit', opening: held(-2000) }];
+  d.accounts = [{ id: 'bank', name: 'B', order: 0, archived: false, kind: 'savings', opening: held(10000), card: null }, { id: 'cc', name: 'C', order: 1, archived: false, kind: 'credit', opening: held(-2000), card: null }];
   d.entries = [{ ...entry(500, '2026-12-10'), mode: 'credit', accountId: 'cc' }];
   assert.equal(Bal.balanceOf('cc', d), rs(-2500));
   d.flows = [{ id: 'f', amount: rs(2000), from: 'bank', to: 'cc', note: '', date: '2026-12-12', time: null, createdAt: 9, personId: null }];
@@ -431,7 +431,7 @@ test('the app lock never goes into a backup', () => {
   const text = makeBackup(d); assert.ok(!/SALT|HASH|KEY/.test(text)); const back = parseBackup(text); assert.ok(back.ok && back.data.settings.lock === null);
 });
 test('a backup from version 1.3.0 and earlier still imports', () => {
-  const file = JSON.parse(makeBackup({ ...emptyData(), accounts: [{ id: 'a', name: 'A', order: 0, archived: false, kind: null, opening: null }], entries: [entry(5, '2026-12-25')], recurring: [rule('2026-12-05', 'month')] }));
+  const file = JSON.parse(makeBackup({ ...emptyData(), accounts: [{ id: 'a', name: 'A', order: 0, archived: false, kind: null, opening: null, card: null }], entries: [entry(5, '2026-12-25')], recurring: [rule('2026-12-05', 'month')] }));
   file.version = 1; delete file.data.flows; delete file.data.settings.cashOpening; for (const c of file.data.categories) delete c.limits; delete file.data.accounts[0].opening; delete file.data.entries[0].link; delete file.data.recurring[0].auto; delete file.data.people; delete file.data.accounts[0].kind; delete file.data.entries[0].shares; delete file.data.settings.theme; delete file.data.settings.lock;
   const back = parseBackup(JSON.stringify(file)); assert.ok(back.ok);
   assert.deepEqual([back.data.flows, back.data.settings.cashOpening, back.data.categories[0]!.limits, back.data.accounts[0]!.opening, back.data.entries[0]!.link, back.data.recurring[0]!.auto], [[], null, [], null, null, true]);
@@ -447,7 +447,7 @@ test('backup round trip keeps everything', () => {
   const data = emptyData();
   data.settings.onboarded = true;
   data.settings.budgets = [{ from: '2026-12', amount: rs(30000) }];
-  data.accounts = [{ id: 'a1', name: 'Savings "main" 🏦', order: 0, archived: false, kind: null, opening: { amount: rs(1500), date: '2026-12-20', time: '18:30', setAt: 7 } }];
+  data.accounts = [{ id: 'a1', name: 'Savings "main" 🏦', order: 0, archived: false, kind: null, opening: { amount: rs(1500), date: '2026-12-20', time: '18:30', setAt: 7 }, card: null }];
   data.settings.cashOpening = { amount: 0, date: '2026-12-21', time: '08:05', setAt: 8 };
   data.categories[0]!.limits = [{ from: '2026-12', amount: rs(4000) }];
   data.flows = [{ id: 'f', amount: rs(2000), from: 'a1', to: 'cash', note: 'ATM', date: '2026-12-24', time: '10:15', createdAt: 3, personId: 'p1' }];

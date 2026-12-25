@@ -20,13 +20,13 @@ export const CategoryPicker = memo(({ value, onChange }: { value: string; onChan
         return (
           <button key={c.id} type="button" aria-pressed={on} onClick={() => onChange(c.id)}
             className="flex w-[59px] shrink-0 snap-start flex-col items-center gap-1 rounded-[16px] py-1 active:opacity-60">
-            <span className={`flex size-11 items-center justify-center rounded-full text-[21px] ${on ? `${bgOf[c.color]} text-white shadow-[0_0_0_2.5px_var(--bg),0_0_0_4.5px_var(--label)]` : 'bg-fill text-label'}`}><Glyph name={c.icon} /></span>
+            <span className={`flex size-[46px] items-center justify-center rounded-full text-[21px] short:size-11 transition-colors duration-200 ${on ? `${bgOf[c.color]} text-oncolor` : 'bg-fill text-second'}`}><Glyph name={c.icon} /></span>
             <span className={`w-full truncate text-center text-[11.5px] leading-4 ${on ? 'font-semibold' : 'text-second'}`}>{c.name}</span>
           </button>
         );
       })}
       <button type="button" onClick={() => setAdding(true)} aria-label="New category" className="flex w-[59px] shrink-0 snap-start flex-col items-center gap-1 py-1 active:opacity-60">
-        <span className="flex size-11 items-center justify-center rounded-full border border-dashed border-second/60 text-[22px] text-second"><IoAdd aria-hidden /></span>
+        <span className="flex size-[46px] items-center justify-center rounded-full border border-dashed short:size-11 border-second/60 text-[22px] text-second"><IoAdd aria-hidden /></span>
         <span className="text-[11.5px] leading-4 text-second">New</span>
       </button>
       {adding && <CategorySheet onClose={() => setAdding(false)} onSaved={onChange} />}
@@ -55,7 +55,7 @@ export const PaymentPicker = memo(({ mode, accountId, onChange }: { mode: Mode; 
           const on = a.id === accountId;
           return (
             <button key={a.id} type="button" aria-pressed={on} onClick={() => onChange(mode, on ? null : a.id)} className="flex min-h-11 shrink-0 items-center active:opacity-60">
-              <span className={`flex h-[34px] max-w-44 items-center rounded-full px-3.5 text-sub transition-colors duration-200 ${on ? 'bg-label font-semibold text-bg' : 'bg-fill'}`}><span className="truncate">{a.name}</span></span>
+              <span className={`flex h-[34px] max-w-44 items-center rounded-full px-3.5 text-sub transition-colors duration-200 ${on ? 'lens font-semibold' : 'text-second'}`}><span className="truncate">{a.name}</span></span>
             </button>
           );
         })}
@@ -73,7 +73,7 @@ export function DatePill({ value, max, onChange, label = 'Date', format }: { val
   const { today } = useStore();
   return (
     <span className="relative flex min-h-11 shrink-0 items-center has-focus-visible:rounded-full has-focus-visible:outline-3 has-focus-visible:outline-tint">
-      <span className="flex h-[34px] items-center gap-1.5 rounded-full bg-fill px-3.5 text-sub font-medium"><IoCalendarOutline className="text-[16px]" aria-hidden />{(format ?? ((d) => dayLabel(d, today)))(value)}</span>
+      <span className="bg-fill flex h-[34px] items-center gap-1.5 rounded-full px-3.5 text-sub font-medium"><IoCalendarOutline className="text-[16px]" aria-hidden />{(format ?? ((d) => dayLabel(d, today)))(value)}</span>
       <input type="date" aria-label={label} value={value} max={max} required
         onClick={(e: any) => { if (matchMedia('(pointer: fine)').matches) try { e.currentTarget.showPicker?.(); } catch { /* not allowed here: type the date instead */ } }}
         onChange={(e: any) => { const v = e.target.value; if (isISODate(v)) onChange(max && v > max ? max : v); }}
@@ -83,11 +83,11 @@ export function DatePill({ value, max, onChange, label = 'Date', format }: { val
 }
 
 /** Date and time together, in the iPhone's own picker. Nothing later than now. */
-export function WhenPill({ date, time, onChange }: { date: ISODate; time: string | null; onChange: (date: ISODate, time: string) => void }) {
+export function WhenPill({ date, time, small, onChange }: { date: ISODate; time: string | null; /** As tall as the other small pills beside it. */ small?: boolean; onChange: (date: ISODate, time: string) => void }) {
   const { today } = useStore();
   return (
     <span className="relative flex min-h-11 shrink-0 items-center has-focus-visible:rounded-full has-focus-visible:outline-3 has-focus-visible:outline-tint">
-      <span className="flex h-11 items-center rounded-full bg-fill px-4 text-sub font-medium">{dayLabel(date, today)}{time && <span className="ml-1.5 text-second tabular-nums">{time}</span>}</span>
+      <span className={`flex items-center rounded-full bg-fill text-sub ${small ? 'h-[34px] px-3.5' : 'h-11 px-4'}`}>{dayLabel(date, today)}{time && <span className="ml-1.5 text-second tabular-nums">{time}</span>}</span>
       <input type="datetime-local" aria-label="Date and time" value={`${date}T${time ?? '12:00'}`} max={`${today}T23:59`} required
         onClick={(e: any) => { if (matchMedia('(pointer: fine)').matches) try { e.currentTarget.showPicker?.(); } catch { /* not allowed here: type it instead */ } }}
         onChange={(e: any) => {
@@ -110,7 +110,7 @@ export function PlacePicker({ label, value, places, onChange }: { label: string;
           const on = p.id === value;
           return (
             <button key={p.id} type="button" aria-pressed={on} onClick={() => onChange(p.id)} className="flex min-h-11 shrink-0 items-center active:opacity-60">
-              <span className={`flex h-[34px] max-w-44 items-center rounded-full px-3.5 text-sub transition-colors duration-200 ${on ? 'bg-label font-semibold text-bg' : 'bg-fill'}`}><span className="truncate">{p.name}</span></span>
+              <span className={`flex h-[34px] max-w-44 items-center rounded-full px-3.5 text-sub transition-colors duration-200 ${on ? 'lens font-semibold' : 'text-second'}`}><span className="truncate">{p.name}</span></span>
             </button>
           );
         })}

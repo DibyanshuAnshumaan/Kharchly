@@ -47,7 +47,7 @@ function BillActions({ rule }: { rule: Recurring }) {
         <Row icon={<Badge icon={category.icon} color={category.color} />} title={formatINR(rule.amount)} subtitle={repeatLabel(rule.repeat)} value={<><StateLabel state={state} />{state !== 'today' && <span className="block text-sub text-second">{state === 'paid' ? `on ${nearDate(paidOn!, today)}` : state === 'overdue' ? `since ${nearDate(due, today)}` : nearDate(due, today)}</span>}</>} />
         {state === 'paid' && <Row title="Next due" value={nearDate(due, today)} />}
       </Group>
-      <BigButton onClick={() => { close(); add(rule); }}>Log Payment</BigButton>
+      <BigButton onClick={() => { close(); add({ bill: rule }); }}>Log Payment</BigButton>
       <button type="button" onClick={() => { close(); void skipOnce(rule); }} className="mt-1 mb-2 min-h-12 w-full font-medium text-tint active:opacity-40">Skip to {nearDate(then, today)}</button>
     </>
   );

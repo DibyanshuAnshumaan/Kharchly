@@ -42,16 +42,16 @@ export function useTypedKeys(press: (k: PadKey) => void, enter: () => void) {
 
 export function AmountDisplay({ raw, untouched }: { raw: string; untouched: boolean }) {
   const shown = formatTyped(raw);
-  const size = shown.length > 10 ? 'text-[38px]' : shown.length > 7 ? 'text-[48px] short:text-[44px]' : 'text-[60px] short:text-[44px]';
+  const size = shown.length > 10 ? 'text-[42px] short:text-[38px]' : shown.length > 7 ? 'text-[54px] short:text-[44px]' : 'text-[70px] short:text-[46px]';
   return (
-    <output aria-label="Amount" aria-live="polite" className={`${size} rounded-[18px] px-3 leading-none font-semibold tracking-tight ${raw ? '' : 'text-second/60'} ${untouched ? 'bg-fill' : ''}`}>
-      <span className="mr-0.5 align-[0.14em] text-[0.62em] font-medium">₹</span>{shown}
+    <output aria-label="Amount" aria-live="polite" className={`${size} rounded-[22px] px-3.5 py-0.5 leading-none font-semibold tracking-[-0.045em] tabular-nums transition-colors ${raw ? '' : 'text-second/60'} ${untouched ? 'bg-fill' : ''}`}>
+      <span className="mr-1 align-[0.3em] text-[0.56em] font-medium tracking-normal text-second">₹</span>{shown}
     </output>
   );
 }
 
 export const AmountPad = memo(({ press, clear, className = '' }: { press: (k: PadKey) => void; clear: () => void; className?: string }) => (
-  <div className={`grid touch-manipulation grid-cols-3 grid-rows-4 gap-1.5 ${className}`}>
+  <div className={`grid touch-manipulation grid-cols-3 grid-rows-4 gap-1 ${className}`}>
     {KEYS.map((k) => <PadButton key={k} k={k} press={press} clear={clear} />)}
   </div>
 ));
@@ -65,7 +65,7 @@ function PadButton({ k, press, clear }: { k: PadKey; press: (k: PadKey) => void;
       onPointerDown={(e: any) => { if (e.button !== 0) return; press(k); if (k === 'back') hold.current = window.setTimeout(clear, 500); }}
       onPointerUp={stop} onPointerCancel={stop} onPointerLeave={stop}
       onClick={(e: any) => { if (e.detail === 0) press(k); }}
-      className="flex min-h-11 touch-manipulation items-center justify-center rounded-[20px] bg-cell text-[26px] font-medium active:bg-fill2">
+      className={`flex min-h-11 touch-manipulation items-center justify-center rounded-full text-[28px] active:bg-fill2 ${k === 'back' ? 'text-second' : ''}`}>
       {k === 'back' ? <IoBackspaceOutline aria-hidden /> : k}
     </button>
   );

@@ -40,8 +40,23 @@ export function slices(entries: Entry[], most = 6): Slice[] {
   const rest = total(rows.slice(top.length));
   return [...top, ...(rest > 0 ? [{ categoryId: null, amount: rest }] : [])].map((r) => ({ ...r, share: r.amount / sum }));
 }
-export function byMode(entries: Entry[]): { mode: Mode; amount: Paise }[] {
-  return MODES.map((m) => ({ mode: m.id, amount: total(entries.filter((e) => e.mode === m.id)) })).filter((r) => r.amount > 0).sort((a, b) => b.amount - a.amount);
+/** Spending by payment mode. An empty mode stands for what friends paid. */
+export function byMode(entries: Entry[]): { mode: Mode | null; amount: Paise }[] {
+  return [...MODES.map((m) => m.id), null].map((mode) => ({ mode, amount: total(entries.filter((e) => (e.paidBy ? null : e.mode) === mode)) })).filter((r) => r.amount > 0).sort((a, b) => b.amount - a.amount);
+}
+/** What had been spent by the end of each day of the month. */
+export function running(entries: Entry[], month: MonthKey): Paise[] {
+  let sum = 0;
+  return daily(entries, month).map((d) => (sum += d));
+}
+/** How much more or less each category cost than in the month before, up to the same day when the month is still running. The biggest changes first. */
+export function changes(entries: Entry[], month: MonthKey, today: ISODate): { categoryId: string; now: Paise; before: Paise }[] {
+  const against = compare(entries, month, today);
+  if (!against) return [];
+  const sums = (list: Entry[]) => new Map(byCategory(list).map((c) => [c.categoryId, c.amount]));
+  const now = sums(inMonth(entries, month)), before = sums(inMonth(entries, shiftMonth(month, -1)).filter((e) => !against.until || e.date <= against.until));
+  return [...new Set([...now.keys(), ...before.keys()])].map((categoryId) => ({ categoryId, now: now.get(categoryId) ?? 0, before: before.get(categoryId) ?? 0 }))
+    .filter((c) => c.now !== c.before).sort((a, b) => Math.abs(b.now - b.before) - Math.abs(a.now - a.before));
 }
 
 /** A round number at or above `max`, for the top of a graph. */

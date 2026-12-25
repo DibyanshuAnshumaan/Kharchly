@@ -1,9 +1,10 @@
+import type { ISODate } from './dates.ts';
 import type { Paise } from './money.ts';
 import { CASH, type Data, type Entry, type Flow, type Opening, type Place } from './types.ts';
 
 type Moment = { date: string; time: string | null; createdAt: number };
-/** Where an expense was paid from. Empty when no account was chosen. */
-export const paidFrom = (e: Pick<Entry, 'mode' | 'accountId'>): Place | null => (e.mode === 'cash' ? CASH : e.accountId);
+/** Where an expense was paid from. Empty when no account was chosen, or a friend paid. */
+export const paidFrom = (e: Pick<Entry, 'mode' | 'accountId' | 'paidBy'>): Place | null => (e.paidBy ? null : e.mode === 'cash' ? CASH : e.accountId);
 export const openingOf = (place: Place, d: Pick<Data, 'accounts' | 'settings'>): Opening | null =>
   place === CASH ? d.settings.cashOpening : d.accounts.find((a) => a.id === place)?.opening ?? null;
 
@@ -16,14 +17,15 @@ export function happenedAfter(x: Moment, o: Opening): boolean {
   return x.time !== null && x.time !== o.time ? x.time > o.time : x.createdAt > o.setAt;
 }
 
-/** What the place holds now, or null when no balance has been entered for it. */
-export function balanceOf(place: Place, d: Data): Paise | null {
+/** What the place holds now, or held at the end of `through`. Null when no balance had been entered for it by then. */
+export function balanceOf(place: Place, d: Data, through?: ISODate): Paise | null {
   const opening = openingOf(place, d);
-  if (!opening) return null;
+  if (!opening || (through && opening.date > through)) return null;
+  const counts = (x: Moment) => happenedAfter(x, opening) && (!through || x.date <= through);
   let sum = opening.amount;
-  for (const e of d.entries) if (paidFrom(e) === place && happenedAfter(e, opening)) sum -= e.amount;
+  for (const e of d.entries) if (paidFrom(e) === place && counts(e)) sum -= e.amount;
   for (const f of d.flows) {
-    if ((f.to !== place && f.from !== place) || !happenedAfter(f, opening)) continue;
+    if ((f.to !== place && f.from !== place) || !counts(f)) continue;
     if (f.to === place) sum += f.amount;
     if (f.from === place) sum -= f.amount;
   }

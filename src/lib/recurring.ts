@@ -46,7 +46,7 @@ export function catchUp(rules: Recurring[], today: ISODate, now = Date.now()): {
     for (const date of dueBetween(rule, rule.processedThrough, today)) {
       entries.push({
         id: `bill:${rule.id}:${date}`, amount: rule.amount, categoryId: rule.categoryId, note: rule.name,
-        mode: rule.mode, accountId: rule.accountId, date, createdAt: now + entries.length, recurringId: rule.id, time: null, link: null, shares: [],
+        mode: rule.mode, accountId: rule.accountId, date, createdAt: now + entries.length, recurringId: rule.id, time: null, link: null, shares: [], paidBy: null,
       });
     }
     changed.push({ ...rule, processedThrough: today });

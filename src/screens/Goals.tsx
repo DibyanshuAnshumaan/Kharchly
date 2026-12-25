@@ -18,23 +18,23 @@ export function GoalsSection() {
   const open = goals.find((g) => g.id === openId);
   return (
     <section>
-      <div className="flex min-h-11 items-center justify-between pl-1"><h2 className="text-section font-bold">Goals</h2>{goals.length > 0 && <TextButton onClick={() => setAdding(true)}>New Goal</TextButton>}</div>
+      <div className="flex min-h-11 items-center justify-between pl-1"><h2 className="text-body font-semibold">Goals</h2>{goals.length > 0 && <TextButton onClick={() => setAdding(true)}>New Goal</TextButton>}</div>
       {goals.map((g) => (
-        <button key={g.id} type="button" onClick={() => setOpenId(g.id)} className="mb-3 block w-full rounded-[24px] bg-cell p-4 text-left transition-[scale] duration-200 active:scale-[0.98]">
+        <button key={g.id} type="button" onClick={() => setOpenId(g.id)} className="card mb-3 block w-full rounded-[28px] p-4 text-left transition-[scale] duration-300 ease-spring active:scale-[0.98]">
           <span className="flex items-center gap-3">
-            <Badge icon={g.icon} color={g.color} size="lg" />
-            <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{g.name}</span><span className="block text-sub text-second">{status(g)}</span></span>
+            <Badge icon={g.icon} color={g.color} />
+            <span className="min-w-0 flex-1"><span className="block truncate">{g.name}</span><span className="block truncate text-sub text-second">{formatINR(savedIn(g))} of {formatINR(g.target)}</span></span>
+            <span className="text-second tabular-nums">{savedIn(g) >= g.target ? 'Reached' : `${Math.min(99, Math.floor((savedIn(g) / g.target) * 100))}%`}</span>
           </span>
-          <Progress goal={g} />
+          <Progress goal={g} bare />
         </button>
       ))}
       {goals.length === 0 && (
-        <div className="rounded-[24px] bg-cell px-5 pt-4 pb-5">
+        <div className="card rounded-[28px] px-5 pt-4 pb-5">
           <p className="mb-4 text-sub text-second">Set a target, then add money whenever you put some aside.</p>
           <BigButton onClick={() => setAdding(true)}>New Goal</BigButton>
         </div>
       )}
-      {goals.length > 0 && <p className="px-4 pt-1 text-foot text-second">Money you add to a goal doesn't count as spending, and stays in your account's balance.</p>}
       {adding && <GoalForm onClose={() => setAdding(false)} />}
       {open && <GoalSheet goal={open} onClose={() => setOpenId(null)} />}
     </section>
@@ -43,16 +43,16 @@ export function GoalsSection() {
 
 const status = (g: Goal) => { const left = g.target - savedIn(g); return left <= 0 ? 'Goal reached' : `${formatINR(left)} to go`; };
 
-function Progress({ goal }: { goal: Goal }) {
+function Progress({ goal, bare }: { goal: Goal; /** Only the bar. */ bare?: boolean }) {
   const saved = savedIn(goal);
   const percent = Math.min(100, (saved / goal.target) * 100);
   const shown = saved >= goal.target ? 100 : Math.min(99, Math.floor(percent));
   return (
     <span className="mt-4 block">
-      <span role="progressbar" aria-label={`${goal.name} progress`} aria-valuenow={shown} aria-valuemin={0} aria-valuemax={100} className="block h-2.5 overflow-hidden rounded-full bg-fill">
-        <span className={`block h-full rounded-full transition-[width] duration-700 ease-ios ${bgOf[goal.color]}`} style={{ width: `${percent}%`, minWidth: saved > 0 ? 10 : 0 }} />
-      </span>
-      <span className="mt-2 flex justify-between gap-3 text-sub"><span><b className="font-semibold">{formatINR(saved)}</b> <span className="text-second">of {formatINR(goal.target)}</span></span><span className="text-second tabular-nums">{shown}%</span></span>
+      <span role="progressbar" aria-label={`${goal.name} progress`} aria-valuenow={shown} aria-valuemin={0} aria-valuemax={100} className="tube block h-1.5 rounded-full"><span className="block h-full overflow-hidden rounded-full">
+        <span className={`liquid block h-full animate-fillup rounded-full transition-[width] duration-700 ease-ios ${bgOf[goal.color]}`} style={{ width: `${percent}%`, minWidth: saved > 0 ? 13 : 0 }} />
+      </span></span>
+      {!bare && <span className="mt-2 flex justify-between gap-3 text-sub"><span><b className="font-semibold">{formatINR(saved)}</b> <span className="text-second">of {formatINR(goal.target)}</span></span><span className="text-second tabular-nums">{shown}%</span></span>}
     </span>
   );
 }
@@ -65,7 +65,7 @@ function GoalSheet({ goal, onClose }: { goal: Goal; onClose: () => void }) {
   return (
     <Sheet tall title={goal.name} onClose={onClose} leading={<GlassTextButton onClick={() => setEditing(true)}>Edit</GlassTextButton>} trailing={<DoneButton />}>
       <SheetBody>
-        <div className="mb-4 rounded-[24px] bg-cell p-4">
+        <div className="card mb-4 rounded-[28px] p-4">
           <div className="flex items-center gap-3"><Badge icon={goal.icon} color={goal.color} size="lg" /><p className="text-title font-bold">{status(goal)}</p></div>
           <Progress goal={goal} />
         </div>

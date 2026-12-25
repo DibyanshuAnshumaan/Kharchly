@@ -6,6 +6,8 @@
 
 Everything you enter is kept on your iPhone. Kharchly has no accounts, ads, trackers or analytics.
 
+Files you export, such as a backup or an Excel sheet, aren't encrypted. Keep them somewhere private.
+
 ## Cloud Backup, if you turn it on
 
 Your data is encrypted on your iPhone, with a key made from your recovery code. Only the encrypted copy is sent. The code and the key never leave your iPhone unless you copy the code yourself.

@@ -3,106 +3,120 @@ import { dayLabel } from '../lib/dates.ts';
 import { useCategories } from '../lib/look.ts';
 import { formatINR } from '../lib/money.ts';
 import { tabs, type Debt } from '../lib/people.ts';
-import { removePerson, savePerson, useStore } from '../lib/store.ts';
+import { newId, removePerson, savePerson, useStore } from '../lib/store.ts';
 import type { Flow, Person } from '../lib/types.ts';
-import { Avatar, Badge, BigButton, Group, Row, TextField } from '../ui/List.tsx';
+import { BigAmount } from '../ui/Figures.tsx';
+import { Avatar, Badge, BigButton, Empty, Group, Row, TextField } from '../ui/List.tsx';
 import { Page } from '../ui/Page.tsx';
 import { askConfirm, GlassTextButton, Sheet, SheetBody, useCloseSheet } from '../ui/Sheet.tsx';
 import { useBack, useUI } from '../ui/nav.ts';
 import { SaveButton } from './Goals.tsx';
-import { BigMoney, FlowRow, FlowSheet } from './Money.tsx';
+import { AddRow } from './Manage.tsx';
+import { FlowRow, FlowSheet, kindOf } from './Money.tsx';
 
-export function PeopleSection() {
+/** Everyone, and one amount for each: what they owe you, or what you owe them. */
+export function FriendsPage() {
   const { data } = useStore();
   const { push } = useUI();
+  const [adding, setAdding] = useState(false);
   const all = tabs(data);
-  const rows = data.people.filter((p) => !p.archived).map((p) => ({ p, tab: all.get(p.id) })).sort((a, b) => (b.tab?.owed ?? 0) - (a.tab?.owed ?? 0) || a.p.createdAt - b.p.createdAt);
-  const sum = rows.reduce((n, r) => n + (r.tab?.owed ?? 0), 0);
+  const rows = data.people.filter((p) => !p.archived).map((p) => ({ p, net: all.get(p.id)?.net ?? 0 })).sort((a, b) => Math.abs(b.net) - Math.abs(a.net) || a.p.createdAt - b.p.createdAt);
   return (
-    <section className="mb-7">
-      <div className="flex min-h-11 items-center justify-between pr-1 pl-1"><h2 className="text-section font-bold">Who Owes Me</h2>{sum > 0 && <span className="text-section font-bold tabular-nums">{formatINR(sum)}</span>}</div>
-      <div className="overflow-hidden rounded-[24px] bg-cell">
-        {rows.length === 0 && <p className="px-5 py-4 text-sub text-second">When you pay for friends too, tap <b className="font-semibold text-label">Split</b> while adding the expense. What each one owes you shows up here.</p>}
-        {rows.map(({ p, tab }) => {
-          const open = tab?.debts.filter((d) => d.left > 0).length ?? 0;
-          return <Row key={p.id} icon={<Avatar name={p.name} />} title={p.name} subtitle={open ? `For ${open} ${open === 1 ? 'expense' : 'expenses'}` : undefined} onClick={() => push(`person-${encodeURIComponent(p.id)}`)} chevron
-            value={tab?.owed ? <span className="font-semibold tabular-nums">{formatINR(tab.owed)}</span> : <span className="text-second">Settled up</span>} />;
-        })}
-      </div>
-    </section>
+    <Page title="Friends" back={useBack()}>
+      {rows.length === 0
+        ? <Empty icon="people" title="Split and settle up"><p className="mb-6">When you pay for friends, or a friend pays for you, tap <b className="font-semibold text-label">Split</b> while adding the expense. Kharchly keeps one amount per person.</p><BigButton onClick={() => setAdding(true)}>Add a Friend</BigButton></Empty>
+        : (
+          <Group footer="What you both owe is taken off each other, so there is only one amount to settle.">
+            {rows.map(({ p, net }) => (
+              <Row key={p.id} icon={<Avatar name={p.name} />} title={p.name} subtitle={net > 0 ? 'Owes you' : net < 0 ? 'You owe' : 'Settled up'} onClick={() => push(`person-${encodeURIComponent(p.id)}`)} chevron
+                value={net ? <span className="tabular-nums">{formatINR(Math.abs(net))}</span> : undefined} />
+            ))}
+            <AddRow label="Add a Friend" onClick={() => setAdding(true)} />
+          </Group>
+        )}
+      {adding && <PersonSheet onClose={() => setAdding(false)} />}
+    </Page>
   );
 }
-
-type Item = { date: string; at: string } & ({ debt: Debt } | { flow: Flow });
+type Item = { date: string; at: string } & ({ debt: Debt; yours: boolean } | { flow: Flow });
 export function PersonPage({ id }: { id: string }) {
   const { today, data } = useStore();
-  const { edit } = useUI();
+  const { edit, add } = useUI();
   const back = useBack();
   const { find } = useCategories();
-  const [flow, setFlow] = useState<Flow | 'new' | null>(null);
+  const [flow, setFlow] = useState<Flow | 'back' | 'repay' | null>(null);
   const [editing, setEditing] = useState(false);
   const person = data.people.find((p) => p.id === id && !p.archived);
   useEffect(() => { if (!person) back.go(); }, [!person]);
   if (!person) return null;
   const tab = tabs(data).get(id);
-  const owed = tab?.owed ?? 0;
+  const net = tab?.net ?? 0;
   const at = (x: { date: string; time: string | null; createdAt: number }) => `${x.date} ${x.time ?? '     '} ${String(x.createdAt).padStart(15, '0')}`;
-  const items: Item[] = [...(tab?.debts ?? []).map((debt) => ({ date: debt.entry.date, at: at(debt.entry), debt })), ...(tab?.paid ?? []).map((f) => ({ date: f.date, at: at(f), flow: f }))].sort((a, b) => (a.at < b.at ? 1 : -1));
+  const debt = (yours: boolean) => (d: Debt): Item => ({ date: d.entry.date, at: at(d.entry), debt: d, yours });
+  const items: Item[] = [...(tab?.theirs ?? []).map(debt(false)), ...(tab?.yours ?? []).map(debt(true)), ...(tab?.paid ?? []).map((f) => ({ date: f.date, at: at(f), flow: f }))].sort((a, b) => (a.at < b.at ? 1 : -1));
   const days = new Map<string, Item[]>();
   for (const i of items) days.set(i.date, [...(days.get(i.date) ?? []), i]);
+  const quiet = 'flex min-h-12 min-w-0 flex-1 items-center justify-center rounded-full bg-fill px-3 font-medium active:bg-fill2';
   return (
     <Page title={person.name} back={back} trailing={<GlassTextButton onClick={() => setEditing(true)}>Edit</GlassTextButton>}>
-      <section className="mb-7 rounded-[28px] bg-cell p-5">
-        {owed > 0 ? (
+      <section className="mb-7 px-1">
+        {net !== 0 ? (
           <>
-            <h2 className="text-sub text-second">{person.name} owes you</h2>
-            <BigMoney value={owed} />
-            <div className="mt-4"><BigButton onClick={() => setFlow('new')}>Got Money Back</BigButton></div>
+            <h2 className="text-sub font-medium text-second">{net > 0 ? `${person.name} owes you` : `You owe ${person.name}`}</h2>
+            <BigAmount value={Math.abs(net)} size={3.3} />
+            <div className="mt-4"><BigButton onClick={() => setFlow(net > 0 ? 'back' : 'repay')}>{net > 0 ? 'Got Money Back' : 'Pay Back'}</BigButton></div>
           </>
         ) : (
           <>
-            <h2 className="text-section font-bold">All settled up</h2>
-            <p className="mt-1 text-sub text-second">{tab?.extra ? `${person.name} has paid you ${formatINR(tab.extra)} more than their share.` : `${person.name} doesn't owe you anything.`}</p>
+            <h2 className="text-section font-bold tracking-[-0.02em]">All settled up</h2>
+            <p className="mt-1 text-sub text-second">Neither of you owes the other anything.</p>
           </>
         )}
+        <div className="mt-2.5 flex gap-2.5">
+          <button type="button" className={quiet} onClick={() => add({ withFriend: id })}><span className="truncate">I paid</span></button>
+          <button type="button" className={quiet} onClick={() => add({ paidBy: id })}><span className="truncate">{person.name} paid</span></button>
+        </div>
       </section>
       {[...days].map(([date, list]) => (
         <section key={date} className="mb-5">
           <h2 className="px-4 pb-1.5 text-sub font-semibold text-second">{dayLabel(date, today)}</h2>
-          <div className="overflow-hidden rounded-[24px] bg-cell">
+          <div className="card overflow-hidden rounded-[26px]">
             {list.map((i) => {
-              if ('flow' in i) return <FlowRow key={i.flow.id} flow={i.flow} place={i.flow.to} onOpen={() => setFlow(i.flow)} />;
+              if ('flow' in i) return <FlowRow key={i.flow.id} flow={i.flow} place={i.flow.to ?? i.flow.from!} onOpen={() => setFlow(i.flow)} />;
               const { entry, amount, left } = i.debt; const c = find(entry.categoryId);
-              return <Row key={entry.id} icon={<Badge icon={c.icon} color={c.color} />} title={entry.note || c.name} subtitle={`${left === 0 ? 'Paid back' : left < amount ? `${formatINR(left)} left` : 'Not paid back yet'}, of ${formatINR(entry.amount)}`} value={formatINR(amount)} onClick={() => edit(entry)} chevron />;
+              const state = left === 0 ? 'settled' : left < amount ? `${formatINR(left)} left` : 'not settled yet';
+              return <Row key={`${entry.id}${i.yours}`} icon={<Badge icon={c.icon} color={c.color} />} title={entry.note || c.name} onClick={() => edit(entry)} chevron
+                subtitle={i.yours ? `${person.name} paid, ${state}` : `You paid ${formatINR(entry.amount)}, ${state}`}
+                value={<span className={`tabular-nums ${left === 0 ? 'text-second' : ''}`}>{i.yours ? formatINR(-amount) : formatINR(amount)}</span>} />;
             })}
           </div>
         </section>
       ))}
-      <p className="px-4 text-foot text-second">Money paid back settles the oldest expense first, and takes it off what that expense cost you.</p>
-      {flow && (flow === 'new' ? <FlowSheet kind="back" person={person} onClose={() => setFlow(null)} /> : <FlowSheet kind="back" flow={flow} onClose={() => setFlow(null)} />)}
-      {editing && <PersonSheet person={person} owed={owed} onClose={() => setEditing(false)} />}
+      {flow && (typeof flow === 'string' ? <FlowSheet kind={flow} person={person} onClose={() => setFlow(null)} /> : <FlowSheet kind={kindOf(flow)} flow={flow} onClose={() => setFlow(null)} />)}
+      {editing && <PersonSheet person={person} net={net} onClose={() => setEditing(false)} />}
     </Page>
   );
 }
 
-function PersonSheet({ person, owed, onClose }: { person: Person; owed: number; onClose: () => void }) {
+function PersonSheet({ person, net = 0, onClose }: { person?: Person; net?: number; onClose: () => void }) {
   const { people } = useStore().data;
-  const [name, setName] = useState(person.name);
+  const [name, setName] = useState(person?.name ?? '');
   const clean = name.trim();
-  const taken = people.some((p) => p.id !== person.id && !p.archived && p.name.toLowerCase() === clean.toLowerCase());
+  const taken = people.some((p) => p.id !== person?.id && !p.archived && p.name.toLowerCase() === clean.toLowerCase());
+  const save = () => savePerson(person ? { ...person, name: clean } : { id: newId(), name: clean, createdAt: Date.now(), archived: false });
   return (
-    <Sheet tall title="Edit Friend" onClose={onClose} trailing={<SaveButton disabled={!clean || taken} save={() => savePerson({ ...person, name: clean })} />}>
+    <Sheet tall title={person ? 'Edit Friend' : 'Add a Friend'} onClose={onClose} trailing={<SaveButton disabled={!clean || taken} save={save} />}>
       <SheetBody>
-        <Group footer={taken ? <span className="text-danger">You already have a friend called {clean}.</span> : undefined}><TextField label="Name" value={name} onChange={setName} placeholder="Aman" maxLength={24} /></Group>
-        <Group><RemoveRow person={person} owed={owed} /></Group>
+        <Group footer={taken ? <span className="text-danger">You already have a friend called {clean}.</span> : person ? undefined : 'Only a name, and it stays on this iPhone. Nobody gets a message.'}><TextField label="Name" value={name} onChange={setName} placeholder="Aman" maxLength={24} /></Group>
+        {person && <Group><RemoveRow person={person} net={net} /></Group>}
       </SheetBody>
     </Sheet>
   );
 }
-function RemoveRow({ person, owed }: { person: Person; owed: number }) {
+function RemoveRow({ person, net }: { person: Person; net: number }) {
   const close = useCloseSheet();
   return <Row danger title="Remove Friend" onClick={async () => {
-    const message = owed > 0 ? `${person.name} still owes you ${formatINR(owed)}. Kharchly will stop showing it. The expenses stay.` : 'Expenses you shared stay as they are.';
+    const message = net === 0 ? 'Expenses you shared stay as they are.' : `${net > 0 ? `${person.name} still owes you` : `You still owe ${person.name}`} ${formatINR(Math.abs(net))}. Kharchly will stop showing it. The expenses stay.`;
     if (await askConfirm({ title: `Remove “${person.name}”?`, message, confirm: 'Remove', danger: true })) { close(); void removePerson(person); }
   }} />;
 }

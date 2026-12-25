@@ -1,7 +1,11 @@
 import { useData } from './store.ts';
 import type { Account, Category, Color } from './types.ts';
 
-/** Full class names, so Tailwind can find them. */
+/** The colour an icon's well is made of. Full class names, so Tailwind can find them. */
+export const atOf: Record<Color, string> = {
+  blue: '[--at:var(--c-blue)]', orange: '[--at:var(--c-orange)]', aqua: '[--at:var(--c-aqua)]', yellow: '[--at:var(--c-yellow)]',
+  magenta: '[--at:var(--c-magenta)]', green: '[--at:var(--c-green)]', violet: '[--at:var(--c-violet)]', red: '[--at:var(--c-red)]',
+};
 export const bgOf: Record<Color, string> = {
   blue: 'bg-c-blue', orange: 'bg-c-orange', aqua: 'bg-c-aqua', yellow: 'bg-c-yellow',
   magenta: 'bg-c-magenta', green: 'bg-c-green', violet: 'bg-c-violet', red: 'bg-c-red',

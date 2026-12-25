@@ -1,23 +1,27 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { IoPeopleOutline, IoRepeat, IoTrashOutline } from 'react-icons/io5';
-import { nextOpen, pay as payBill, statusOf, suggest, targetOf, type Match } from '../lib/bills.ts';
+import { IoTrashOutline } from 'react-icons/io5';
+import { nextOpen, pay as payBill, statusOf, suggest, targetOf, words, type Match } from '../lib/bills.ts';
 import { clockTime, nearDate, type ISODate } from '../lib/dates.ts';
-import { formatINR } from '../lib/money.ts';
+import { useCategories } from '../lib/look.ts';
+import { formatINR, type Paise } from '../lib/money.ts';
 import { sharesFor, splitOf } from '../lib/people.ts';
 import { repeatLabel } from '../lib/recurring.ts';
+import { recall, type Memory } from '../lib/remember.ts';
 import { deleteEntry, saveExpense, useStore } from '../lib/store.ts';
-import { canPay, type Data, type Entry, type Mode, type Person, type Recurring } from '../lib/types.ts';
+import { canPay, MODES, type Data, type Entry, type Mode, type Person, type Recurring } from '../lib/types.ts';
 import { AmountDisplay, AmountPad, useAmount, useTypedKeys } from '../ui/AmountPad.tsx';
 import { BigButton, StateLabel } from '../ui/List.tsx';
 import { CategoryPicker, PaymentPicker, WhenPill } from '../ui/Pickers.tsx';
-import { askChoice, RoundButton, Sheet, useCloseSheet } from '../ui/Sheet.tsx';
+import { askChoice, DoneButton, RoundButton, Sheet, SheetBody, useCloseSheet } from '../ui/Sheet.tsx';
 import { LinkSheet, targetText } from './Bills.tsx';
 import { SplitSheet } from './Split.tsx';
 
-export function ExpenseSheet({ entry, bill, onClose }: { entry?: Entry | undefined; bill?: Recurring | undefined; onClose: () => void }) {
+/** What a new expense starts with: the bill it pays, the friend who paid, or a friend to split it with. */
+export interface Start { bill?: Recurring; paidBy?: string; withFriend?: string }
+export function ExpenseSheet({ entry, start: { bill, ...friends } = {}, onClose }: { entry?: Entry | undefined; start?: Start | undefined; onClose: () => void }) {
   return (
     <Sheet tall title={entry ? 'Edit Expense' : bill ? 'Log Payment' : 'New Expense'} onClose={onClose} trailing={entry ? <DeleteButton entry={entry} /> : undefined}>
-      <ExpenseForm entry={entry} bill={bill} />
+      <ExpenseForm entry={entry} bill={bill} friends={friends} />
     </Sheet>
   );
 }
@@ -26,7 +30,7 @@ function DeleteButton({ entry }: { entry: Entry }) {
   return <RoundButton danger label="Delete" onClick={() => { close(); void deleteEntry(entry); }}><IoTrashOutline aria-hidden /></RoundButton>;
 }
 
-function ExpenseForm({ entry, bill }: { entry: Entry | undefined; bill: Recurring | undefined }) {
+function ExpenseForm({ entry, bill, friends }: { entry: Entry | undefined; bill: Recurring | undefined; friends: Omit<Start, 'bill'> }) {
   const close = useCloseSheet();
   const { today, data } = useStore();
   const { settings, accounts } = data;
@@ -42,11 +46,24 @@ function ExpenseForm({ entry, bill }: { entry: Entry | undefined; bill: Recurrin
   const [pay, setPay] = useState(() => (from ? { mode: from.mode, accountId: from.accountId }
     : { mode: settings.lastMode, accountId: accountFor(settings.lastMode) }));
   const choosePay = useCallback((mode: Mode, accountId: string | null) => setPay({ mode, accountId }), []);
-  const [split, setSplit] = useState(() => splitOf(entry?.amount ?? 0, entry?.shares ?? []));
+  const [split, setSplit] = useState(() => (friends.withFriend ? { me: true, people: [{ id: friends.withFriend, fixed: null }] } : splitOf(entry?.amount ?? 0, entry?.shares ?? [])));
+  const [paidBy, setPaidBy] = useState<string | null>(entry?.paidBy ?? friends.paidBy ?? null);
   const [newPeople, setNewPeople] = useState<Person[]>([]);
   const [splitting, setSplitting] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const payText = [MODES.find((m) => m.id === pay.mode)!.label, pay.mode === 'cash' ? null : accounts.find((a) => a.id === pay.accountId)?.name].filter(Boolean).join(', ');
   const shares = split.people.length ? sharesFor(amount, split) : [];
-  const ready = amount > 0 && categoryId !== '' && shares !== null;
+
+  // Past expenses to add again with one tap. A name typed in full also brings its category along.
+  const { active } = useCategories();
+  const known = (id: string) => active.some((c) => c.id === id);
+  const remembers = !entry && !bill && !paidBy && !split.people.length;
+  const memories = useMemo(() => (remembers ? recall(data.entries, note, { date: when.date, time: when.time ?? clockTime() }, (e) => known(e.categoryId)) : []), [remembers, note, data.entries, data.categories]);
+  const any = useMemo(() => remembers && data.entries.some((e) => e.note && !e.recurringId), [remembers, data.entries]);
+  const exact = note.trim() ? memories.find((m) => m.key === words(note)) : undefined;
+  const category = categoryId || exact?.categoryId || '';
+  const priceOf = (m: Memory) => (amount > 0 ? amount : m.amount);
+  const ready = amount > 0 && category !== '' && shares !== null;
 
   // The recurring expense this pays. A new expense that looks like one is asked about when it's saved.
   const [choice, setChoice] = useState<string | null | undefined>(bill ? bill.id : entry ? entry.link?.ruleId ?? null : undefined);
@@ -58,9 +75,11 @@ function ExpenseForm({ entry, bill }: { entry: Entry | undefined; bill: Recurrin
   const canLink = rule || (entry && !automatic && data.recurring.some((r) => !r.paused));
 
   const asking = useRef(false);
-  const save = async () => {
-    if (!ready || !shares || asking.current) return;
-    const draft = { amount, categoryId, note: note.trim(), mode: pay.mode, accountId: pay.mode === 'cash' ? null : pay.accountId, shares, ...when };
+  const save = async (quick?: Memory) => {
+    if (!(quick || ready) || !shares || asking.current) return;
+    const { mode, accountId } = quick ?? pay;
+    const account = quick && !accounts.some((a) => a.id === accountId && !a.archived) ? accountFor(mode) : accountId;
+    const draft = { amount: quick ? priceOf(quick) : amount, categoryId: quick?.categoryId ?? category, note: quick?.note ?? note.trim(), mode, accountId: mode === 'cash' ? null : account, shares, paidBy, ...when };
     let ruleId = rule?.id ?? null;
     const match = choice === undefined ? suggest(draft, data) : null;
     if (match) {
@@ -70,44 +89,70 @@ function ExpenseForm({ entry, bill }: { entry: Entry | undefined; bill: Recurrin
       if (answer === null) return;
       if (answer === 'yes') ruleId = match.rule.id;
     }
-    void saveExpense(draft, entry ?? null, ruleId, newPeople.filter((p) => shares.some((x) => x.personId === p.id)));
+    void saveExpense(draft, entry ?? null, ruleId, newPeople.filter((p) => p.id === paidBy || shares.some((x) => x.personId === p.id)), !!quick);
     close();
   };
   const inside = useTypedKeys(press, () => void save());
-  const names = split.people.map((p) => [...data.people, ...newPeople].find((x) => x.id === p.id)?.name ?? '');
-  const splitText = !names.length ? 'Split' : shares === null || !amount ? `Split with ${names.length === 1 ? names[0] : names.length}` : `${names.length === 1 ? `${names[0]} owes` : `${names.length} friends owe`} ${formatINR(shares.reduce((n, x) => n + x.amount, 0))}`;
+  const nameOf = (id: string) => [...data.people, ...newPeople].find((x) => x.id === id)?.name ?? '';
+  const names = split.people.map((p) => nameOf(p.id));
+  const splitText = paidBy ? `${nameOf(paidBy)} paid${amount ? `, you owe ${formatINR(amount)}` : ''}` : !names.length ? 'Split' : shares === null || !amount ? `Split with ${names.length === 1 ? names[0] : names.length}` : `${names.length === 1 ? `${names[0]} owes` : `${names.length} friends owe`} ${formatINR(shares.reduce((n, x) => n + x.amount, 0))}`;
 
   return (
     <div ref={inside} className="flex min-h-0 flex-1 flex-col justify-between gap-1 overflow-y-auto short:gap-0.5 overscroll-contain px-4 pb-[max(12px,calc(env(safe-area-inset-bottom)-6px))]">
-      <div className="flex min-h-[68px] flex-1 short:min-h-[44px] items-center justify-center"><AmountDisplay raw={raw} untouched={untouched} /></div>
-      <div className="-my-[5px] flex max-w-full items-center justify-center gap-2">
-        <Tag Icon={IoPeopleOutline} on={split.people.length > 0} onClick={() => setSplitting(true)}>{splitText}</Tag>
-        {canLink && <Tag Icon={IoRepeat} on={!!rule} onClick={() => setChoosing(true)}>{rule ? <>{rule.name}<span className="font-normal opacity-80">, {target ? targetText(target, today) : 'paid with this'}</span></> : 'Link to a recurring payment'}</Tag>}
+      <div className="flex min-h-[68px] flex-1 items-end justify-center short:min-h-[44px]"><AmountDisplay raw={raw} untouched={untouched} /></div>
+      <input type="text" value={note} onChange={(e: any) => setNote(e.target.value)} placeholder="What was it for?" aria-label="Note" maxLength={80} enterKeyHint="done" autoComplete="off"
+        onKeyDown={(e: any) => { if (e.key === 'Enter') e.target.blur(); }}
+        className="h-11 w-full shrink-0 rounded-full bg-transparent px-4 text-center text-body outline-none" />
+      {any && <div className="shrink-0"><Memories list={note.trim() ? memories : memories.slice(0, 3)} priceOf={priceOf} onPick={(m) => void save(m)} /></div>}
+      <div className="mt-3 shrink-0 short:mt-1"><CategoryPicker value={category} onChange={setCategoryId} /></div>
+      <div className="no-bar -mx-4 mt-2 shrink-0 overflow-x-auto px-4 short:mt-0">
+        <div className="mx-auto flex w-max gap-2">
+          <WhenPill small date={when.date} time={when.time} onChange={(date, time) => setWhen({ date, time })} />
+          {!paidBy && <Tag on label={`Paid with ${payText}. Change`} onClick={() => setPaying(true)}>{payText}</Tag>}
+          <Tag on={split.people.length > 0 || paidBy !== null} onClick={() => setSplitting(true)}>{splitText}</Tag>
+          {canLink && <Tag on={!!rule} onClick={() => setChoosing(true)}>{rule ? `${rule.name}, ${target ? targetText(target, today) : 'paid with this'}` : 'Link a bill'}</Tag>}
+        </div>
       </div>
-      <div className="flex items-center gap-2">
-        <input type="text" value={note} onChange={(e: any) => setNote(e.target.value)} placeholder="Add a note" aria-label="Note" maxLength={80} enterKeyHint="done" autoComplete="off"
-          onKeyDown={(e: any) => { if (e.key === 'Enter') e.target.blur(); }}
-          className="h-11 min-w-0 flex-1 rounded-full bg-fill px-4 text-body outline-none focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-tint" />
-        <WhenPill date={when.date} time={when.time} onChange={(date, time) => setWhen({ date, time })} />
-      </div>
-      <div className="mt-2"><CategoryPicker value={categoryId} onChange={setCategoryId} /></div>
-      <div className="mt-2"><PaymentPicker mode={pay.mode} accountId={pay.accountId} onChange={choosePay} /></div>
       <AmountPad press={press} clear={clear} className="max-h-[270px] min-h-[188px] flex-[3]" />
       <div className="pt-1.5">
-        <BigButton disabled={!ready} onClick={() => void save()}>{amount === 0 ? 'Enter an amount' : !categoryId ? 'Choose a category' : shares === null ? 'Check the split' : `Save ${formatINR(amount)}`}</BigButton>
+        <BigButton disabled={!ready} onClick={() => void save()}>{amount === 0 ? (paidBy ? 'Enter your share' : 'Enter an amount') : !category ? 'Choose a category' : shares === null ? 'Check the split' : `Save ${formatINR(amount)}`}</BigButton>
       </div>
-      {splitting && <SplitSheet amount={amount} split={split} added={newPeople} onChange={(s, p) => { setSplit(s); setNewPeople(p); }} onClose={() => setSplitting(false)} />}
+      {paying && <PaymentSheet mode={pay.mode} accountId={pay.accountId} onChange={choosePay} onClose={() => setPaying(false)} />}
+      {splitting && <SplitSheet amount={amount} split={split} paidBy={paidBy} added={newPeople} onChange={(s, by, p) => { setSplit(s); setPaidBy(by); setNewPeople(p); }} onClose={() => setSplitting(false)} />}
       {choosing && <LinkSheet value={rule?.id ?? null} date={when.date} except={entry?.id} onChange={setChoice} onClose={() => setChoosing(false)} />}
     </div>
   );
 }
 
-const Tag = ({ Icon, on, onClick, children }: { Icon: (p: any) => any; on: boolean; onClick: () => void; children: any }) => (
-  <button type="button" onClick={onClick} className="flex min-h-11 min-w-0 items-center active:opacity-60">
-    <span className={`flex h-[34px] min-w-0 items-center gap-1.5 rounded-full px-3.5 text-sub ${on ? 'bg-pill font-medium' : 'bg-fill text-second'}`}>
-      <Icon className="shrink-0 text-[17px]" aria-hidden /><span className="truncate">{children}</span>
-    </span>
-  </button>
+/** Expenses added before, ready to save again. A price typed first takes the place of the usual one. */
+function Memories({ list, priceOf, onPick }: { list: Memory[]; priceOf: (m: Memory) => Paise; onPick: (m: Memory) => void }) {
+  const { find } = useCategories();
+  return (
+    <div role="group" aria-label="Add again" className="no-bar -mx-4 h-[54px] snap-x scroll-px-4 overflow-x-auto px-4">
+      <div className="mx-auto flex h-full w-max items-center gap-2">
+        {list.map((m) => {
+          const price = formatINR(priceOf(m)), about = `${find(m.categoryId).name}, ${MODES.find((x) => x.id === m.mode)!.short}`;
+          return (
+            <button key={m.key} type="button" onClick={() => onPick(m)} aria-label={`Add ${m.note}, ${price}, ${about}`} className="flex h-[50px] max-w-[210px] shrink-0 animate-rise snap-start flex-col justify-center rounded-[18px] bg-fill px-4 text-left active:bg-fill2">
+              <span className="block max-w-full truncate text-[15.5px] leading-5">{m.note} <b className="font-semibold tabular-nums">{price}</b></span><span className="block max-w-full truncate text-[12.5px] leading-4 text-second">{about}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+type Paying = { mode: Mode; accountId: string | null; onChange: (mode: Mode, accountId: string | null) => void };
+const PaymentSheet = ({ onClose, ...props }: Paying & { onClose: () => void }) => <Sheet title="Paid With" onClose={onClose} leading={<span />} trailing={<DoneButton />}><SheetBody><div className="pb-5"><Payment {...props} /></div></SheetBody></Sheet>;
+/** Closes by itself once there is nothing left to choose. */
+function Payment({ mode, accountId, onChange }: Paying) {
+  const close = useCloseSheet();
+  return <PaymentPicker mode={mode} accountId={accountId} onChange={(m, a) => { onChange(m, a); if (m === 'cash' || (m === mode && a)) close(); }} />;
+}
+
+const Tag = ({ on, label, onClick, children }: { on: boolean; label?: string; onClick: () => void; children: any }) => (
+  <button type="button" onClick={onClick} aria-label={label} className="flex min-h-11 items-center active:opacity-60"><span className={`flex h-[34px] max-w-[230px] items-center rounded-full bg-fill px-3.5 text-sub ${on ? '' : 'text-second'}`}><span className="truncate">{children}</span></span></button>
 );
 
 /** Shows the recurring expense's details, and asks whether this is its payment. */

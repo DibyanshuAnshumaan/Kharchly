@@ -30,32 +30,50 @@ export function splitOf(amount: Paise, shares: Share[]): Split {
   return { me: true, people: shares.map((s) => ({ id: s.personId, fixed: s.amount })) };
 }
 
+/** One share of one expense, and how much of it is still open. */
 export interface Debt { entry: Entry; amount: Paise; left: Paise }
-export interface Tab { owed: Paise; extra: Paise; debts: Debt[]; paid: Flow[] }
-const none = (): Tab => ({ owed: 0, extra: 0, debts: [], paid: [] });
+export interface Tab {
+  /** One amount for everything between the two: above zero they owe you, below zero you owe them. */
+  net: Paise;
+  /** Their shares of what you paid, and yours of what they paid. */
+  theirs: Debt[]; yours: Debt[];
+  /** Money that has changed hands, either way. */
+  paid: Flow[];
+}
 
-/** What every friend owes. Money paid back settles their oldest share first. */
+const settle = (debts: Debt[], money: Paise) => {
+  debts.sort((a, b) => oldestFirst(a.entry, b.entry));
+  for (const d of debts) { const used = Math.min(Math.max(0, money), d.left); d.left -= used; money -= used; }
+};
+/**
+ * Where you stand with every friend. What one side pays, or has already covered for the other, settles
+ * the other side's oldest share first.
+ */
 export function tabs({ entries, flows }: Pick<Data, 'entries' | 'flows'>): Map<string, Tab> {
   const all = new Map<string, Tab>();
-  const get = (id: string) => { const t = all.get(id) ?? none(); all.set(id, t); return t; };
-  for (const entry of entries) for (const s of entry.shares) get(s.personId).debts.push({ entry, amount: s.amount, left: s.amount });
+  const get = (id: string) => { const t = all.get(id) ?? { net: 0, theirs: [], yours: [], paid: [] }; all.set(id, t); return t; };
+  for (const entry of entries) {
+    if (entry.paidBy) get(entry.paidBy).yours.push({ entry, amount: entry.amount, left: entry.amount });
+    for (const s of entry.shares) get(s.personId).theirs.push({ entry, amount: s.amount, left: s.amount });
+  }
   for (const f of flows) if (f.personId) get(f.personId).paid.push(f);
+  const sum = (debts: Debt[]) => debts.reduce((n, d) => n + d.amount, 0);
   for (const t of all.values()) {
-    t.debts.sort((a, b) => oldestFirst(a.entry, b.entry));
-    let money = t.paid.reduce((n, f) => n + f.amount, 0);
-    for (const d of t.debts) { const used = Math.min(money, d.left); d.left -= used; money -= used; }
-    t.extra = money;
-    t.owed = t.debts.reduce((n, d) => n + d.left, 0);
+    const got = t.paid.reduce((n, f) => n + (f.to === null ? -f.amount : f.amount), 0); // from them, less what went to them
+    const owedToYou = sum(t.theirs), owedToThem = sum(t.yours);
+    t.net = owedToYou - owedToThem - got;
+    settle(t.theirs, owedToThem + got);
+    settle(t.yours, owedToYou - got);
   }
   return all;
 }
 
-/** How much friends have paid back for each expense. */
+/** How much of each expense friends have paid back, in money or by paying for something else. */
 export function paidBack(d: Pick<Data, 'entries' | 'flows'>): Map<string, Paise> {
   if (last && last.entries === d.entries && last.flows === d.flows) return last.back;
   const back = new Map<string, Paise>();
-  if (d.flows.some((f) => f.personId)) {
-    for (const t of tabs(d).values()) for (const { entry, amount, left } of t.debts) if (amount > left) back.set(entry.id, (back.get(entry.id) ?? 0) + amount - left);
+  if (d.flows.some((f) => f.personId) || d.entries.some((e) => e.paidBy)) {
+    for (const t of tabs(d).values()) for (const { entry, amount, left } of t.theirs) if (amount > left) back.set(entry.id, (back.get(entry.id) ?? 0) + amount - left);
   }
   const result = back.size ? d.entries.map((e) => (back.has(e.id) ? { ...e, amount: e.amount - back.get(e.id)! } : e)) : d.entries;
   last = { entries: d.entries, flows: d.flows, back, result };

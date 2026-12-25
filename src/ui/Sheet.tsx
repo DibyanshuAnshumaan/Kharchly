@@ -88,7 +88,7 @@ export function Sheet({ title, onClose, leading, trailing, children, tall = fals
 export function RoundButton({ label, onClick, disabled, prominent, danger, children }: { label: string; onClick: () => void; disabled?: boolean; prominent?: boolean; danger?: boolean; children: ReactNode }) {
   return (
     <button type="button" aria-label={label} onClick={onClick} disabled={disabled}
-      className={`flex size-11 items-center justify-center rounded-full text-[23px] transition-[scale,opacity] duration-300 ease-spring active:scale-110 ${disabled ? 'glass-flat text-second opacity-55' : prominent ? 'glass-tint text-ontint' : `glass-flat ${danger ? 'text-danger' : 'text-label'}`}`}>{children}</button>
+      className={`relative flex size-11 items-center justify-center rounded-full text-[22px] transition-[scale,opacity] duration-300 ease-spring active:scale-110 ${disabled ? 'glass-flat text-second opacity-55' : prominent ? 'glass-tint text-onpri' : `glass-flat ${danger ? 'text-danger' : 'text-label'}`}`}>{children}</button>
   );
 }
 const CloseButton = () => <RoundButton label="Cancel" onClick={useCloseSheet()}><IoClose aria-hidden /></RoundButton>;
@@ -104,7 +104,7 @@ export function TextButton({ children, onClick, disabled, strong, danger, label 
 }
 /** Text on a glass capsule, for the top corner of a page or sheet. */
 export const GlassTextButton = ({ children, onClick }: { children: ReactNode; onClick: () => void }) => (
-  <button type="button" onClick={onClick} className="glass-flat flex min-h-11 items-center rounded-full px-4 font-medium transition-[scale] duration-300 ease-spring active:scale-105">{children}</button>
+  <button type="button" onClick={onClick} className="glass-flat relative flex min-h-11 items-center rounded-full px-4 font-medium transition-[scale] duration-300 ease-spring active:scale-105">{children}</button>
 );
 
 /** Scrolling body for form sheets. Leaves room for the keyboard. */
@@ -139,7 +139,7 @@ function Alert({ ask }: { ask: Ask }) {
         {ask.message && <div className="px-2 pt-1.5 text-sub text-second">{ask.message}</div>}
         <div className={`mt-4 flex gap-2 ${ask.stacked ? 'flex-col' : ''}`}>
           {ask.choices.map((c) => (
-            <button key={c.value} type="button" onClick={() => reply(c.value)} className={`min-h-12 rounded-full px-3 active:opacity-60 ${ask.stacked ? '' : 'flex-1'} ${c.look === 'main' ? 'glass-tint font-semibold text-ontint' : c.look === 'danger' ? 'bg-fill font-semibold text-danger' : 'bg-fill font-medium'}`}>{c.label}</button>
+            <button key={c.value} type="button" onClick={() => reply(c.value)} className={`min-h-12 rounded-full px-3 active:opacity-60 ${ask.stacked ? '' : 'flex-1'} ${c.look === 'main' ? 'relative glass-tint font-semibold text-onpri' : c.look === 'danger' ? 'bg-fill font-semibold text-danger' : 'bg-fill font-medium'}`}>{c.label}</button>
           ))}
         </div>
       </div>

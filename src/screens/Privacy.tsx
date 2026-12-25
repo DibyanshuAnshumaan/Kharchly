@@ -12,6 +12,7 @@ export function Privacy() {
     <Page title="Your Data" back={useBack()}>
       <Part title="On your iPhone">
         <p>Everything you enter is kept on this iPhone. Kharchly has no accounts, ads, trackers or analytics.</p>
+        <p>Files you export, such as a backup or an Excel sheet, aren't encrypted. Keep them somewhere private.</p>
       </Part>
       {HAS_CLOUD && (
         <>

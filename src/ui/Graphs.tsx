@@ -11,34 +11,38 @@ const strokeOf: Record<Color, string> = {
   magenta: 'stroke-c-magenta', green: 'stroke-c-green', violet: 'stroke-c-violet', red: 'stroke-c-red',
 };
 
-const R = 80, WIDTH = 34, GAP = 2.5;
-const point = (turn: number) => { const a = turn * 2 * Math.PI - Math.PI / 2; return `${(110 + R * Math.cos(a)).toFixed(2)} ${(110 + R * Math.sin(a)).toFixed(2)}`; };
+const R = 74, WIDTH = 9, GAP = 3;
+const point = (turn: number) => { const a = turn * 2 * Math.PI - Math.PI / 2; return `${(80 + R * Math.cos(a)).toFixed(2)} ${(80 + R * Math.sin(a)).toFixed(2)}`; };
 
-/** Pie of the month's categories. Tap a part to read it in the middle. The list under it repeats every value. */
-export function Pie({ slices, total }: { slices: Slice[]; total: Paise }) {
+/** A thin ring of the month's categories. Tap a part to read it in the middle. The list under it says the same in words. */
+export function Ring({ slices, total, label }: { slices: Slice[]; total: Paise; label: string }) {
   const { find } = useCategories();
   const [picked, setPicked] = useState<number | null>(null);
-  const nameOf = (s: Slice) => (s.categoryId === null ? 'Everything else' : find(s.categoryId).name);
-  const percent = (s: Slice) => (s.share < 0.01 ? 'Under 1%' : `${Math.round(s.share * 100)}%`);
+  const nameOf = (s: Slice) => (s.categoryId === null ? 'Others' : find(s.categoryId).name);
   const on = picked === null ? null : slices[picked] ?? null;
+  const text = shortText(on ? on.amount : total);
   let from = 0;
   return (
-    <div className="relative mx-auto w-full max-w-[260px]">
-      <svg viewBox="0 0 220 220" role="img" aria-label={`Spending by category: ${slices.map((s) => `${nameOf(s)} ${percent(s)}`).join(', ')}`} className="block w-full">
+    <div className="relative mx-auto mt-1 mb-7 w-[236px]">
+      <svg viewBox="0 0 160 160" role="img" aria-label={`Spending by category: ${slices.map((s) => `${nameOf(s)} ${Math.round(s.share * 100)}%`).join(', ')}`} className="block w-full overflow-visible">
         {slices.map((s, i) => {
           const start = from; from += s.share;
-          const cls = `${s.categoryId === null ? 'stroke-second' : strokeOf[find(s.categoryId).color]} cursor-pointer transition-[opacity,stroke-width] duration-200 ${picked === null || picked === i ? '' : 'opacity-35'}`;
-          const props = { key: i, fill: 'none', strokeWidth: picked === i ? WIDTH + 7 : WIDTH, className: cls, onClick: () => setPicked(picked === i ? null : i) };
-          if (s.share > 0.999) return <circle {...props} key={i} cx="110" cy="110" r={R} />;
-          const pad = Math.min(GAP / (2 * Math.PI * R), s.share * 0.3) / 2; // a sliver of the card shows between parts
+          const cls = `${s.categoryId === null ? 'stroke-second' : strokeOf[find(s.categoryId).color]} transition-opacity duration-300 ${picked === null || picked === i ? '' : 'opacity-25'}`;
+          const pad = Math.min(GAP / (2 * Math.PI * R), s.share * 0.3) / 2; // a sliver of the page shows between parts
           const a = start + pad, b = start + s.share - pad;
-          return <path {...props} key={i} d={`M ${point(a)} A ${R} ${R} 0 ${b - a > 0.5 ? 1 : 0} 1 ${point(b)}`} />;
+          const d = `M ${point(a)} A ${R} ${R} 0 ${b - a > 0.5 ? 1 : 0} 1 ${point(b)}`;
+          const whole = s.share > 0.999;
+          return (
+            <g key={i} fill="none" className="cursor-pointer" onClick={() => setPicked(picked === i ? null : i)}>
+              {whole ? <circle cx="80" cy="80" r={R} strokeWidth={WIDTH} className={cls} /> : <path d={d} strokeWidth={WIDTH} className={cls} />}
+              {!whole && <path d={d} stroke="transparent" strokeWidth={WIDTH + 24} />}
+            </g>
+          );
         })}
       </svg>
-      <div aria-live="polite" className="pointer-events-none absolute inset-0 m-auto flex size-[52%] flex-col items-center justify-center text-center">
-        <span className="line-clamp-2 text-foot text-second">{on ? nameOf(on) : 'Total'}</span>
-        <span className="text-section font-bold">{shortText(on ? on.amount : total)}</span>
-        {on && <span className="text-foot text-second">{percent(on)}</span>}
+      <div aria-live="polite" className="pointer-events-none absolute inset-0 m-auto flex size-[66%] flex-col items-center justify-center text-center">
+        <span className="line-clamp-1 max-w-full text-sub text-second">{on ? nameOf(on) : label}</span>
+        <span className={`font-semibold tracking-[-0.04em] tabular-nums ${text.length > 9 ? 'text-[1.6rem]' : 'text-[2.1rem]'}`}>{text}</span>
       </div>
     </div>
   );
@@ -71,10 +75,10 @@ export function DayBars({ days, month, through }: { days: Paise[]; month: MonthK
           onPointerMove={(e: any) => { if (e.buttons) { const i = at(e); if (i !== picked && picked !== null) setPicked(i); } }}
           className="relative h-[150px] min-w-0 flex-1 touch-pan-y rounded-sm">
           {[0, 0.5, 1].map((n) => <span key={n} aria-hidden className="absolute inset-x-0 h-px bg-line" style={{ bottom: `${n * 100}%` }} />)}
-          <div aria-hidden className="absolute inset-0 flex items-end">
+          <div aria-hidden className="absolute inset-0 flex origin-bottom animate-growup items-end">
             {days.map((d, i) => (
               <span key={i} className="flex h-full flex-1 items-end justify-center px-px">
-                <span className={`block w-full max-w-[24px] rounded-t-[4px] bg-tint transition-opacity duration-150 ${picked === null || picked === i ? '' : 'opacity-35'}`} style={{ height: d ? `max(3px, ${(d / top) * 100}%)` : 0 }} />
+                <span className={`block w-full max-w-[24px] rounded-t-[4px] bg-pri transition-opacity duration-150 ${picked === null || picked === i ? '' : 'opacity-35'}`} style={{ height: d ? `max(3px, ${(d / top) * 100}%)` : 0 }} />
               </span>
             ))}
           </div>
@@ -91,18 +95,18 @@ export function DayBars({ days, month, through }: { days: Paise[]; month: MonthK
   );
 }
 
-/** One bar per month, each with its amount. Tap one to open that month. */
+/** One glass column per month, each with its amount. Tap one to open that month. */
 export function MonthBars({ rows, month, first, onPick }: { rows: { month: MonthKey; amount: Paise }[]; month: MonthKey; first: MonthKey; onPick: (m: MonthKey) => void }) {
   const top = Math.max(1, ...rows.map((r) => r.amount));
   return (
-    <div className="flex px-2 pt-3 pb-2">
+    <div className="flex gap-1 px-2.5 pt-3.5 pb-2">
       {rows.map((r) => {
         const on = r.month === month;
         return (
-          <button key={r.month} type="button" disabled={r.month < first} aria-pressed={on} aria-label={`${monthLabel(r.month)}, ${formatINR(r.amount)}`} onClick={() => onPick(r.month)} className="flex min-w-0 flex-1 flex-col items-center rounded-[14px] active:bg-press">
-            <span className="flex h-[134px] w-full flex-col items-center justify-end border-b border-line">
-              <span className={`mb-1 text-[11.5px] whitespace-nowrap tabular-nums ${on ? 'font-semibold' : 'text-second'}`}>{r.amount ? shortINR(r.amount) : '–'}</span>
-              <span className={`block w-6 rounded-t-[4px] bg-tint transition-opacity ${on ? '' : 'opacity-45'}`} style={{ height: r.amount ? Math.max(3, (r.amount / top) * 108) : 0 }} />
+          <button key={r.month} type="button" disabled={r.month < first} aria-pressed={on} aria-label={`${monthLabel(r.month)}, ${formatINR(r.amount)}`} onClick={() => onPick(r.month)} className="flex min-w-0 flex-1 flex-col items-center rounded-[16px] px-1 active:bg-press">
+            <span className="flex h-[138px] w-full flex-col items-center justify-end">
+              <span className={`mb-1.5 text-[11.5px] whitespace-nowrap tabular-nums ${on ? 'font-semibold' : 'text-second'}`}>{r.amount ? shortINR(r.amount) : '–'}</span>
+              <span className={`block w-full max-w-[34px] origin-bottom animate-growup rounded-[9px] ${on ? 'bg-pri' : 'bg-fill2'}`} style={{ height: r.amount ? Math.max(8, (r.amount / top) * 112) : 3 }} />
             </span>
             <span className={`py-1.5 text-[12.5px] ${on ? 'font-semibold' : 'text-second'}`}>{monthName(r.month).slice(0, 3)}</span>
           </button>

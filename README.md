@@ -6,25 +6,28 @@ A private expense tracker for iPhone that works offline and feels like a native 
 
 **Try it live:** https://dibyanshuanshumaan.github.io/Kharchly/
 
-![Kharchly screens: Home, a question about a recurring payment, Insights, Money and the lock](screenshots/preview.png)
+![Kharchly screens: Home, the Bills calendar, Quick Add offering chai, Credit Cards, Insights and Money](screenshots/preview.png)
 
 *The data in the screenshots is made up.*
 
 ## What it does
 
-- **Quick Add:** a large number pad that fills in the date and time, and remembers your last payment mode and bank account
+- **Quick Add that remembers:** type "Ch" and it offers "Chai, ₹20, Food, UPI", ready to save in one tap. With nothing typed, it offers what you usually buy at that time of day
 - **Safe to spend:** how much you can spend each day for the rest of the month, after holding back bills that are still due
 - **Recurring expenses:** rent, subscriptions and 28-day or 84-day recharges are added on their due dates, including any missed while the app was closed. Pay one early, skip it once, or let it wait until you pay
+- **Bills calendar:** every bill on its due date, paid, overdue or upcoming, up to a year ahead, with one tap to mark it paid.
 - **Paid or overdue:** every recurring expense shows its status. An expense that names one is asked about, so the bill is marked paid and never counted twice
-- **Insights:** a pie chart by category, graphs by day and by month, and a fair comparison with last month
-- **Who Owes Me:** split an expense with friends and see what each one still owes
-- **Balances:** what each bank account and your wallet hold and what you owe on credit cards, with money received and moves between them
+- **Insights:** a chart by category, graphs by day and by month, and a fair comparison with last month, category by category
+- **Friends, both ways:** split what you paid, record what a friend paid for you, and settle one net amount per person
+- **Balances:** what each bank account and your wallet hold, with money received and moves between them
+- **Credit cards:** what you owe, how much of the limit is used, the next statement, and what to pay by when
 - **Category limits:** a monthly limit for any category, with a warning at 80% and when it's passed
 - **Monthly summary:** total spent, budget left and spending by category
 - **History:** search every expense, tap to edit, swipe to delete, with undo
 - **Savings goals:** a target, a progress bar, and money added or withdrawn
 - **App lock:** Face ID or Touch ID, a PIN, or both
 - **Cloud Backup:** an encrypted copy online, made daily, weekly or every 14 days. No account: a recovery code brings everything back on a new phone
+- **Excel export:** any month or year as a spreadsheet, with live totals by category, payment mode and month
 - **Backup file:** export and import everything as one JSON file
 - **iPhone details:** a Liquid Glass look with a bottom bar you can slide along, light, dark or automatic colours, Text Size support, and Indian number format (₹1,23,456)
 
@@ -42,6 +45,9 @@ A private expense tracker for iPhone that works offline and feels like a native 
 | A payment logged by hand and the same bill added by the app | The payment is matched by name, category, amount and date, and takes the automatic one's place |
 | An old expense logged after a balance was entered | A balance counts only what happened after the moment it was entered |
 | A friend paying back months later | The money settles their oldest share first and lowers what that expense cost, while account balances keep the full amount that left the account |
+| You and a friend each paying for the other | Both sides are netted into one amount. What one covers for the other settles the oldest share first, and spending always comes to your own share |
+| Knowing what a card's bill came to | The app adds up what was owed when the last statement closed, then takes off what has been paid since. If it wasn't keeping count by then, it says so instead of guessing |
+| Making an Excel file without a library | An .xlsx is a zip of XML files, so the app writes both itself, with formulas and their answers |
 | Locking a web app | A passkey asks for Face ID, or a PIN is checked against a salted PBKDF2 hash, with a growing wait after wrong tries |
 | Backing up online without anyone being able to read it | A 130-bit recovery code is made on the phone. HKDF turns it into three separate keys, and each backup is compressed and sealed with AES-256-GCM before it's sent. The server gets the address and a proof of ownership, never the key |
 | Backing up when iPhones don't run web apps in the background | The app checks when it opens, counts in calendar days, and sends only if something has changed |
@@ -67,9 +73,9 @@ These are the commands behind each release. They need [Node.js](https://nodejs.o
 
 | Folder | What's inside |
 |---|---|
-| `src/lib` | Money, dates, budget, limits, balances, friends, insights, recurring expenses, the lock, backup, encryption and storage |
+| `src/lib` | Money, dates, budget, limits, balances, credit cards, friends, suggestions, insights, recurring expenses, the lock, Excel, backup, encryption and storage |
 | `src/screens`, `src/ui` | The screens and the shared iOS-style parts |
-| `tests` | Tests for the money, date, budget, limit, balance, friend, insight, recurring and backup logic, the encryption and the backup server |
+| `tests` | Tests for all of that logic, the encryption, the Excel file and the backup server |
 | `server` | The backup server, for Cloudflare Workers with a D1 database |
 | `scripts` | Build tools and the app icon |
 | `docs` | The finished app, which GitHub Pages publishes |
@@ -90,4 +96,4 @@ The open source parts keep their own licences, listed in [docs/licenses.txt](doc
 
 ## Credits
 
-The idea, features and rules are mine. The code was written with Claude, Anthropic's AI assistant. Colours are from Color Hunt ([light](https://colorhunt.co/palette/6f5849a78b71e5bf89f6ebce), [dark](https://colorhunt.co/palette/222831393e46948979dfd0b8)). Icons are from [Ionicons](https://ionic.io/ionicons) (MIT licence).
+The idea, features and rules are mine. The code was written with Claude, Anthropic's AI assistant. Icons are from [Ionicons](https://ionic.io/ionicons) (MIT licence).
