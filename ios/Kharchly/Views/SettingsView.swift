@@ -28,7 +28,7 @@ struct SettingsView: View {
                     Button("Export Backup", systemImage: "square.and.arrow.up") { do { backup = BackupFile(data: try Backup.make(store.data)) } catch { store.failure = "Couldn't make the backup. \(error.localizedDescription)" } }
                     Button("Import Backup", systemImage: "square.and.arrow.down") { importing = true }
                 } header: { Text("Your data") } footer: { Text("Your data lives only on this iPhone, and deleting the app deletes it. Backups open in the web app too. They aren't encrypted, so keep them somewhere private.") }
-                Section { Text("This is an early version. Accounts, bills, friends, insights, goals, App Lock and Cloud Backup are still to come. What a backup holds for them is kept.").font(.footnote).foregroundStyle(.secondary) } footer: {
+                Section { Text("This is an early version. Accounts, bills, friends, insights, goals, App Lock and Cloud Backup are still to come. What a backup holds for them is kept.").font(.footnote).foregroundStyle(Look.second) } footer: {
                     Text("Kharchly \(version) made with Love and Claude").frame(maxWidth: .infinity).padding(.top, 10)
                 }
                 }

@@ -34,7 +34,7 @@ struct ExpenseView: View {
                 Spacer(minLength: 0)
                 AmountText(raw: raw, fresh: fresh)
                 Spacer(minLength: 0)
-                TextField("Note", text: $note, prompt: Text("What was it for?").foregroundStyle(.secondary)).accessibilityLabel("Note").multilineTextAlignment(.center).focused($typing).submitLabel(.done).frame(minHeight: 44)
+                TextField("Note", text: $note, prompt: Text("What was it for?").foregroundStyle(Look.second)).accessibilityLabel("Note").multilineTextAlignment(.center).focused($typing).submitLabel(.done).frame(minHeight: 44).contentShape(.rect).onTapGesture { typing = true }
                     .onChange(of: note) { if note.count > 80 { note = String(note.prefix(80)) } }
                 if !memories.isEmpty { suggestions(note.isEmpty ? Array(memories.prefix(3)) : memories) }
                 categories(chosen)
@@ -90,7 +90,7 @@ struct ExpenseView: View {
                 ForEach(list) { m in
                     let price = Money.inr(amount > 0 ? amount : m.amount), about = "\(store.data.category(m.categoryId).name), \(m.mode.short)"
                     Button { again(m) } label: {
-                        VStack(alignment: .leading, spacing: 0) { Text(m.note) + Text(" \(price)").bold(); Text(about).font(.caption).foregroundStyle(.secondary) }
+                        VStack(alignment: .leading, spacing: 0) { Text(m.note) + Text(" \(price)").bold(); Text(about).font(.caption).foregroundStyle(Look.second) }
                             .font(.subheadline).lineLimit(1).padding(.horizontal, 15).padding(.vertical, 7).background(.fill.tertiary, in: .rect(cornerRadius: 18))
                     }
                     .buttonStyle(.plain).accessibilityLabel("Add \(m.note), \(price), \(about)")
@@ -123,7 +123,7 @@ struct ExpenseView: View {
     private var pills: some View {
         HStack(spacing: 8) {
             Button { choosing = true } label: {
-                HStack(spacing: 5) { Text(Dates.day(Dates.today(when), today: store.today)); if hasTime { Text(when.formatted(date: .omitted, time: .shortened)).foregroundStyle(.secondary) } }.modifier(Pill())
+                HStack(spacing: 5) { Text(Dates.day(Dates.today(when), today: store.today)); if hasTime { Text(when.formatted(date: .omitted, time: .shortened)).foregroundStyle(Look.second) } }.modifier(Pill())
             }
             .buttonStyle(.plain).accessibilityLabel("Date and time").accessibilityValue(when.formatted(date: .long, time: hasTime ? .shortened : .omitted))
             .popover(isPresented: $choosing) {

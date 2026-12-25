@@ -61,7 +61,7 @@ struct WelcomeView: View {
             List {
                 Section { Button { importing = true } label: { Label("Import a Kharchly backup", systemImage: "square.and.arrow.down") } } footer: { Text("In the web app, open Settings and tap Export Backup. Save the file, then choose it here.") }
                 Section { Button { budgeting = true } label: { LabeledContent("Monthly budget", value: budget.map(Money.inr) ?? "Not set") }.foregroundStyle(.primary) } header: { Text("Or start fresh") } footer: { Text("The most you want to spend in a month, including rent and bills.") }
-                Section { Text("This is an early version. Keep your real expenses in the web app until this one has everything.").font(.subheadline).foregroundStyle(.secondary) }
+                Section { Text("This is an early version. Keep your real expenses in the web app until this one has everything.").font(.subheadline).foregroundStyle(Look.second) }
             }
             .kharchlyPage()
             .navigationTitle("Welcome to Kharchly")

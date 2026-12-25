@@ -41,20 +41,20 @@ struct HomeView: View {
     @ViewBuilder private func top(_ month: MonthKey, spent: Paise, budget: Paise?, safe: Budget.Safe?, current: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             if let safe {
-                Button { explaining = true } label: { HStack(spacing: 6) { Text("Safe to spend today"); Image(systemName: "info.circle") }.font(.subheadline.weight(.medium)).foregroundStyle(.secondary).frame(minHeight: 44) }.accessibilityHint("Shows how this is worked out").padding(.bottom, -10)
+                Button { explaining = true } label: { HStack(spacing: 6) { Text("Safe to spend today"); Image(systemName: "info.circle") }.font(.subheadline.weight(.medium)).foregroundStyle(Look.second).frame(minHeight: 44) }.accessibilityHint("Shows how this is worked out").padding(.bottom, -10)
                 BigAmount(amount: safe.perDay, danger: safe.available < 0)
-                Text(line(safe)).font(.subheadline).foregroundStyle(.secondary)
+                Text(line(safe)).font(.subheadline).foregroundStyle(Look.second)
                 Tube(whole: safe.budget, spent: safe.spent, held: safe.held, tint: safe.spent > safe.budget ? Look.danger : Look.accent).padding(.top, 8)
             } else {
-                Text("Spent in \(Dates.monthName(month))").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                Text("Spent in \(Dates.monthName(month))").font(.subheadline.weight(.medium)).foregroundStyle(Look.second)
                 BigAmount(amount: spent, danger: false)
                 if let budget {
-                    Text(budget >= spent ? "\(Money.inr(budget - spent)) left of your \(Money.inr(budget)) budget" : "\(Money.inr(spent - budget)) over your \(Money.inr(budget)) budget").font(.subheadline).foregroundStyle(.secondary)
+                    Text(budget >= spent ? "\(Money.inr(budget - spent)) left of your \(Money.inr(budget)) budget" : "\(Money.inr(spent - budget)) over your \(Money.inr(budget)) budget").font(.subheadline).foregroundStyle(Look.second)
                     Tube(whole: budget, spent: spent, tint: spent > budget ? Look.danger : Look.accent).padding(.top, 8)
                 } else if current {
-                    Text("Set a monthly budget to see how much you can safely spend each day.").font(.subheadline).foregroundStyle(.secondary)
+                    Text("Set a monthly budget to see how much you can safely spend each day.").font(.subheadline).foregroundStyle(Look.second)
                     MainButton(title: "Set Monthly Budget") { budgeting = true }.padding(.top, 8)
-                } else { Text("No budget was set for this month.").font(.subheadline).foregroundStyle(.secondary) }
+                } else { Text("No budget was set for this month.").font(.subheadline).foregroundStyle(Look.second) }
             }
         }
     }
@@ -73,7 +73,7 @@ struct HomeView: View {
                         IconBadge(icon: c.icon, color: c.color)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(b.rule.name).lineLimit(1)
-                            Text(late ? "Overdue since \(Dates.short(b.date, today: store.today))" : b.date == store.today ? "Due today" : "Due \(Dates.short(b.date, today: store.today))").font(.subheadline).foregroundStyle(late ? AnyShapeStyle(Look.danger) : AnyShapeStyle(.secondary))
+                            Text(late ? "Overdue since \(Dates.short(b.date, today: store.today))" : b.date == store.today ? "Due today" : "Due \(Dates.short(b.date, today: store.today))").font(.subheadline).foregroundStyle(late ? AnyShapeStyle(Look.danger) : AnyShapeStyle(Look.second))
                         }
                         Spacer(minLength: 8)
                         Text(Money.inr(b.rule.amount))
@@ -91,9 +91,9 @@ struct HomeView: View {
                 ForEach(list) { l in
                     Button { router.month = month; router.category = l.id; router.tab = .history } label: {
                         VStack(alignment: .leading, spacing: 7) {
-                            HStack { Text(l.category.name); Spacer(); Text("\(Money.inr(l.spent)) of \(Money.inr(l.limit))").font(.subheadline).foregroundStyle(.secondary) }
+                            HStack { Text(l.category.name); Spacer(); Text("\(Money.inr(l.spent)) of \(Money.inr(l.limit))").font(.subheadline).foregroundStyle(Look.second) }
                             Tube(whole: l.limit, spent: l.spent, tint: l.state == .over ? Look.danger : Look.amber)
-                            Text(l.left < 0 ? "\(Money.inr(-l.left)) over" : "\(Money.inr(l.left)) left").font(.subheadline).foregroundStyle(l.state == .over ? AnyShapeStyle(Look.danger) : AnyShapeStyle(.secondary))
+                            Text(l.left < 0 ? "\(Money.inr(-l.left)) over" : "\(Money.inr(l.left)) left").font(.subheadline).foregroundStyle(l.state == .over ? AnyShapeStyle(Look.danger) : AnyShapeStyle(Look.second))
                         }
                         .padding(.vertical, 10).contentShape(.rect)
                     }
@@ -121,7 +121,7 @@ struct BigAmount: View {
     var body: some View {
         let text = Money.inr(amount)
         HStack(alignment: .firstTextBaseline, spacing: 2) {
-            Text(text.prefix { !$0.isNumber }).font(.system(size: size * 0.5, weight: .medium)).foregroundStyle(.secondary)
+            Text(text.prefix { !$0.isNumber }).font(.system(size: size * 0.5, weight: .medium)).foregroundStyle(Look.second)
             Text(text.drop { !$0.isNumber }).font(.system(size: size, weight: .semibold)).tracking(-2).foregroundStyle(danger ? AnyShapeStyle(Look.danger) : AnyShapeStyle(.primary))
         }
         .lineLimit(1).minimumScaleFactor(0.4).accessibilityElement(children: .ignore).accessibilityLabel(text)
@@ -152,7 +152,7 @@ struct SpendChart: View {
         VStack(alignment: .leading, spacing: 10) {
             ViewThatFits(in: .horizontal) { HStack { head(at, now, old, against, previous) }; VStack(alignment: .leading) { head(at, now, old, against, previous) } }.font(.subheadline)
             Chart {
-                if against != nil { ForEach(old.indices, id: \.self) { i in LineMark(x: .value("Day", i + 1), y: .value("Spent", old[i]), series: .value("Month", "before")).foregroundStyle(.secondary).lineStyle(StrokeStyle(lineWidth: 1.2, dash: [2, 4])) } }
+                if against != nil { ForEach(old.indices, id: \.self) { i in LineMark(x: .value("Day", i + 1), y: .value("Spent", old[i]), series: .value("Month", "before")).foregroundStyle(Look.second).lineStyle(StrokeStyle(lineWidth: 1.2, dash: [2, 4])) } }
                 ForEach(now.indices, id: \.self) { i in
                     AreaMark(x: .value("Day", i + 1), y: .value("Spent", now[i])).foregroundStyle(LinearGradient(colors: [Look.accent.opacity(0.28), Look.accent.opacity(0.02)], startPoint: .top, endPoint: .bottom))
                     LineMark(x: .value("Day", i + 1), y: .value("Spent", now[i]), series: .value("Month", "now")).foregroundStyle(Look.accent).lineStyle(StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
@@ -171,11 +171,11 @@ struct SpendChart: View {
         if let at {
             Text("\(at) \(Dates.monthName(month).prefix(3))").fontWeight(.semibold)
             Spacer(minLength: 0)
-            HStack(spacing: 4) { Text(Money.inr(now[at - 1])).fontWeight(.semibold); if against != nil { Text("· \(name.prefix(3)) \(Money.inr(old[min(at, old.count) - 1]))").foregroundStyle(.secondary) } }
+            HStack(spacing: 4) { Text(Money.inr(now[at - 1])).fontWeight(.semibold); if against != nil { Text("· \(name.prefix(3)) \(Money.inr(old[min(at, old.count) - 1]))").foregroundStyle(Look.second) } }
         } else {
-            Text("Spending").foregroundStyle(.secondary)
+            Text("Spending").foregroundStyle(Look.second)
             Spacer(minLength: 0)
-            if let a = against { Text(a.now == a.before ? "Same as \(name)" : "\(Money.inr(abs(a.now - a.before))) \(a.now > a.before ? "more" : "less") than \(name)").foregroundStyle(.secondary) }
+            if let a = against { Text(a.now == a.before ? "Same as \(name)" : "\(Money.inr(abs(a.now - a.before))) \(a.now > a.before ? "more" : "less") than \(name)").foregroundStyle(Look.second) }
         }
     }
 }

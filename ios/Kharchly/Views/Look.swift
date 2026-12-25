@@ -6,6 +6,8 @@ enum Look {
     static let accent = Color(light: 0x5D60EF, dark: 0x818CF8)
     /// Text on the accent colour. White is too faint on the lighter purple of dark mode.
     static let onAccent = Color(light: 0xFFFFFF, dark: 0x0B0D11)
+    /// Quieter text. A little stronger than the system's own grey, which is faint on these backgrounds.
+    static let second = Color(light: 0x5F6772, dark: 0x98A2AF)
     static let amber = Color(light: 0xF9AE16, dark: 0xFBBF24)
     static let danger = Color(light: 0xC2321A, dark: 0xF87171)
     static let page = Color(light: 0xF8F9FA, dark: 0x0B0D11)
@@ -59,7 +61,7 @@ struct EntryRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(entry.note.isEmpty ? category.name : entry.note).lineLimit(1)
                 let detail = details(category, back)
-                if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
+                if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(Look.second).lineLimit(1) }
             }
             Spacer(minLength: 8)
             Text(Money.inr(entry.amount - back))
@@ -83,7 +85,7 @@ struct MainButton: View {
     var title: String
     var action: () -> Void
     var body: some View {
-        Button(action: action) { Text(title).fontWeight(.semibold).foregroundStyle(enabled ? AnyShapeStyle(Look.onAccent) : AnyShapeStyle(.secondary)).frame(maxWidth: .infinity, minHeight: 38) }.buttonStyle(.glassProminent)
+        Button(action: action) { Text(title).fontWeight(.semibold).foregroundStyle(enabled ? AnyShapeStyle(Look.onAccent) : AnyShapeStyle(Look.second)).frame(maxWidth: .infinity, minHeight: 38) }.buttonStyle(.glassProminent)
     }
 }
 
@@ -150,8 +152,8 @@ struct AmountText: View {
     @ScaledMetric(relativeTo: .largeTitle) private var size = 64
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text("₹").font(.system(size: size * 0.55, weight: .medium)).foregroundStyle(.secondary)
-            Text(Money.shown(raw)).font(.system(size: size, weight: .semibold)).tracking(-1.5).foregroundStyle(raw.isEmpty ? .tertiary : .primary)
+            Text("₹").font(.system(size: size * 0.55, weight: .medium)).foregroundStyle(Look.second)
+            Text(Money.shown(raw)).font(.system(size: size, weight: .semibold)).tracking(-1.5).foregroundStyle(raw.isEmpty ? AnyShapeStyle(Look.second.opacity(0.7)) : AnyShapeStyle(.primary))
         }
         .lineLimit(1).minimumScaleFactor(0.4).padding(.horizontal, 14).background(.fill.tertiary.opacity(fresh ? 1 : 0), in: .rect(cornerRadius: 20))
         .accessibilityElement(children: .ignore).accessibilityLabel("Amount").accessibilityValue(Money.inr(Money.paise(raw)))
@@ -171,7 +173,7 @@ struct AmountSheet: View {
         NavigationStack {
             VStack(spacing: 14) {
                 AmountText(raw: raw, fresh: fresh).padding(.top, 8)
-                Text(hint).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text(hint).font(.footnote).foregroundStyle(Look.second).multilineTextAlignment(.center)
                 Keypad(raw: $raw, fresh: $fresh)
                 MainButton(title: action(amount)) { save(amount); dismiss() }.disabled(amount == 0 && !allowZero)
             }
