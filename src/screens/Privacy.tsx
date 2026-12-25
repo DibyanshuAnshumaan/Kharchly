@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { HAS_CLOUD } from '../lib/autobackup.ts';
+import { DEVICE } from '../lib/device.ts';
 import { Group } from '../ui/List.tsx';
 import { Page } from '../ui/Page.tsx';
 import { useBack } from '../ui/nav.ts';
@@ -10,14 +11,14 @@ const Part = ({ title, children }: { title: string; children: ReactNode }) => <G
 export function Privacy() {
   return (
     <Page title="Your Data" back={useBack()}>
-      <Part title="On your iPhone">
-        <p>Everything you enter is kept on this iPhone. Kharchly has no accounts, ads, trackers or analytics.</p>
+      <Part title={`On your ${DEVICE}`}>
+        <p>Everything you enter is kept on this {DEVICE}. Kharchly has no accounts, ads, trackers or analytics.</p>
         <p>Files you export, such as a backup or an Excel sheet, aren't encrypted. Keep them somewhere private.</p>
       </Part>
       {HAS_CLOUD && (
         <>
           <Part title="Cloud Backup, if you turn it on">
-            <p>Your data is encrypted on this iPhone, with a key made from your recovery code. Only the encrypted copy is sent. The code and the key never leave this iPhone unless you copy the code yourself.</p>
+            <p>Your data is encrypted on this {DEVICE}, with a key made from your recovery code. Only the encrypted copy is sent. The code and the key never leave this {DEVICE} unless you copy the code yourself.</p>
             <p>Nobody else can read a backup, including the maker of Kharchly and Cloudflare, the company whose servers store it. That also means nobody can help if you lose the code.</p>
             <p>The code that does all this is public on GitHub, so anyone can check it.</p>
           </Part>

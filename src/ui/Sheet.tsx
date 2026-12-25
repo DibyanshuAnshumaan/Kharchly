@@ -4,7 +4,6 @@ import { createContext, useCallback, useContext, useId, useLayoutEffect, useRef,
 const CloseContext = createContext<() => void>(() => {});
 /** Slides the surrounding sheet away. */
 export const useCloseSheet = () => useContext(CloseContext);
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // While a sheet is open the page behind stays still.
 let open = 0;
@@ -12,6 +11,22 @@ function setOpen(by: number) {
   open += by;
   document.documentElement.classList.toggle('locked', open > 0);
 }
+
+// Android's Back button closes a dialog by itself in newer browsers (Chrome 126, Samsung Internet 28, Firefox 149).
+// In older ones Back would leave the page behind the sheet, so there every sheet puts one extra step into the history for Back to use up.
+const stack: (() => void)[] = [];
+const helpBack = document.documentElement.dataset.os === 'android' && !('CloseWatcher' in window);
+let onStep = false;
+const addStep = () => { if (helpBack && !onStep) { onStep = true; history.pushState({ ...history.state, step: true }, ''); } };
+if (helpBack) addEventListener('popstate', () => {
+  const was = onStep;
+  onStep = history.state?.step === true;
+  if (!was || onStep) return;
+  const top = stack.at(-1);
+  if (!top) { history.back(); return; } // a step left over from a sheet that was closed another way
+  if (stack.length > 1) addStep();
+  top();
+});
 
 function useDialog(onClosed: () => void) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -22,10 +37,15 @@ function useDialog(onClosed: () => void) {
     const before = document.activeElement as HTMLElement | null;
     d.showModal();
     setOpen(1);
+    const onBack = () => close();
+    stack.push(onBack); addStep();
+    // The browser may close a dialog without asking first, for example after two quick presses of Back.
+    let gone = false;
+    d.addEventListener('close', () => { if (gone || closing.current) return; closing.current = true; setOpen(-1); onClosed(); });
     panel.current?.focus({ preventScroll: true }); // never pops the keyboard up by itself
     // Draw it below the screen first, then let it slide in.
     let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => d.setAttribute('data-open', '')); });
-    return () => { cancelAnimationFrame(frame); if (d.open) d.close(); if (!closing.current) setOpen(-1); before?.focus?.({ preventScroll: true }); };
+    return () => { gone = true; stack.splice(stack.indexOf(onBack), 1); cancelAnimationFrame(frame); if (d.open) d.close(); if (!closing.current) setOpen(-1); before?.focus?.({ preventScroll: true }); };
   }, []);
   const close = useCallback(() => {
     if (closing.current) return;
@@ -34,7 +54,7 @@ function useDialog(onClosed: () => void) {
     if (typing?.matches?.('input, textarea')) typing.blur();
     ref.current?.setAttribute('data-closing', '');
     setOpen(-1);
-    window.setTimeout(onClosed, still() ? 10 : 210);
+    window.setTimeout(onClosed, matchMedia('(prefers-reduced-motion: reduce)').matches ? 10 : 210);
   }, []);
   return { ref, panel, close };
 }

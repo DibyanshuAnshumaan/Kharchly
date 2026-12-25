@@ -1,12 +1,13 @@
 import { isClockTime, isISODate } from './dates.ts';
-import { defaultSettings } from './defaults.ts';
+import { defaultPhone, defaultSettings } from './defaults.ts';
+import { cleanHome, HEROES } from './home.ts';
 import { upEntry } from './upgrade.ts';
-import { COLORS, EVERY, KINDS, MODES, type Account, type AccountKind, type CardInfo, type Category, type Color, type Data, type Entry, type Every, type Flow, type FromMonth, type Goal, type Link, type Mode, type Opening, type Person, type Recurring, type RepeatUnit, type Schedule, type Share } from './types.ts';
+import { ACCENTS, COLORS, EVERY, KINDS, MODES, type Account, type AccountKind, type CardInfo, type Category, type Color, type Data, type Entry, type Every, type Flow, type FromMonth, type Goal, type Link, type Mode, type Opening, type Person, type Recurring, type RepeatUnit, type Schedule, type Share } from './types.ts';
 
 export const BACKUP_VERSION = 4; // 2 added balances, limits, money in and linked bills. 3 added friends and account types. 4 added what friends paid, and card details. Older files still import.
 
-/** The lock and the recovery code belong to this phone, so they stay out of every backup. */
-const shared = (data: Data): Data => ({ ...data, settings: { ...data.settings, lock: null, cloud: null } });
+/** The lock, the recovery code, and what suits only this phone stay out of every backup. */
+const shared = (data: Data): Data => ({ ...data, settings: { ...data.settings, lock: null, cloud: null, phone: defaultPhone() } });
 const file = (data: Data, now: Date) => ({ app: 'kharchly', version: BACKUP_VERSION, exportedAt: now.toISOString(), data: shared(data) });
 export const makeBackup = (data: Data, now = new Date()): string => JSON.stringify(file(data, now), null, 2);
 /** The same for Cloud Backup, along with how often it runs, so a new phone carries on the same way. */
@@ -114,6 +115,7 @@ export function parseBackup(text: string): ParsedBackup {
           ...base, budgets, cashOpening: opening(s['cashOpening'], 'cash balance'), holdBills: s['holdBills'] !== false, openToAdd: s['openToAdd'] === true,
           lastMode: MODES.find((m) => m.id === s['lastMode'])?.id ?? 'upi',
           lastAccount: { upi: orNull(last['upi']), card: orNull(last['card']), credit: orNull(last['credit']), net: orNull(last['net']) },
+          remember: s['remember'] !== false, accent: ACCENTS.find((a) => a.id === s['accent'])?.id ?? 'indigo', clock: s['clock'] === '12' ? '12' : '24', home: cleanHome(s['home']), hero: HEROES.find((h) => h.id === s['hero'])?.id ?? 'safe',
           theme: s['theme'] === 'light' || s['theme'] === 'dark' ? s['theme'] : 'system', onboarded: true,
           lastBackupAt: typeof s['lastBackupAt'] === 'number' ? s['lastBackupAt'] : null,
         },

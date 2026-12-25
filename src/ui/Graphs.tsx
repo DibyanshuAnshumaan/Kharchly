@@ -24,7 +24,7 @@ export function Ring({ slices, total, label }: { slices: Slice[]; total: Paise; 
   const text = shortText(on ? on.amount : total);
   let from = 0;
   return (
-    <div className="relative mx-auto mt-1 mb-7 w-[236px]">
+    <div className="relative mx-auto mt-1 mb-7 w-[min(13.9rem,80vw)]">
       <svg viewBox="0 0 160 160" role="img" aria-label={`Spending by category: ${slices.map((s) => `${nameOf(s)} ${Math.round(s.share * 100)}%`).join(', ')}`} className="block w-full overflow-visible">
         {slices.map((s, i) => {
           const start = from; from += s.share;
@@ -42,7 +42,7 @@ export function Ring({ slices, total, label }: { slices: Slice[]; total: Paise; 
         })}
       </svg>
       <div aria-live="polite" className="pointer-events-none absolute inset-0 m-auto flex size-[66%] flex-col items-center justify-center text-center">
-        <span className="line-clamp-1 max-w-full text-sub text-second">{on ? nameOf(on) : label}</span>
+        <span className="line-clamp-2 max-w-full text-sub text-second">{on ? nameOf(on) : label}</span>
         <span className={`font-semibold tracking-[-0.04em] tabular-nums ${text.length > 9 ? 'text-[1.6rem]' : 'text-[2.1rem]'}`}>{text}</span>
       </div>
     </div>

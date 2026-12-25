@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { IoBackspaceOutline, IoClose, IoFingerPrint, IoScan } from 'react-icons/io5';
+import { ANDROID, DEVICE } from '../lib/device.ts';
 import { addPasskey, hasBiometrics, isPin, makePin, noteTry, PIN_LENGTH, readTries, usePasskey } from '../lib/lock.ts';
 import { eraseAll, patchSettings, useStore } from '../lib/store.ts';
 import type { Lock, PinHash } from '../lib/types.ts';
@@ -90,7 +91,7 @@ export function LockScreen({ lock, onOpen, onCancel }: { lock: Lock; onOpen: () 
     return false;
   };
   const erase = async () => {
-    if (!(await askConfirm({ title: 'Erase Kharchly?', confirm: 'Erase', danger: true, message: "There's no way to recover a PIN. This deletes every expense, account, goal and setting on this iPhone. Then you can restore a backup, if you saved a recovery code or an exported file." }))) return;
+    if (!(await askConfirm({ title: 'Erase Kharchly?', confirm: 'Erase', danger: true, message: `There's no way to recover a PIN. This deletes every expense, account, goal and setting on this ${DEVICE}. Then you can restore a backup, if you saved a recovery code or an exported file.` }))) return;
     await eraseAll();
     noteTry(true);
     location.replace(location.pathname);
@@ -132,7 +133,7 @@ export function LockPage() {
   const bio = async (on: boolean) => {
     if (!on) { void save({ passkey: null }); return; }
     const id = await addPasskey();
-    if (!id) { void askConfirm({ title: `${BIO} isn't on`, message: `Your phone didn't confirm it. On an iPhone, this needs iCloud Keychain turned on. You can use a PIN instead.`, confirm: 'OK', only: true }); return; }
+    if (!id) { void askConfirm({ title: `${BIO} isn't on`, message: `Your ${DEVICE} didn't confirm it. ${ANDROID ? 'On Android, this needs a screen lock and a Google account.' : 'On an iPhone, this needs iCloud Keychain turned on.'} You can use a PIN instead.`, confirm: 'OK', only: true }); return; }
     // Prove it opens before relying on it, so nobody is locked out by a passkey that doesn't work here.
     // The question also gives the phone the tap it wants before it shows the check.
     if (!(await askConfirm({ title: `Check ${BIO} once`, message: 'This makes sure it can open Kharchly.', confirm: 'Check' }))) return;

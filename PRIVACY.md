@@ -2,15 +2,15 @@
 
 *Last changed 25 December 2026. The app shows the same text under Settings, How your data is handled.*
 
-## On your iPhone
+## On your phone
 
-Everything you enter is kept on your iPhone. Kharchly has no accounts, ads, trackers or analytics.
+Everything you enter is kept on your phone. Kharchly has no accounts, ads, trackers or analytics.
 
 Files you export, such as a backup or an Excel sheet, aren't encrypted. Keep them somewhere private.
 
 ## Cloud Backup, if you turn it on
 
-Your data is encrypted on your iPhone, with a key made from your recovery code. Only the encrypted copy is sent. The code and the key never leave your iPhone unless you copy the code yourself.
+Your data is encrypted on your phone, with a key made from your recovery code. Only the encrypted copy is sent. The code and the key never leave your phone unless you copy the code yourself.
 
 Nobody else can read a backup, including the maker of Kharchly and Cloudflare, the company whose servers store it. That also means nobody can help if you lose the code.
 

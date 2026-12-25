@@ -9,7 +9,7 @@ import { repeatLabel } from '../lib/recurring.ts';
 import { recall, type Memory } from '../lib/remember.ts';
 import { deleteEntry, saveExpense, useStore } from '../lib/store.ts';
 import { canPay, MODES, type Data, type Entry, type Mode, type Person, type Recurring } from '../lib/types.ts';
-import { AmountDisplay, AmountPad, useAmount, useTypedKeys } from '../ui/AmountPad.tsx';
+import { AmountDisplay, AmountPad, Fields, Keys, PAD_FORM, useAmount, useTypedKeys } from '../ui/AmountPad.tsx';
 import { BigButton, StateLabel } from '../ui/List.tsx';
 import { CategoryPicker, PaymentPicker, WhenPill } from '../ui/Pickers.tsx';
 import { askChoice, DoneButton, RoundButton, Sheet, SheetBody, useCloseSheet } from '../ui/Sheet.tsx';
@@ -60,7 +60,7 @@ function ExpenseForm({ entry, bill, friends }: { entry: Entry | undefined; bill:
   // Past expenses to add again with one tap. A name typed in full also brings its category along.
   const { active } = useCategories();
   const known = (id: string) => active.some((c) => c.id === id);
-  const remembers = !entry && !bill && !paidBy && !split.people.length;
+  const remembers = settings.remember && !entry && !bill && !paidBy && !split.people.length;
   const memories = useMemo(() => (remembers ? recall(data.entries, note, { date: when.date, time: when.time ?? clockTime() }, (e) => known(e.categoryId)) : []), [remembers, note, data.entries, data.categories]);
   const any = useMemo(() => remembers && data.entries.some((e) => e.note && !e.recurringId), [remembers, data.entries]);
   const exact = note.trim() ? memories.find((m) => m.key === words(note)) : undefined;
@@ -101,12 +101,13 @@ function ExpenseForm({ entry, bill, friends }: { entry: Entry | undefined; bill:
   const splitText = paidBy ? `${nameOf(paidBy)} paid${amount ? `, you owe ${formatINR(amount)}` : ''}` : !names.length ? 'Split' : shares === null || !amount ? `Split with ${names.length === 1 ? names[0] : names.length}` : `${names.length === 1 ? `${names[0]} owes` : `${names.length} friends owe`} ${formatINR(shares.reduce((n, x) => n + x.amount, 0))}`;
 
   return (
-    <div ref={inside} className="flex min-h-0 flex-1 flex-col justify-between gap-1 overflow-y-auto short:gap-0.5 overscroll-contain px-4 pb-[max(12px,calc(env(safe-area-inset-bottom)-6px))]">
+    <div ref={inside} className={`flex min-h-0 flex-1 flex-col justify-between gap-1 overflow-y-auto short:gap-0.5 overscroll-contain px-4 pb-[max(12px,calc(env(safe-area-inset-bottom)-6px))] ${PAD_FORM}`}>
+      <Fields>
       <div className="flex min-h-[68px] flex-1 items-end justify-center short:min-h-[44px]"><AmountDisplay raw={raw} untouched={untouched} /></div>
       <input type="text" value={note} onChange={(e: any) => setNote(e.target.value)} placeholder="What was it for?" aria-label="Note" maxLength={80} enterKeyHint="done" autoComplete="off"
         onKeyDown={(e: any) => { if (e.key === 'Enter') e.target.blur(); }}
         className="h-11 w-full shrink-0 rounded-full bg-transparent px-4 text-center text-body outline-none" />
-      {any && <div className="shrink-0"><Memories list={note.trim() ? memories : memories.slice(0, 3)} priceOf={priceOf} onPick={(m) => void save(m)} /></div>}
+      {any && <div className={`shrink-0 ${note.trim() ? '' : 'tiny:hidden'}`}><Memories list={note.trim() ? memories : memories.slice(0, 3)} priceOf={priceOf} onPick={(m) => void save(m)} /></div>}
       <div className="mt-3 shrink-0 short:mt-1"><CategoryPicker value={category} onChange={setCategoryId} /></div>
       <div className="no-bar -mx-4 mt-2 shrink-0 overflow-x-auto px-4 short:mt-0">
         <div className="mx-auto flex w-max gap-2">
@@ -116,10 +117,12 @@ function ExpenseForm({ entry, bill, friends }: { entry: Entry | undefined; bill:
           {canLink && <Tag on={!!rule} onClick={() => setChoosing(true)}>{rule ? `${rule.name}, ${target ? targetText(target, today) : 'paid with this'}` : 'Link a bill'}</Tag>}
         </div>
       </div>
+      </Fields><Keys>
       <AmountPad press={press} clear={clear} className="max-h-[270px] min-h-[188px] flex-[3]" />
-      <div className="pt-1.5">
+      <div className="sticky bottom-0 bg-bg pt-1.5">
         <BigButton disabled={!ready} onClick={() => void save()}>{amount === 0 ? (paidBy ? 'Enter your share' : 'Enter an amount') : !category ? 'Choose a category' : shares === null ? 'Check the split' : `Save ${formatINR(amount)}`}</BigButton>
       </div>
+      </Keys>
       {paying && <PaymentSheet mode={pay.mode} accountId={pay.accountId} onChange={choosePay} onClose={() => setPaying(false)} />}
       {splitting && <SplitSheet amount={amount} split={split} paidBy={paidBy} added={newPeople} onChange={(s, by, p) => { setSplit(s); setPaidBy(by); setNewPeople(p); }} onClose={() => setSplitting(false)} />}
       {choosing && <LinkSheet value={rule?.id ?? null} date={when.date} except={entry?.id} onChange={setChoice} onClose={() => setChoosing(false)} />}

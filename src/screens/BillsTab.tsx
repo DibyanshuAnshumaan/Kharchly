@@ -98,12 +98,12 @@ function Calendar({ month, today, items, day, onDay }: { month: MonthKey; today:
         {Array.from({ length: before }, (_, i) => <span key={i} />)}
         {Array.from({ length: daysInMonth(y, m) }, (_, i) => {
           const date = makeISO(y, m, i + 1), here = items.filter((d) => d.date === date), isToday = date === today;
-          const number = <span className={`flex size-[27px] items-center justify-center rounded-full tabular-nums ${isToday ? 'bg-label font-semibold text-bg' : here.length ? '' : 'text-second'}`}>{i + 1}</span>;
+          const number = <span className={`flex size-[1.6rem] items-center justify-center rounded-full tabular-nums ${isToday ? 'bg-label font-semibold text-bg' : here.length ? '' : 'text-second'}`}>{i + 1}</span>;
           const first = here.find((h) => h.part === 'overdue') ?? here.find((h) => h.part === 'upcoming') ?? here[0];
-          if (!first) return <span key={date} aria-current={isToday ? 'date' : undefined} className="flex h-[50px] flex-col items-center pt-0.5">{number}</span>;
+          if (!first) return <span key={date} aria-current={isToday ? 'date' : undefined} className="flex h-[calc(1.6rem+23px)] flex-col items-center pt-0.5">{number}</span>;
           return (
             <button key={date} type="button" aria-pressed={date === day} onClick={() => onDay(date)} aria-label={`${dayLabel(date, today)}: ${here.map((h) => `${h.name}, ${h.part}`).join('; ')}`}
-              className={`mx-auto flex h-[50px] w-full max-w-[52px] flex-col items-center rounded-[16px] pt-0.5 transition-colors active:bg-fill ${date === day ? 'bg-fill' : ''}`}>
+              className={`mx-auto flex h-[calc(1.6rem+23px)] w-full max-w-[52px] flex-col items-center rounded-[16px] pt-0.5 transition-colors active:bg-fill ${date === day ? 'bg-fill' : ''}`}>
               {number}<span className={`text-[16px] ${COLOR[first.part]}`}>{first.part === 'paid' ? <IoCheckmark aria-hidden /> : <Glyph name={first.icon} />}</span>
             </button>
           );
@@ -120,7 +120,7 @@ const BillRow = ({ item: d }: { item: Item }) => (
   <div className="relative flex min-h-[62px] items-center gap-1 pr-4 not-last:after:absolute not-last:after:right-4 not-last:after:bottom-0 not-last:after:left-[66px] not-last:after:h-px not-last:after:origin-bottom not-last:after:scale-y-50 not-last:after:bg-line">
     <button type="button" onClick={d.open} className="flex min-h-[62px] min-w-0 flex-1 items-center gap-3 pl-4 text-left active:opacity-60">
       {d.well}
-      <span className="min-w-0 flex-1"><span className="block truncate">{d.name}</span><span className={`block truncate text-sub ${d.part === 'overdue' ? 'text-danger' : d.today ? 'text-warn' : 'text-second'}`}>{d.detail}</span></span>
+      <span className="min-w-0 flex-1"><span className="block truncate">{d.name}</span><span className={`block text-sub ${d.part === 'overdue' ? 'text-danger' : d.today ? 'text-warn' : 'text-second'}`}>{d.detail}</span></span>
       {d.amount !== null && <span className="tabular-nums">{formatINR(d.amount)}</span>}
     </button>
     {d.pay}

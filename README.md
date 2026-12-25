@@ -2,7 +2,7 @@
 
 # Kharchly
 
-A private expense tracker for iPhone that works offline and feels like a native app. No login and no ads. Everything you enter stays on your own phone, unless you turn on Cloud Backup, which is encrypted before it leaves.
+A private expense tracker for iPhone and Android that works offline and feels like a native app. No login and no ads. Everything you enter stays on your own phone, unless you turn on Cloud Backup, which is encrypted before it leaves.
 
 **Try it live:** https://dibyanshuanshumaan.github.io/Kharchly/
 
@@ -25,11 +25,14 @@ A private expense tracker for iPhone that works offline and feels like a native 
 - **Monthly summary:** total spent, budget left and spending by category
 - **History:** search every expense, tap to edit, swipe to delete, with undo
 - **Savings goals:** a target, a progress bar, and money added or withdrawn
-- **App lock:** Face ID or Touch ID, a PIN, or both
+- **App lock:** Face ID, Touch ID or a fingerprint, a PIN, or both
 - **Cloud Backup:** an encrypted copy online, made daily, weekly or every 14 days. No account: a recovery code brings everything back on a new phone
 - **Excel export:** any month or year as a spreadsheet, with live totals by category, payment mode and month
 - **Backup file:** export and import everything as one JSON file
-- **iPhone details:** a Liquid Glass look with a bottom bar you can slide along, light, dark or automatic colours, Text Size support, and Indian number format (₹1,23,456)
+- **Yours to arrange:** choose what Home shows and in which order, the number at its top, a colour, text size, 12 or 24-hour clock, and light, dark or automatic
+- **Quick on any phone:** a Liquid Glass look with a bottom bar you can slide along. On a phone that can't keep up, the app notices and switches to lighter effects by itself
+- **Fits every screen:** small phones, large text, phones held sideways, foldables and tablets
+- **Indian number format:** ₹1,23,456
 
 ## How it works
 
@@ -51,13 +54,18 @@ A private expense tracker for iPhone that works offline and feels like a native 
 | Locking a web app | A passkey asks for Face ID, or a PIN is checked against a salted PBKDF2 hash, with a growing wait after wrong tries |
 | Backing up online without anyone being able to read it | A 130-bit recovery code is made on the phone. HKDF turns it into three separate keys, and each backup is compressed and sealed with AES-256-GCM before it's sent. The server gets the address and a proof of ownership, never the key |
 | Backing up when iPhones don't run web apps in the background | The app checks when it opens, counts in calendar days, and sends only if something has changed |
+| Glass effects stuttering on cheaper phones | The app compares how evenly pictures arrive during its first movements with how fast the screen runs at rest. After three stutters it turns the blur off, and says so |
+| Android's Back button leaving the page behind an open sheet | Newer browsers close the sheet themselves. For older ones, each sheet adds one step to the history for Back to use up |
+| Thousands of expenses in one list | Only the first screenful is drawn at once, and more as the end comes near. Search words are prepared once, not on every letter |
 | No internet connection | A service worker keeps a full copy of the app on the phone |
 
 **Built with:** React, TypeScript, Tailwind CSS, IndexedDB, Web Crypto, esbuild, Cloudflare Workers and D1
 
-## Install it on an iPhone
+## Install it
 
-Open https://dibyanshuanshumaan.github.io/Kharchly/ in Safari, tap **Share**, then **Add to Home Screen**.
+**iPhone:** open https://dibyanshuanshumaan.github.io/Kharchly/ in Safari, tap **Share**, then **Add to Home Screen**.
+
+**Android:** open the same address in Chrome, tap **⋮**, then **Add to Home screen** or **Install app**. It needs Chrome 111 or later, which runs on Android 7 and up.
 
 ## How it's built
 

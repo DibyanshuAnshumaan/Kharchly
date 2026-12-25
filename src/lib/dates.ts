@@ -22,6 +22,15 @@ export function isISODate(v: unknown): v is ISODate {
 
 /** Clock time on this phone, 'HH:MM'. */
 export const clockTime = (now: Date = new Date()): string => `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+let twelve = false;
+/** The clock the person chose. The store sets it before every redraw. */
+export const showTimesIn = (clock: '24' | '12'): void => { twelve = clock === '12'; };
+/** 'HH:MM' as the person reads it: 20:32, or 8:32 pm. */
+export function timeText(t: string): string {
+  if (!twelve) return t;
+  const h = Number(t.slice(0, 2));
+  return `${h % 12 || 12}${t.slice(2)} ${h < 12 ? 'am' : 'pm'}`;
+}
 export const isClockTime = (v: unknown): v is string => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 
 /** Today on this phone's own calendar. */

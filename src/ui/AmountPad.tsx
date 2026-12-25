@@ -1,5 +1,6 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { IoBackspaceOutline } from 'react-icons/io5';
+import { buzz } from './buzz.ts';
 import { formatTyped, paiseToTyped, pressKey, typedToPaise, type PadKey, type Paise } from '../lib/money.ts';
 
 const KEYS: PadKey[] = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'];
@@ -50,6 +51,11 @@ export function AmountDisplay({ raw, untouched }: { raw: string; untouched: bool
   );
 }
 
+/** What is filled in, and the pad with its button. One under the other, or side by side on a phone held sideways. */
+export const Fields = ({ children }: { children: ReactNode }) => <div className="contents side:flex side:min-h-0 side:min-w-0 side:flex-1 side:flex-col side:overflow-x-hidden side:overflow-y-auto side:px-4">{children}</div>;
+export const Keys = ({ children }: { children: ReactNode }) => <div className="contents side:flex side:w-[44%] side:shrink-0 side:flex-col side:justify-center">{children}</div>;
+export const PAD_FORM = 'side:flex-row side:gap-1 side:pl-0';
+
 export const AmountPad = memo(({ press, clear, className = '' }: { press: (k: PadKey) => void; clear: () => void; className?: string }) => (
   <div className={`grid touch-manipulation grid-cols-3 grid-rows-4 gap-1 ${className}`}>
     {KEYS.map((k) => <PadButton key={k} k={k} press={press} clear={clear} />)}
@@ -62,7 +68,7 @@ function PadButton({ k, press, clear }: { k: PadKey; press: (k: PadKey) => void;
   const stop = () => clearTimeout(hold.current);
   return (
     <button type="button" aria-label={k === 'back' ? 'Delete digit' : k === '.' ? 'Decimal point' : k}
-      onPointerDown={(e: any) => { if (e.button !== 0) return; press(k); if (k === 'back') hold.current = window.setTimeout(clear, 500); }}
+      onPointerDown={(e: any) => { if (e.button !== 0) return; press(k); buzz(); if (k === 'back') hold.current = window.setTimeout(clear, 500); }}
       onPointerUp={stop} onPointerCancel={stop} onPointerLeave={stop}
       onClick={(e: any) => { if (e.detail === 0) press(k); }}
       className={`flex min-h-11 touch-manipulation items-center justify-center rounded-full text-[28px] active:bg-fill2 ${k === 'back' ? 'text-second' : ''}`}>

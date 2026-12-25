@@ -1,4 +1,4 @@
-import { shortDate } from '../lib/dates.ts';
+import { shortDate, timeText } from '../lib/dates.ts';
 import { useCategories } from '../lib/look.ts';
 import { formatINR } from '../lib/money.ts';
 import { paidBack } from '../lib/people.ts';
@@ -15,7 +15,7 @@ export function EntryRow({ entry, full, dated }: { entry: Entry; full?: boolean;
   const data = useData();
   const back = full ? 0 : paidBack(data).get(entry.id) ?? 0;
   const details = [
-    entry.note && entry.note.toLowerCase() !== category.name.toLowerCase() ? category.name : null, dated ? shortDate(entry.date, entry.date) : entry.time,
+    entry.note && entry.note.toLowerCase() !== category.name.toLowerCase() ? category.name : null, dated ? shortDate(entry.date, entry.date) : entry.time && timeText(entry.time),
     entry.paidBy ? `${data.people.find((p) => p.id === entry.paidBy)?.name ?? 'A friend'} paid` : null, back ? `${formatINR(back)} back` : entry.shares.length ? 'Split' : null,
   ].filter(Boolean).join(' · ');
   return (

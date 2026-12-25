@@ -1,6 +1,6 @@
 import { memo, useState } from 'react';
 import { IoAdd, IoCalendarOutline } from 'react-icons/io5';
-import { clockTime, dayLabel, isClockTime, isISODate, type ISODate } from '../lib/dates.ts';
+import { clockTime, dayLabel, isClockTime, isISODate, timeText, type ISODate } from '../lib/dates.ts';
 import { bgOf, useAccounts, useCategories } from '../lib/look.ts';
 import { useStore } from '../lib/store.ts';
 import { canPay, MODES, type Mode, type Place } from '../lib/types.ts';
@@ -69,7 +69,7 @@ export const PaymentPicker = memo(({ mode, accountId, onChange }: { mode: Mode; 
   );
 });
 
-/** Opens the iPhone's own date picker. */
+/** Opens the phone's own date picker. */
 export function DatePill({ value, max, onChange, label = 'Date', format }: { value: ISODate; max?: ISODate; onChange: (d: ISODate) => void; label?: string; format?: (d: ISODate) => string }) {
   const { today } = useStore();
   return (
@@ -83,12 +83,12 @@ export function DatePill({ value, max, onChange, label = 'Date', format }: { val
   );
 }
 
-/** Date and time together, in the iPhone's own picker. Nothing later than now. */
+/** Date and time together, in the phone's own picker. Nothing later than now. */
 export function WhenPill({ date, time, small, onChange }: { date: ISODate; time: string | null; /** As tall as the other small pills beside it. */ small?: boolean; onChange: (date: ISODate, time: string) => void }) {
   const { today } = useStore();
   return (
     <span className="relative flex min-h-11 shrink-0 items-center overflow-hidden rounded-full has-focus-visible:outline-3 has-focus-visible:outline-tint">
-      <span className={`flex items-center rounded-full bg-fill text-sub ${small ? 'h-[34px] px-3.5' : 'h-11 px-4'}`}>{dayLabel(date, today)}{time && <span className="ml-1.5 text-second tabular-nums">{time}</span>}</span>
+      <span className={`flex items-center rounded-full bg-fill text-sub ${small ? 'h-[34px] px-3.5' : 'h-11 px-4'}`}>{dayLabel(date, today)}{time && <span className="ml-1.5 text-second tabular-nums">{timeText(time)}</span>}</span>
       <input type="datetime-local" aria-label="Date and time" value={`${date}T${time ?? '12:00'}`} max={`${today}T23:59`} required
         onClick={(e: any) => { if (matchMedia('(pointer: fine)').matches) try { e.currentTarget.showPicker?.(); } catch { /* not allowed here: type it instead */ } }}
         onChange={(e: any) => {

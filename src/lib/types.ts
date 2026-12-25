@@ -1,4 +1,5 @@
 import type { ISODate, MonthKey } from './dates.ts';
+import type { Hero, HomeRow } from './home.ts';
 import type { Paise } from './money.ts';
 
 export type Mode = 'upi' | 'cash' | 'card' | 'credit' | 'net';
@@ -82,6 +83,13 @@ export interface GoalMove { id: string; amount: Paise; date: ISODate; createdAt:
 export interface Goal { id: string; name: string; target: Paise; icon: string; color: Color; createdAt: number; moves: GoalMove[] }
 
 export type Theme = 'system' | 'light' | 'dark';
+/** The colour of buttons, links and graphs. */
+export type Accent = 'indigo' | 'blue' | 'teal' | 'rose' | 'graphite';
+export const ACCENTS: { id: Accent; label: string }[] = [{ id: 'indigo', label: 'Indigo' }, { id: 'blue', label: 'Blue' }, { id: 'teal', label: 'Teal' }, { id: 'rose', label: 'Rose' }, { id: 'graphite', label: 'Graphite' }];
+export type TextSize = 'small' | 'standard' | 'large' | 'larger';
+export type Effects = 'auto' | 'full' | 'light';
+/** What suits this phone and nobody's next one, so it stays out of backups. */
+export interface Phone { effects: Effects; text: TextSize; /** A short buzz on number keys. Android only. */ buzz: boolean }
 export interface PinHash { salt: string; hash: string; rounds: number }
 /** Hides the app until the person unlocks it. `after` is how many seconds it can be away before it locks. */
 export interface Lock { pin: PinHash | null; passkey: string | null; after: number }
@@ -104,7 +112,11 @@ export interface Settings {
   cashOpening: Opening | null;
   holdBills: boolean; openToAdd: boolean;
   lastMode: Mode; lastAccount: Record<Exclude<Mode, 'cash'>, string | null>;
-  theme: Theme; lock: Lock | null; cloud: Cloud | null;
+  /** Offers past expenses in Quick Add. */
+  remember: boolean;
+  theme: Theme; accent: Accent; clock: '24' | '12';
+  home: HomeRow[]; hero: Hero;
+  phone: Phone; lock: Lock | null; cloud: Cloud | null;
   onboarded: boolean; lastBackupAt: number | null;
 }
 

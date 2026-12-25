@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react';
 import { IoArrowDown, IoArrowUp, IoSwapHorizontal, IoTrashOutline } from 'react-icons/io5';
 import { activityOf, balanceOf, type Activity } from '../lib/balance.ts';
 import { cardStatus, usedText, type CardStatus } from '../lib/cards.ts';
-import { clockTime, dayLabel, diffDays, shortDate } from '../lib/dates.ts';
+import { clockTime, dayLabel, diffDays, shortDate, timeText } from '../lib/dates.ts';
 import { atOf, useAccounts } from '../lib/look.ts';
 import { formatINR } from '../lib/money.ts';
 import { tabs } from '../lib/people.ts';
 import { deleteFlow, putOnCard, saveFlow, setBalance, standingWith, useStore } from '../lib/store.ts';
 import { CASH, isCard, KINDS, type Account, type Flow, type Person, type Place } from '../lib/types.ts';
-import { AmountDisplay, AmountPad, useAmount, useTypedKeys } from '../ui/AmountPad.tsx';
+import { AmountDisplay, AmountPad, Fields, Keys, PAD_FORM, useAmount, useTypedKeys } from '../ui/AmountPad.tsx';
 import { EntryRow } from '../ui/EntryRow.tsx';
 import { BigAmount } from '../ui/Figures.tsx';
 import { BigButton, Empty, Group, Row, StateLabel, Well } from '../ui/List.tsx';
@@ -28,7 +28,7 @@ export const usePlaces = () => {
   const { active, find } = useAccounts();
   return { all: [...active.map((a) => ({ id: a.id, name: a.name, card: isCard(a), kind: KINDS.find((k) => k.id === a.kind)?.label })), { id: CASH, name: 'Cash', card: false, kind: undefined }], name: (p: Place | null) => (p === CASH ? 'Cash' : find(p)?.name ?? 'Removed account') };
 };
-const PlaceIcon = ({ place }: { place: Place }) => { const { find } = useAccounts(); const card = isCard(find(place)); return <Well at={place === CASH ? atOf.aqua : card ? atOf.magenta : atOf.violet}><Glyph name={place === CASH ? 'cash' : card ? 'card' : 'bank'} /></Well>; };
+export const PlaceIcon = ({ place }: { place: Place }) => { const { find } = useAccounts(); const card = isCard(find(place)); return <Well at={place === CASH ? atOf.aqua : card ? atOf.magenta : atOf.violet}><Glyph name={place === CASH ? 'cash' : card ? 'card' : 'bank'} /></Well>; };
 const pageOf = (place: Place) => `place-${encodeURIComponent(place)}`;
 const useBalances = () => { const { data } = useStore(); return usePlaces().all.map((p) => ({ ...p, balance: balanceOf(p.id, data) })); };
 
@@ -205,7 +205,7 @@ export function PlacePage({ place }: { place: Place }) {
           <div className="card overflow-hidden rounded-[26px]">
             {items.map((a) => a.kind === 'expense' ? <EntryRow key={a.entry.id} entry={a.entry} full />
               : a.kind === 'flow' ? <FlowRow key={a.flow.id} flow={a.flow} place={place} onOpen={() => setFlow(a.flow)} />
-              : <Row key="set" icon={<PlaceIcon place={place} />} title={card ? 'Amount owed entered' : 'Balance entered'} subtitle={activity.at(-1) === a ? undefined : 'Anything earlier is already included'} value={<span className="text-right tabular-nums"><span className="block">{formatINR(card ? -a.opening.amount : a.opening.amount)}</span><span className="block text-sub text-second">{a.opening.time}</span></span>} />)}
+              : <Row key="set" icon={<PlaceIcon place={place} />} title={card ? 'Amount owed entered' : 'Balance entered'} subtitle={activity.at(-1) === a ? undefined : 'Anything earlier is already included'} value={<span className="text-right tabular-nums"><span className="block">{formatINR(card ? -a.opening.amount : a.opening.amount)}</span><span className="block text-sub text-second">{timeText(a.opening.time)}</span></span>} />)}
           </div>
         </section>
       ))}
@@ -262,7 +262,7 @@ export function FlowRow({ flow, place, onOpen }: { flow: Flow; place: Place; onO
     <SwipeRow onOpen={onOpen} onDelete={() => void deleteFlow(flow)}>
       <Well at={into ? '[--at:var(--good)]' : undefined}>{flow.to === null ? <IoArrowUp aria-hidden /> : flow.from === null ? <IoArrowDown aria-hidden /> : <IoSwapHorizontal aria-hidden />}</Well>
       <span className="min-w-0 flex-1"><span className="block truncate">{flow.note || what}</span>{flow.note && <span className="block truncate text-sub text-second">{what}</span>}</span>
-      <span className="shrink-0 text-right tabular-nums"><span className={`block ${into ? 'text-good' : ''}`}>{into ? '+' : ''}{formatINR(into ? flow.amount : -flow.amount)}</span>{flow.time && <span className="block text-sub text-second">{flow.time}</span>}</span>
+      <span className="shrink-0 text-right tabular-nums"><span className={`block ${into ? 'text-good' : ''}`}>{into ? '+' : ''}{formatINR(into ? flow.amount : -flow.amount)}</span>{flow.time && <span className="block text-sub text-second">{timeText(flow.time)}</span>}</span>
     </SwipeRow>
   );
 }
@@ -313,8 +313,9 @@ function FlowForm({ kind, flow, place, person }: { kind: Kind; flow: Flow | unde
   };
   const inside = useTypedKeys(press, save);
   return (
-    <div ref={inside} className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-4 pb-[max(12px,calc(env(safe-area-inset-bottom)-6px))]">
-      <div className="flex min-h-[68px] max-h-[132px] flex-1 items-center justify-center"><AmountDisplay raw={raw} untouched={untouched} /></div>
+    <div ref={inside} className={`flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-4 pb-[max(12px,calc(env(safe-area-inset-bottom)-6px))] ${PAD_FORM}`}>
+      <Fields>
+      <div className="flex min-h-[68px] tiny:min-h-[48px] max-h-[132px] flex-1 items-center justify-center"><AmountDisplay raw={raw} untouched={untouched} /></div>
       <div className="flex items-center gap-2">
         <input type="text" value={note} onChange={(e: any) => setNote(e.target.value)} placeholder={kind === 'in' && !toCard ? 'Salary, pocket money…' : 'Add a note'} aria-label="Note" maxLength={80} enterKeyHint="done" autoComplete="off"
           onKeyDown={(e: any) => { if (e.key === 'Enter') e.target.blur(); }}
@@ -325,10 +326,12 @@ function FlowForm({ kind, flow, place, person }: { kind: Kind; flow: Flow | unde
         {(kind === 'move' || repay) && <PlacePicker label="From" value={from} places={all} onChange={pickFrom} />}
         {!repay && <PlacePicker label={kind === 'move' ? 'To' : 'Into'} value={to} places={kind === 'move' || toCard ? all : all.filter((p) => !p.card || p.id === to)} onChange={pickTo} />}
       </div>
-      <AmountPad press={press} clear={clear} className="mt-auto max-h-[270px] min-h-[188px] flex-[3]" />
-      <div className="pt-1.5">
+      </Fields><Keys>
+      <AmountPad press={press} clear={clear} className="mt-auto max-h-[270px] min-h-[188px] flex-[3] side:mt-0" />
+      <div className="sticky bottom-0 bg-bg pt-1.5">
         <BigButton disabled={!ready} onClick={save}>{amount === 0 ? 'Enter an amount' : amount > most ? (repay ? `You owe ${formatINR(most)}` : `${person!.name} owes ${formatINR(most)}`) : flow || person ? `Save ${formatINR(amount)}` : kind === 'in' ? `Add ${formatINR(amount)}` : `Move ${formatINR(amount)}`}</BigButton>
       </div>
+      </Keys>
     </div>
   );
 }

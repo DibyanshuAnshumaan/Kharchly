@@ -1,14 +1,15 @@
 import { useRef, useState } from 'react';
-import { IoChevronBack, IoChevronForward, IoCloudOutline, IoDownloadOutline, IoGridOutline, IoLockClosedOutline, IoPricetagOutline, IoRepeatOutline, IoShareOutline, IoShieldCheckmarkOutline, IoWalletOutline } from 'react-icons/io5';
+import { IoChevronBack, IoChevronForward, IoCloudOutline, IoColorPaletteOutline, IoDownloadOutline, IoGridOutline, IoHourglassOutline, IoLockClosedOutline, IoPricetagOutline, IoRepeatOutline, IoShareOutline, IoShieldCheckmarkOutline, IoWalletOutline } from 'react-icons/io5';
 import { HAS_CLOUD, useCloudNow } from '../lib/autobackup.ts';
 import { budgetFor } from '../lib/budget.ts';
 import { isLate } from '../lib/cloud.ts';
 import { monthName, monthOf, shiftMonth, shortDate, todayISO } from '../lib/dates.ts';
+import { DEVICE, SAFE_PLACE } from '../lib/device.ts';
 import { countIn, spanLabel } from '../lib/excel.ts';
 import { useCategories } from '../lib/look.ts';
 import { formatINR } from '../lib/money.ts';
 import { exportBackup, exportExcel, getState, parseBackup, patchSettings, restore, setBudget, useStore } from '../lib/store.ts';
-import { EVERY, type Theme } from '../lib/types.ts';
+import { EVERY } from '../lib/types.ts';
 import { BigButton, Group, Row, Segmented, Switch } from '../ui/List.tsx';
 import { Page } from '../ui/Page.tsx';
 import { askConfirm, Sheet, SheetBody, useCloseSheet } from '../ui/Sheet.tsx';
@@ -16,9 +17,7 @@ import { toast } from '../ui/Toast.tsx';
 import { useBack, useUI } from '../ui/nav.ts';
 import { BIO } from './Lock.tsx';
 import { AmountSheet } from './Amount.tsx';
-import { InstallSheet, needsInstall } from './Welcome.tsx';
-
-const THEMES: { id: Theme; label: string }[] = [{ id: 'system', label: 'Automatic' }, { id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }];
+import { InstallRow } from './Welcome.tsx';
 
 /** Checks a chosen backup file, asks, and restores it. */
 export async function importFile(input: HTMLInputElement): Promise<boolean> {
@@ -31,7 +30,7 @@ export async function importFile(input: HTMLInputElement): Promise<boolean> {
   const n = parsed.data.entries.length, here = getState().data.entries.length;
   const ok = await askConfirm({
     title: 'Replace everything?', confirm: 'Replace', danger: true,
-    message: `This backup${made} has ${n} ${n === 1 ? 'expense' : 'expenses'}. ${here ? `Importing it replaces the ${here} now on this iPhone, along with your accounts, goals and settings.` : 'Importing it replaces your current accounts, goals and settings.'}`,
+    message: `This backup${made} has ${n} ${n === 1 ? 'expense' : 'expenses'}. ${here ? `Importing it replaces the ${here} now on this ${DEVICE}, along with your accounts, goals and settings.` : 'Importing it replaces your current accounts, goals and settings.'}`,
   });
   if (!ok) return false;
   const done = await restore(parsed.data);
@@ -44,7 +43,6 @@ export function Settings() {
   const { push } = useUI();
   const { settings } = data;
   const [budgetOpen, setBudgetOpen] = useState(false);
-  const [install, setInstall] = useState(false);
   const [excel, setExcel] = useState(false);
   const { trouble } = useCloudNow();
   const { cloud } = settings;
@@ -54,22 +52,21 @@ export function Settings() {
 
   return (
     <Page title="Settings" back={useBack()}>
-      {needsInstall() && <Group footer="Expenses added in Safari don't move to the installed app."><Row tint title="Add Kharchly to Home Screen" onClick={() => setInstall(true)} chevron /></Group>}
+      <InstallRow />
       <Group title="Budget">
         <Row slim={<IoWalletOutline />} title="Monthly budget" value={<span className="text-second">{budget === null ? 'Not set' : formatINR(budget)}</span>} onClick={() => setBudgetOpen(true)} chevron />
         <Row slim={<IoRepeatOutline />} title="Recurring expenses" value={count(data.recurring.length)} onClick={() => push('recurring')} chevron />
         <Row slim={<IoPricetagOutline />} title="Categories and limits" value={count(useCategories().active.length)} onClick={() => push('categories')} chevron />
+        <Switch slim={<IoHourglassOutline />} label="Hold back upcoming bills" detail="Bills still due this month don't count as safe to spend" checked={settings.holdBills} onChange={(holdBills) => void patchSettings({ holdBills })} />
       </Group>
       <Group>
-        <Switch label="Hold back upcoming bills" detail="Keeps money for bills still due this month out of safe-to-spend" checked={settings.holdBills} onChange={(holdBills) => void patchSettings({ holdBills })} />
-        <Switch label="Open with Quick Add" detail="Start on the number pad every time" checked={settings.openToAdd} onChange={(openToAdd) => void patchSettings({ openToAdd })} />
+        <Row slim={<IoColorPaletteOutline />} title="Personalise" subtitle="Look, text size, Home, clock" onClick={() => push('personalise')} chevron />
       </Group>
-      <Group title="Appearance" footer={settings.theme === 'system' ? 'Automatic follows your iPhone.' : undefined}><div className="p-2"><Segmented label="Appearance" value={settings.theme} options={THEMES} onChange={(theme) => void patchSettings({ theme })} /></div></Group>
       <Group title="Privacy">
         <Row slim={<IoLockClosedOutline />} title="App Lock" value={<span className="text-second">{!settings.lock ? 'Off' : [settings.lock.passkey && BIO, settings.lock.pin && 'PIN'].filter(Boolean).join(' and ')}</span>} onClick={() => push('lock')} chevron />
         <Row slim={<IoShieldCheckmarkOutline />} title="How your data is handled" onClick={() => push('privacy')} chevron />
       </Group>
-      <Group title="Your data" footer={cloud ? 'Only your recovery code opens a cloud backup. An exported file is a second copy to keep in Files or iCloud Drive.' : HAS_CLOUD ? 'Your data lives only on this iPhone, and deleting the app deletes it. Turn on Cloud Backup, or export a backup now and then and save it to Files or iCloud Drive.' : 'Your data lives only on this iPhone, and deleting the app deletes it. Export a backup now and then, and save it to Files or iCloud Drive.'}>
+      <Group title="Your data" footer={cloud ? `Only your recovery code opens a cloud backup. An exported file is a second copy to keep ${SAFE_PLACE}.` : `Your data lives only on this ${DEVICE}, and deleting the app deletes it. ${HAS_CLOUD ? 'Turn on Cloud Backup, or export' : 'Export'} a backup now and then and keep it ${SAFE_PLACE}.`}>
         {HAS_CLOUD && <Row slim={<IoCloudOutline />} title="Cloud Backup" value={cloud && trouble && isLate(cloud, today) ? <span className="font-medium text-warn">Not working</span> : <span className="text-second">{EVERY.find((e) => e.id === cloud?.every)?.label ?? 'Off'}</span>} onClick={() => push('cloud')} chevron />}
         <Row slim={<IoGridOutline />} title="Export to Excel" value={<span className="text-sub text-second">Month or year</span>} onClick={() => setExcel(true)} chevron />
         <Row slim={<IoShareOutline />} title="Export Backup" value={<span className="text-sub text-second">{settings.lastBackupAt ? `Last ${shortDate(todayISO(new Date(settings.lastBackupAt)), today)}` : 'Never'}</span>} onClick={() => void exportBackup()} />
@@ -79,7 +76,6 @@ export function Settings() {
       <p className="text-center text-foot text-second">Kharchly {__VERSION__} made with Love and Claude</p>
       {budgetOpen && <BudgetSheet onClose={() => setBudgetOpen(false)} />}
       {excel && <ExcelSheet onClose={() => setExcel(false)} />}
-      {install && <InstallSheet onClose={() => setInstall(false)} />}
     </Page>
   );
 }

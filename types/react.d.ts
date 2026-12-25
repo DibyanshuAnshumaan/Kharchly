@@ -14,7 +14,9 @@ declare module 'react' {
   export function useRef<T>(init: T | null): RefObject<T | null>;
   export function useMemo<T>(fn: () => T, deps: readonly unknown[]): T;
   export function useCallback<T extends (...args: any[]) => any>(fn: T, deps: readonly unknown[]): T;
+  export const Fragment: any;
   export function useId(): string;
+  export function useDeferredValue<T>(value: T): T;
   export function memo<P>(component: (props: P) => any, same?: (a: P, b: P) => boolean): (props: P & { key?: string | number }) => any;
   export function useContext<T>(ctx: Context<T>): T;
   export function createContext<T>(value: T): Context<T>;

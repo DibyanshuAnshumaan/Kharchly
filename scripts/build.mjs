@@ -8,7 +8,7 @@ import { makeImages } from './images.mjs';
 
 const require = createRequire(import.meta.url);
 const OUT = process.env.OUT ?? 'docs'; // the folder GitHub Pages publishes
-const target = ['safari16.4'];
+const target = ['safari16.4', 'chrome111', 'firefox113'];
 const { version, cloud: address = '' } = JSON.parse(await readFile('package.json', 'utf8'));
 const cloud = process.env.CLOUD ?? address; // the backup server
 await rm(OUT, { recursive: true, force: true });
@@ -52,7 +52,7 @@ const html = (await readFile('src/index.html', 'utf8')).replace('<!--LAUNCH-->',
 await writeFile(`${OUT}/index.html`, html);
 
 // Offline copy: any changed file gives a new version, and phones pick it up by themselves.
-const files = (await walk(OUT)).filter((f) => !f.includes('/launch/')).sort();
+const files = (await walk(OUT)).filter((f) => !f.includes('/launch/') && !f.includes('/shots/')).sort();
 const hash = createHash('sha256');
 for (const f of files) hash.update(f).update(await readFile(f));
 const list = ['./', ...files.map((f) => f.slice(OUT.length + 1)).filter((f) => f !== 'index.html')];

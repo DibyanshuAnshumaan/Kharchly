@@ -5,7 +5,7 @@ import type { Start } from '../screens/Expense.tsx';
 
 export type Tab = 'home' | 'history' | 'bills' | 'insights' | 'money';
 export const TABS: { id: Tab; label: string }[] = [{ id: 'home', label: 'Home' }, { id: 'history', label: 'History' }, { id: 'bills', label: 'Bills' }, { id: 'insights', label: 'Insights' }, { id: 'money', label: 'Money' }];
-const PAGES: Record<string, string> = { settings: 'Settings', cloud: 'Cloud Backup', recurring: 'Recurring', banks: 'Bank Accounts', cards: 'Credit Cards', friends: 'Friends' };
+const PAGES: Record<string, string> = { settings: 'Settings', personalise: 'Personalise', cloud: 'Cloud Backup', recurring: 'Recurring', banks: 'Bank Accounts', cards: 'Credit Cards', friends: 'Friends' };
 export interface Filter { month: MonthKey; categoryId: string | null; query: string }
 export interface UI {
   /** Pages opened on top of the tab, the front one last. */

@@ -40,11 +40,11 @@ export function SpendChart({ entries, month, today }: { entries: Entry[]; month:
   const scrub = useScrub(plot, (x) => Math.min(through - 1, Math.round(x * (count - 1))), picked, setPicked, false);
   return (
     <section className="mb-8 px-1">
-      <div className="flex min-h-6 items-baseline justify-between gap-3" aria-live="polite">
+      <div className="flex min-h-6 flex-wrap items-baseline justify-between gap-x-3" aria-live="polite">
         <h2 className={`shrink-0 text-sub ${picked === null ? 'text-second' : 'font-semibold'}`}>{picked === null ? 'Spending' : day}</h2>
         {picked !== null
-          ? <span className="truncate text-sub"><b className="font-semibold tabular-nums">{formatINR(now[picked]!)}</b>{hasOld && <span className="text-second"> · {monthName(prev).slice(0, 3)} <span className="tabular-nums">{formatINR(old[Math.min(picked, old.length - 1)]!)}</span></span>}</span>
-          : against && <span className="truncate text-sub text-second">{gap === 0 ? `Same as ${monthName(prev)}` : `${formatINR(Math.abs(gap))} ${gap > 0 ? 'more' : 'less'} than ${monthName(prev)}`}</span>}
+          ? <span className="text-sub"><b className="font-semibold tabular-nums">{formatINR(now[picked]!)}</b>{hasOld && <span className="text-second"> · {monthName(prev).slice(0, 3)} <span className="tabular-nums">{formatINR(old[Math.min(picked, old.length - 1)]!)}</span></span>}</span>
+          : against && <span className="text-sub text-second">{gap === 0 ? `Same as ${monthName(prev)}` : `${formatINR(Math.abs(gap))} ${gap > 0 ? 'more' : 'less'} than ${monthName(prev)}`}</span>}
       </div>
       <div ref={plot} role="slider" tabIndex={0} aria-label="Spending so far" aria-valuemin={1} aria-valuemax={through} aria-valuenow={end + 1} aria-valuetext={`${formatINR(now[end]!)} by ${day}`}
         onKeyDown={(e: any) => { const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key as string]; if (by) { e.preventDefault(); setPicked(Math.min(through - 1, Math.max(0, end + by))); } else if (e.key === 'Escape') setPicked(null); }}

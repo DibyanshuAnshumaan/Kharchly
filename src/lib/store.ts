@@ -3,7 +3,8 @@ import { makeBackup, parseBackup } from './backup.ts';
 import { happenedAfter, openingOf, paidFrom } from './balance.ts';
 import { nextOpen, planExpense, skip, unpay, type Draft } from './bills.ts';
 import { limitToMention, withBudget, type Limit } from './budget.ts';
-import { clockTime, monthOf, nearDate, todayISO, type ISODate } from './dates.ts';
+import { clockTime, monthOf, nearDate, showTimesIn, todayISO, type ISODate } from './dates.ts';
+import { DEVICE } from './device.ts';
 import * as db from './db.ts';
 import { emptyData } from './defaults.ts';
 import { costs, tabs } from './people.ts';
@@ -16,7 +17,7 @@ export interface State { status: 'loading' | 'ready' | 'failed'; today: ISODate;
 
 let state: State = { status: 'loading', today: todayISO(), data: emptyData() };
 const listeners = new Set<() => void>();
-const set = (next: Partial<State>) => { state = { ...state, ...next }; for (const l of listeners) l(); };
+const set = (next: Partial<State>) => { state = { ...state, ...next }; showTimesIn(state.data.settings.clock); for (const l of listeners) l(); };
 export const getState = (): State => state;
 export const useStore = (): State => useSyncExternalStore((cb) => { listeners.add(cb); return () => { listeners.delete(cb); }; }, getState);
 export const useData = (): Data => useStore().data;
@@ -82,7 +83,7 @@ async function commit(ops: db.Op[]): Promise<boolean> {
     console.error(e);
     pending.delete(change);
     if (!(await refresh())) set({ data: before });
-    toast("Couldn't save that. Check that your iPhone has free storage, then try again.");
+    toast(`Couldn't save that. Check that your ${DEVICE} has free storage, then try again.`);
     return false;
   }
   pending.delete(change);
@@ -228,7 +229,7 @@ export const savedIn = (g: Goal): Paise => g.moves.reduce((n, m) => n + m.amount
 export const newMove = (amount: Paise): GoalMove => ({ id: newId(), amount, date: state.today, createdAt: Date.now() });
 
 // ----- backup -----
-/** Opens the share sheet on iPhone (choose Save to Files). Elsewhere it downloads the file. */
+/** Opens the share sheet where it takes files, such as on iPhone (choose Save to Files). Elsewhere it downloads the file. */
 export async function exportBackup(): Promise<void> {
   const name = `Kharchly backup ${state.today}.json`;
   const at = Date.now();
@@ -256,9 +257,9 @@ function download(file: File, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 export { parseBackup };
-/** Replaces everything except the lock and Cloud Backup, which stay as they are on this phone unless `cloud` is given. */
+/** Replaces everything except the lock, what suits this phone, and Cloud Backup, which stay as they are on this phone unless `cloud` is given. */
 export async function restore(data: Data, cloud: Cloud | null = state.data.settings.cloud): Promise<boolean> {
-  const kept: Data = { ...data, settings: { ...data.settings, lock: state.data.settings.lock, cloud } };
+  const kept: Data = { ...data, settings: { ...data.settings, lock: state.data.settings.lock, phone: state.data.settings.phone, cloud } };
   try { await inOrder(() => db.replaceAll(kept)); } catch (e) { console.error(e); return false; }
   channel?.postMessage(1);
   await refresh();

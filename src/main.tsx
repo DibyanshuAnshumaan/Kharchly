@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createRoot } from 'react-dom/client';
 import { autoBackup, HAS_CLOUD } from './lib/autobackup.ts';
 import { monthOf } from './lib/dates.ts';
+import { DEVICE, installed } from './lib/device.ts';
 import { checkingOwner } from './lib/lock.ts';
 import { getState, refresh, useStore } from './lib/store.ts';
 import type { Entry } from './lib/types.ts';
@@ -16,6 +17,7 @@ import { LockPage, LockScreen } from './screens/Lock.tsx';
 import { Categories, RecurringList } from './screens/Manage.tsx';
 import { BanksPage, CardsPage, Money, PlacePage } from './screens/Money.tsx';
 import { FriendsPage, PersonPage } from './screens/People.tsx';
+import { HomeLayout, Personalise } from './screens/Personalise.tsx';
 import { Privacy } from './screens/Privacy.tsx';
 import { Settings } from './screens/Settings.tsx';
 import { Welcome } from './screens/Welcome.tsx';
@@ -24,12 +26,13 @@ import { AlertHost } from './ui/Sheet.tsx';
 import { ToastHost } from './ui/Toast.tsx';
 import './ui/keyboard.ts';
 import { TabBar } from './ui/TabBar.tsx';
-import { useThisTheme } from './ui/theme.ts';
+import { watchEffects } from './ui/effects.ts';
+import { useThisLook } from './ui/look.ts';
 import { TABS, UIContext, type Filter, type Tab, type UI } from './ui/nav.ts';
 
 interface Route { tab: Tab; pages: string[] }
-const PAGES: Record<Tab, string[]> = { home: ['settings', 'recurring', 'categories', 'lock', 'privacy', ...(HAS_CLOUD ? ['cloud'] : [])], history: [], bills: ['recurring'], insights: [], money: ['banks', 'cards', 'friends'] };
-const isPage = (tab: Tab, page: string) => PAGES[tab].includes(page) || (tab !== 'history' && tab !== 'insights' && page.startsWith('place-')) || (tab === 'money' && page.startsWith('person-'));
+const PAGES: Record<Tab, string[]> = { home: ['settings', 'personalise', 'layout', 'recurring', 'categories', 'lock', 'privacy', ...(HAS_CLOUD ? ['cloud'] : [])], history: [], bills: ['recurring'], insights: [], money: ['banks', 'cards', 'friends'] };
+const isPage = (tab: Tab, page: string) => PAGES[tab].includes(page) || (tab !== 'history' && tab !== 'insights' && page.startsWith('place-')) || ((tab === 'money' || tab === 'home') && page.startsWith('person-'));
 /** A page's name from its address. A broken address gives an empty name, which shows as something that no longer exists. */
 const nameIn = (page: string): string => { try { return decodeURIComponent(page.slice(page.indexOf('-') + 1)); } catch { return ''; } };
 const hashOf = ({ tab, pages }: Route) => `#/${[tab, ...pages].join('/')}`;
@@ -41,6 +44,10 @@ function readRoute(): Route {
 
 // The lock's own page asks for the PIN again, so a fresh start doesn't land on it right after unlocking.
 if (location.hash.endsWith('/lock')) history.replaceState(null, '', '#/home/settings');
+
+// Holding the icon on Android offers Add expense, which opens this address.
+const fromShortcut = location.search === '?add';
+if (fromShortcut) history.replaceState(null, '', location.pathname + location.hash);
 
 function App() {
   const { status, today, data } = useStore();
@@ -54,12 +61,13 @@ function App() {
   const spot = hashOf(route);
   useLayoutEffect(() => { at.current = spot; window.scrollTo(0, scroll.current[spot] ?? 0); }, [spot]);
   useEffect(() => { const on = () => { scroll.current[at.current] = window.scrollY; }; addEventListener('scroll', on, { passive: true }); return () => removeEventListener('scroll', on); }, []);
-  useEffect(() => { if (status === 'ready' && data.settings.onboarded && data.settings.openToAdd) setSheet({ key: Date.now() }); }, [status === 'ready']);
+  useEffect(() => { if (status === 'ready' && data.settings.onboarded && (data.settings.openToAdd || fromShortcut)) setSheet({ key: Date.now() }); }, [status === 'ready']);
   // The lock: on from the start, and again after the app has been away long enough.
-  const { lock, theme } = data.settings;
+  const { lock, theme, accent, phone } = data.settings;
   const [locked, setLocked] = useState(true);
   const entered = useRef(false);
-  useEffect(() => { if (status === 'ready') { if (!lock) setLocked(false); useThisTheme(theme); } }, [status, theme]);
+  useEffect(() => { if (status === 'ready') { if (!lock) setLocked(false); } }, [status]);
+  useLayoutEffect(() => { if (status === 'ready') useThisLook({ theme, accent, phone }); }, [status, theme, accent, phone]);
   useEffect(() => {
     let left = 0;
     const cover = document.documentElement.classList;
@@ -102,7 +110,7 @@ function App() {
   if (status === 'failed') {
     return (
       <main className="flex min-h-dvh flex-col justify-center"><Empty icon="shield" title="Can't open your data">
-        <p className="mb-5">Safari may be in Private Browsing, or your iPhone may be out of storage. Nothing has been deleted.</p>
+        <p className="mb-5">The browser may be in a private window, or your {DEVICE} may be out of storage. Nothing has been deleted.</p>
         <BigButton onClick={() => location.reload()}>Try Again</BigButton>
       </Empty></main>
     );
@@ -112,7 +120,7 @@ function App() {
   entered.current = true;
   if (!data.settings.onboarded) return <><Welcome /><ToastHost /><AlertHost /></>;
   const page = route.pages.at(-1) ?? '';
-  const screen = page === 'settings' ? <Settings /> : page === 'recurring' ? <RecurringList /> : page === 'categories' ? <Categories /> : page === 'lock' ? <LockPage /> : page === 'cloud' ? <CloudPage /> : page === 'privacy' ? <Privacy />
+  const screen = page === 'settings' ? <Settings /> : page === 'personalise' ? <Personalise /> : page === 'layout' ? <HomeLayout /> : page === 'recurring' ? <RecurringList /> : page === 'categories' ? <Categories /> : page === 'lock' ? <LockPage /> : page === 'cloud' ? <CloudPage /> : page === 'privacy' ? <Privacy />
     : page === 'banks' ? <BanksPage /> : page === 'cards' ? <CardsPage /> : page === 'friends' ? <FriendsPage /> : page.startsWith('person-') ? <PersonPage id={nameIn(page)} />
     : page ? <PlacePage place={nameIn(page)} />
     : route.tab === 'history' ? <History /> : route.tab === 'bills' ? <BillsTab /> : route.tab === 'insights' ? <Insights /> : route.tab === 'money' ? <Money /> : <Home />;
@@ -131,11 +139,13 @@ function App() {
 // ---------- start ----------
 const box = document.getElementById('root')!;
 if (window.self !== window.top) box.textContent = 'Open Kharchly in its own tab.'; // another website could otherwise lay its own buttons over these
-else {
+else if (!(window as { kharchlyOld?: boolean }).kharchlyOld) {
   const root = createRoot(box, { onUncaughtError: (e) => { console.error(e); root.render(<Crash />); } });
   root.render(<App />);
 }
-void refresh().then(() => setTimeout(() => void autoBackup(), 2500)); // after the app has settled
+void refresh().then(() => { setTimeout(() => void autoBackup(), 2500); void watchEffects(); }); // the backup waits until the app has settled
+// Kharchly is laid out for a phone held upright. A tablet can turn as it likes.
+if (installed() && Math.min(screen.width, screen.height) < 600) (screen.orientation as { lock?: (o: string) => Promise<void> } | undefined)?.lock?.('portrait').catch(() => {});
 addEventListener('online', () => void autoBackup(true));
 
 // Look for bills that came due whenever the app comes back to the front, and just after midnight.

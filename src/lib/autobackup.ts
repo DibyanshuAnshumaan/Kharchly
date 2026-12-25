@@ -1,4 +1,4 @@
-// Cloud Backup's schedule. iPhones don't let web apps work in the background, so it runs when Kharchly is open.
+// Cloud Backup's schedule. Web apps can't work in the background, so it runs when Kharchly is open.
 import { useSyncExternalStore } from 'react';
 import { contentOf, makeCloudBackup, parseBackup, type ParsedBackup } from './backup.ts';
 import * as C from './cloud.ts';

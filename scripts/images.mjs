@@ -14,6 +14,10 @@ export async function makeImages(out) {
     const logo = await sharp('scripts/logo.png').resize(box, box, { fit: 'inside' }).toBuffer();
     await sharp(back(size)).composite([{ input: logo }]).flatten({ background: '#0b0d11' }).png({ compressionLevel: 9 }).toFile(`${out}/${name}.png`);
   }
+  // Android cuts icons into circles and other shapes, so the logo keeps to the middle there.
+  const small = await sharp('scripts/logo.png').resize(292, 292, { fit: 'inside' }).toBuffer();
+  await sharp(back(512)).composite([{ input: small }]).flatten({ background: '#0b0d11' }).png({ compressionLevel: 9 }).toFile(`${out}/icon-maskable.png`);
+  await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192"><circle cx="96" cy="96" r="88" fill="#5d60ef"/><path d="M96 58v76M58 96h76" stroke="#fff" stroke-width="13" stroke-linecap="round"/></svg>')).png({ compressionLevel: 9 }).toFile(`${out}/shortcut-add.png`);
   // Plain backgrounds in the app's own colours, so opening it in dark mode never flashes white.
   await mkdir(`${out}/launch`, { recursive: true });
   const tags = [];

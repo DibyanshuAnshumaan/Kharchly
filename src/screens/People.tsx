@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { dayLabel } from '../lib/dates.ts';
+import { DEVICE } from '../lib/device.ts';
 import { useCategories } from '../lib/look.ts';
 import { formatINR } from '../lib/money.ts';
 import { tabs, type Debt } from '../lib/people.ts';
@@ -107,7 +108,7 @@ function PersonSheet({ person, net = 0, onClose }: { person?: Person; net?: numb
   return (
     <Sheet tall title={person ? 'Edit Friend' : 'Add a Friend'} onClose={onClose} trailing={<SaveButton disabled={!clean || taken} save={save} />}>
       <SheetBody>
-        <Group footer={taken ? <span className="text-danger">You already have a friend called {clean}.</span> : person ? undefined : 'Only a name, and it stays on this iPhone. Nobody gets a message.'}><TextField label="Name" value={name} onChange={setName} placeholder="Aman" maxLength={24} /></Group>
+        <Group footer={taken ? <span className="text-danger">You already have a friend called {clean}.</span> : person ? undefined : `Only a name, and it stays on this ${DEVICE}. Nobody gets a message.`}><TextField label="Name" value={name} onChange={setName} placeholder="Aman" maxLength={24} /></Group>
         {person && <Group><RemoveRow person={person} net={net} /></Group>}
       </SheetBody>
     </Sheet>

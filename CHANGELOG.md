@@ -1,5 +1,31 @@
 # Changelog
 
+## 2.1.0 (25 December 2026)
+
+Android
+- Kharchly now suits Android too: an Install button or steps for Chrome, Samsung Internet and Firefox, words that match the phone, and a Back button that closes one sheet at a time, in older browsers as well.
+- Hold the app's icon and choose Add expense to go straight to Quick Add.
+- Pulling a page down no longer refreshes the app and loses a half-typed expense.
+- A link opened inside another app says so, and helps you move to Chrome.
+- A browser that is too old now says what to update, instead of showing nothing.
+
+Personalise, a new page in Settings
+- Home: choose its sections and their order, with Balances, Friends and Goals as new ones.
+- The number at the top of Home: safe to spend today, left this month, or spent.
+- Five colours, four text sizes, and a 12 or 24-hour clock.
+- Suggestions in Quick Add can be switched off. On Android, number keys can vibrate.
+- Light, Dark and Automatic have moved here, together with Open with Quick Add.
+
+Quick on every phone
+- Effects can be Automatic, Full or Light. Automatic starts with Light on phones with little memory, and changes to it by itself on a phone that stutters.
+- Searching a long history answers about three times faster, and the list no longer stops at 200 expenses.
+- Opening a sheet takes less drawing.
+
+Every screen size
+- The Save button is always in view, also on very small screens. There, suggestions show once you start typing a name.
+- A phone held sideways puts the number pad beside the fields. Tablets show Home in two columns.
+- Large text no longer cuts words off.
+
 ## 2.0.1 (25 December 2026)
 
 Fixed

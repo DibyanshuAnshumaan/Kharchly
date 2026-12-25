@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { IoCheckmark, IoCloudOfflineOutline, IoCloudUploadOutline, IoCopyOutline, IoKeyOutline, IoLockClosedOutline } from 'react-icons/io5';
 import { applyBackup, backUpNow, deleteCloud, fetchBackup, listFor, startCloud, stopCloud, useCloudNow } from '../lib/autobackup.ts';
 import { CloudError, isLate, newCode, readCode, showCode, type Stored, type Trouble } from '../lib/cloud.ts';
-import { clockTime, dayLabel, todayISO } from '../lib/dates.ts';
+import { clockTime, dayLabel, timeText, todayISO } from '../lib/dates.ts';
+import { APPLE, DEVICE } from '../lib/device.ts';
 import { patchSettings, useStore } from '../lib/store.ts';
 import { EVERY, type Every } from '../lib/types.ts';
 import { BigButton, Group, Row, Segmented, Well } from '../ui/List.tsx';
@@ -24,7 +25,7 @@ const whyText = (e: unknown) => WHY[e instanceof CloudError ? e.why : 'server'];
 const problem = (title: string, message: string) => void askConfirm({ title, message, confirm: 'OK', only: true });
 
 /** "Today, 14:05" */
-export function momentLabel(at: number, today: string): string { const d = new Date(at); return `${dayLabel(todayISO(d), today)}, ${clockTime(d)}`; }
+export function momentLabel(at: number, today: string): string { const d = new Date(at); return `${dayLabel(todayISO(d), today)}, ${timeText(clockTime(d))}`; }
 const FREQUENCY = EVERY.map(({ id, label }) => ({ id: String(id), label, ...(id === 14 ? { short: '14 days' } : {}) }));
 const Dot = ({ children }: { children: ReactNode }) => <Well>{children}</Well>;
 
@@ -48,11 +49,11 @@ export function CloudPage() {
     if (t === 'same') toast('Already backed up. Nothing has changed since.'); else if (t) problem("Couldn't back up", WHY[t]); else toast('Backed up');
   };
   const off = async () => {
-    if (!(await askConfirm({ title: 'Turn off Cloud Backup?', confirm: 'Turn Off', message: 'The backups you already have stay online. Save your recovery code first, because this iPhone will forget it.' }))) return;
+    if (!(await askConfirm({ title: 'Turn off Cloud Backup?', confirm: 'Turn Off', message: `The backups you already have stay online. Save your recovery code first, because this ${DEVICE} will forget it.` }))) return;
     if (await stopCloud()) toast('Cloud Backup is off');
   };
   const erase = async () => {
-    if (!(await askConfirm({ title: 'Delete your cloud backups?', confirm: 'Delete', danger: true, message: 'This deletes every online copy and turns Cloud Backup off. What you have on this iPhone stays.' }))) return;
+    if (!(await askConfirm({ title: 'Delete your cloud backups?', confirm: 'Delete', danger: true, message: `This deletes every online copy and turns Cloud Backup off. What you have on this ${DEVICE} stays.` }))) return;
     const t = await deleteCloud();
     if (t) problem("Couldn't delete them", `Nothing was deleted. ${WHY[t]}`); else toast('Cloud backups deleted');
   };
@@ -62,11 +63,11 @@ export function CloudPage() {
       {!cloud ? (
         <>
           <Group>
-            <Row icon={<Dot><IoCloudUploadOutline /></Dot>} title="Backs up by itself" subtitle="Lose or change your iPhone, and you can get everything back." />
-            <Row icon={<Dot><IoLockClosedOutline /></Dot>} title="Only you can read it" subtitle="Your data is encrypted on this iPhone before it's sent. Nobody else can open it, not even the maker of Kharchly." />
+            <Row icon={<Dot><IoCloudUploadOutline /></Dot>} title="Backs up by itself" subtitle="Lose or change your phone, and you can get everything back. It works between iPhone and Android." />
+            <Row icon={<Dot><IoLockClosedOutline /></Dot>} title="Only you can read it" subtitle={`Your data is encrypted on this ${DEVICE} before it's sent. Nobody else can open it, not even the maker of Kharchly.`} />
             <Row icon={<Dot><IoKeyOutline /></Dot>} title="A code, not an account" subtitle="You get a recovery code to keep. If you lose it, nobody can open your backups for you." />
           </Group>
-          <Group title="How often" footer="Kharchly backs up when you open it, because iPhones don't let web apps work in the background."><div className="p-2"><Segmented label="How often" value={String(every)} options={FREQUENCY} onChange={(v) => setEvery(Number(v) as Every)} /></div></Group>
+          <Group title="How often" footer="Kharchly backs up when you open it, because web apps can't work in the background."><div className="p-2"><Segmented label="How often" value={String(every)} options={FREQUENCY} onChange={(v) => setEvery(Number(v) as Every)} /></div></Group>
           <div className="mb-3"><BigButton onClick={() => setSheet('new')}>Turn On Cloud Backup</BigButton></div>
           <div className="mb-5 flex justify-center"><TextButton onClick={() => setSheet('restore')}>I Have a Recovery Code</TextButton></div>
         </>
@@ -77,7 +78,7 @@ export function CloudPage() {
             {busy ? <Row muted title="Backing up…" /> : <Row tint title="Back Up Now" onClick={() => void now()} />}
           </Group>
           <Group title="How often" footer="Kharchly backs up when you open it, if it's time and something has changed. The last five backups are kept."><div className="p-2"><Segmented label="How often" value={String(cloud.every)} options={FREQUENCY} onChange={(v) => void patchSettings({ cloud: { ...cloud, every: Number(v) as Every } })} /></div></Group>
-          <Group footer="Your recovery code brings your data back on another iPhone.">
+          <Group footer="Your recovery code brings your data back on another phone.">
             <Row title="Show Recovery Code" onClick={() => (lock ? setAsking(true) : setSheet('code'))} chevron />
             <Row title="Restore an Earlier Backup" onClick={() => setSheet('restore')} chevron />
           </Group>
@@ -106,13 +107,13 @@ function CodeBody({ given, onSaved }: { given: string | undefined; onSaved: ((co
   const copy = async () => { try { await navigator.clipboard.writeText(showCode(code)); setCopied(true); } catch { setCopied(false); } };
   return (
     <SheetBody>
-      <p className="mb-4 px-2 text-center text-second">This is the only way to open your backups on another iPhone. Nobody can recover it for you.</p>
+      <p className="mb-4 px-2 text-center text-second">This is the only way to open your backups on another phone. Nobody can recover it for you.</p>
       <div className="card mb-3 rounded-[26px] px-4 pt-5 pb-3 text-center">
         <p className="mx-auto min-h-[60px] max-w-[290px] font-mono text-[21px] leading-[30px] font-semibold tracking-wide select-all" aria-label={`Recovery code ${[...code].join(' ')}`}>{showCode(code)}</p>
         <div className="mt-1 flex justify-center" aria-live="polite"><TextButton onClick={() => void copy()}>{copied ? <><IoCheckmark className="mr-1.5" aria-hidden />Copied</> : <><IoCopyOutline className="mr-1.5" aria-hidden />Copy Code</>}</TextButton></div>
         {copied === false && <p className="pb-2 text-sub text-danger">Couldn't copy it. Press and hold the code instead.</p>}
       </div>
-      <p className="mb-5 px-2 text-sub text-second">A good place is the Passwords app on your iPhone. Tap +, enter Kharchly as the website or label, and paste the code as the password.</p>
+      <p className="mb-5 px-2 text-sub text-second">{APPLE ? `A good place is the Passwords app on your ${DEVICE}. Tap +, enter Kharchly as the website or label, and paste the code as the password.` : 'A good place is a password manager, or paper you keep somewhere safe.'}</p>
       {onSaved && <div className="mb-3.5"><BigButton disabled={!code} onClick={() => { onSaved(code); close(); }}>I've Saved It</BigButton></div>}
     </SheetBody>
   );
@@ -153,7 +154,7 @@ function RestoreBody({ own }: { own: string | undefined }) {
     if (busy || !found) return;
     const n = data.entries.length;
     const something = n + data.accounts.length + data.goals.length + data.recurring.length + data.flows.length > 0;
-    if (something && !(await askConfirm({ title: 'Replace everything?', confirm: 'Replace', danger: true, message: `The backup from ${momentLabel(b.at, today)} replaces ${n ? `the ${n} ${n === 1 ? 'expense' : 'expenses'} now on this iPhone, along with your` : 'your'} accounts, goals and settings.` }))) return;
+    if (something && !(await askConfirm({ title: 'Replace everything?', confirm: 'Replace', danger: true, message: `The backup from ${momentLabel(b.at, today)} replaces ${n ? `the ${n} ${n === 1 ? 'expense' : 'expenses'} now on this ${DEVICE}, along with your` : 'your'} accounts, goals and settings.` }))) return;
     setBusy(true); setError('');
     try {
       const parsed = await fetchBackup(found.code, b.at);
@@ -174,7 +175,7 @@ function RestoreBody({ own }: { own: string | undefined }) {
           </label>
           {error && <p role="alert" className="px-4 pt-3 text-sub text-danger">{error}</p>}
           <div className="mt-4"><BigButton disabled={!typed.trim() || busy} onClick={() => void look(typed)}>{busy ? 'Looking…' : 'Find My Backups'}</BigButton></div>
-          <p className="px-4 pt-4 text-foot text-second">It's the code you saved when you turned on Cloud Backup. Afterwards, use Kharchly on one iPhone only. Two with the same code would push out each other's backups.</p>
+          <p className="px-4 pt-4 text-foot text-second">It's the code you saved when you turned on Cloud Backup. Afterwards, use Kharchly on one phone only. Two with the same code would push out each other's backups.</p>
         </>
       )}
       {own && !found && (error ? <p role="alert" className="px-4 py-6 text-center text-danger">{error}</p> : <p className="px-4 py-6 text-center text-second">Looking for your backups…</p>)}

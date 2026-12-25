@@ -3,7 +3,7 @@ import { IoChevronBack } from 'react-icons/io5';
 import { RoundButton } from './Sheet.tsx';
 
 /** Large title that shrinks to the top. Controls float on glass and the page fades out behind them. */
-export function Page({ title, back, trailing, mood, children }: { title: string; /** Tints the light behind the top. */ mood?: 'near' | 'over' | undefined; back?: { label: string; go: () => void }; trailing?: ReactNode; children: ReactNode }) {
+export function Page({ title, back, trailing, mood, wide, children }: { title: string; /** Uses the width of a tablet. */ wide?: boolean; /** Tints the light behind the top. */ mood?: 'near' | 'over' | undefined; back?: { label: string; go: () => void }; trailing?: ReactNode; children: ReactNode }) {
   const mark = useRef<HTMLDivElement>(null);
   // The first look at where the page stands is not a change, so nothing fades for it.
   const [{ small, fade }, setTop] = useState({ small: false, fade: false });
@@ -15,8 +15,8 @@ export function Page({ title, back, trailing, mood, children }: { title: string;
   }, []);
   return (
     <>
-    <div aria-hidden className="aura" data-mood={mood} />
-    <div className="relative mx-auto max-w-[560px]">
+    <div aria-hidden className="aura" data-mood={mood} data-wide={wide || undefined} />
+    <div className={`relative mx-auto max-w-[560px] ${wide ? 'wide:max-w-[960px]' : ''}`}>
       <header className="pointer-events-none sticky top-0 z-20 pt-[env(safe-area-inset-top)]">
         <div aria-hidden className={`top-fade absolute inset-x-0 top-0 ${fade ? 'transition-opacity duration-150' : ''} ${small ? 'opacity-100' : 'opacity-0'}`} />
         <div className="relative grid min-h-13 grid-cols-[1fr_auto_1fr] items-center px-3">

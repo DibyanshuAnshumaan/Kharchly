@@ -1,4 +1,5 @@
 import { defaultSettings } from './defaults.ts';
+import { cleanHome } from './home.ts';
 import { withTime } from './entries.ts';
 import type { Account, Category, Entry, Flow, Recurring, Settings } from './types.ts';
 
@@ -11,5 +12,5 @@ export const upRecurring = (r: Old<Recurring, 'auto'>): Recurring => ({ auto: tr
 export const upFlow = (f: Old<Flow, 'personId'>): Flow => ({ personId: null, ...f });
 export function upSettings(s: Partial<Settings>): Settings {
   const base = defaultSettings();
-  return { ...base, ...s, lastAccount: { ...base.lastAccount, ...s.lastAccount } };
+  return { ...base, ...s, lastAccount: { ...base.lastAccount, ...s.lastAccount }, home: cleanHome(s.home), phone: { ...base.phone, ...s.phone } };
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { IoCloseCircle, IoSearch } from 'react-icons/io5';
 import { inMonth, total } from '../lib/budget.ts';
 import { dayLabel, monthLabel } from '../lib/dates.ts';
@@ -14,30 +14,46 @@ import { Page } from '../ui/Page.tsx';
 import { useUI } from '../ui/nav.ts';
 import { MonthButtons } from './Home.tsx';
 
-const LIMIT = 200, FIRST = 16;
+const FIRST = 16, STEP = 60; // rows drawn at once, and added as the end comes near
 
 export function History() {
   const { today, data } = useStore();
   const { filter, setFilter } = useUI();
   const categories = useCategories();
   const accounts = useAccounts();
-  const query = filter.query.trim().toLowerCase();
+  // The box shows each letter at once. The list follows when the phone has a moment, so typing never waits for it.
+  const query = useDeferredValue(filter.query.trim().toLowerCase());
   const back = paidBack(data);
   const cost = (list: Entry[]) => total(list) - list.reduce((n, e) => n + (back.get(e.id) ?? 0), 0);
   const month = useMemo(() => inMonth(data.entries, filter.month), [data.entries, filter.month]);
+  // Each expense's words, put together once, on the first search.
+  const texts = useMemo(() => {
+    if (!query) return null;
+    const names = new Map(data.people.map((p) => [p.id, p.name]));
+    return new Map(data.entries.map((e) => [e.id, `${e.note} ${categories.find(e.categoryId).name} ${e.paidBy ? '' : `${modeLabel(e.mode)} ${accounts.find(e.accountId)?.name ?? ''}`} ${[...e.shares.map((x) => x.personId), e.paidBy].map((id) => names.get(id ?? '') ?? '').join(' ')} ${e.amount / 100}`.toLowerCase()]));
+  }, [data, query !== '']);
   const matches = useMemo(() => {
-    if (!query) return newestFirst(filter.categoryId ? month.filter((e) => e.categoryId === filter.categoryId) : month);
+    if (!query || !texts) return newestFirst(filter.categoryId ? month.filter((e) => e.categoryId === filter.categoryId) : month);
     const words = query.replace(/[₹,]/g, '').split(/\s+/);
-    return newestFirst(data.entries.filter((e) => {
-      const text = `${e.note} ${categories.find(e.categoryId).name} ${e.paidBy ? '' : `${modeLabel(e.mode)} ${accounts.find(e.accountId)?.name ?? ''}`} ${[...e.shares.map((s) => s.personId), e.paidBy].map((id) => data.people.find((p) => p.id === id)?.name ?? '').join(' ')} ${e.amount / 100}`.toLowerCase();
-      return words.every((w) => text.includes(w));
-    }));
-  }, [data, query, month, filter.categoryId]);
-  // The first screenful comes at once, and the rest right after, so the tab opens without a wait.
-  const [all, setAll] = useState(false);
-  useEffect(() => { const t = setTimeout(() => setAll(true), 250); return () => clearTimeout(t); }, []);
+    return newestFirst(data.entries.filter((e) => { const text = texts.get(e.id) ?? ''; return words.every((w) => text.includes(w)); }));
+  }, [data, query, texts, month, filter.categoryId]);
+  // The first screenful comes at once, so the tab opens without a wait. More follows as the person scrolls.
+  const [shown, setShown] = useState(FIRST);
+  const which = `${filter.month} ${filter.categoryId} ${query}`;
+  const [of, setOf] = useState(which);
+  if (of !== which) { setOf(which); setShown(FIRST); }
+  const end = useRef<HTMLDivElement>(null);
+  const more = matches.length > shown;
+  useEffect(() => {
+    if (!more || !end.current) return;
+    const io = new IntersectionObserver(([e]) => { if (e?.isIntersecting) setShown((n) => n + STEP); }, { rootMargin: '900px 0px' });
+    io.observe(end.current);
+    return () => io.disconnect();
+  }, [more, shown]);
   const days = new Map<string, Entry[]>();
-  for (const e of matches.slice(0, all ? LIMIT : FIRST)) days.set(e.date, [...(days.get(e.date) ?? []), e]);
+  let until = shown; // a day is never cut in two, or its total would be wrong
+  while (until < matches.length && matches[until]!.date === matches[until - 1]!.date) until++;
+  for (const e of matches.slice(0, until)) { const day = days.get(e.date); if (day) day.push(e); else days.set(e.date, [e]); }
   const inUse = [...new Set(month.map((e) => e.categoryId))].map(categories.find).sort((a, b) => a.order - b.order);
 
   return (
@@ -75,7 +91,7 @@ export function History() {
           <div className="card overflow-hidden rounded-[26px]">{rows.map((e) => <EntryRow key={e.id} entry={e} />)}</div>
         </section>
       ))}
-      {matches.length > LIMIT && <p className="px-4 pb-4 text-center text-sub text-second">Showing the latest {LIMIT} of {matches.length}. {query ? 'Add another word to narrow the search.' : 'Choose a category to see fewer.'}</p>}
+      {more && <div ref={end} aria-hidden className="h-px" />}
       {matches.length === 0 && (query
         ? <Empty icon="receipt" title="No matches">Try a note, category, account or amount.</Empty>
         : <Empty icon="receipt" title="No expenses">{filter.categoryId ? 'Nothing in this category this month.' : 'Expenses you add will show up here.'}</Empty>)}

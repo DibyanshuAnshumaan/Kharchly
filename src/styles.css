@@ -2,11 +2,17 @@
 
 /* Small iPhones, such as the SE */
 @custom-variant short (@media (max-height: 700px));
+/* The smallest screens, and phones whose browser bar takes some of the height */
+@custom-variant tiny (@media (max-height: 600px) and (orientation: portrait));
+/* A phone held sideways: the number pad goes beside the fields */
+@custom-variant side (@media (max-height: 480px) and (orientation: landscape));
+/* Tablets and unfolded phones: Home puts its sections side by side */
+@custom-variant wide (@media (min-width: 820px));
 
 @theme {
   --spacing: 4px;
   --font-sans: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-  /* Apple text styles. 1rem is Body (17pt) and follows the iPhone's own Text Size setting. */
+  /* Apple text styles. 1rem is Body (17pt). It follows the phone's own text size, and the one chosen in Personalise. */
   --text-large: 2rem;       --text-large--line-height: 1.2;
   --text-title: 1.294rem;   --text-title--line-height: 1.27;
   --text-section: 1.177rem; --text-section--line-height: 1.25;
@@ -58,11 +64,23 @@
   --c-blue: #60a5fa; --c-orange: #fb9f3c; --c-aqua: #2dd4bf; --c-yellow: #facc15;
   --c-magenta: #f472b6; --c-green: #86d95b; --c-violet: #9a8cfa; --c-red: #f87171;
 }
+/* The colour of buttons, links and graphs. Indigo is the one above. */
+:root[data-accent='blue'] { --tint: #1d4ed8; --pri: #2563eb; --glow: rgb(96 165 250 / 0.22); }
+:root[data-accent='teal'] { --tint: #0f766e; --pri: #0f7d74; --glow: rgb(45 212 191 / 0.2); }
+:root[data-accent='rose'] { --tint: #be185d; --pri: #cf2168; --glow: rgb(244 114 182 / 0.18); }
+:root[data-accent='graphite'] { --tint: #333c49; --pri: #2b333f; --glow: rgb(100 116 139 / 0.16); }
+:root[data-theme='dark'][data-accent='blue'] { --tint: #93c5fd; --pri: #60a5fa; --glow: rgb(59 130 246 / 0.25); }
+:root[data-theme='dark'][data-accent='teal'] { --tint: #5eead4; --pri: #2dd4bf; --glow: rgb(20 184 166 / 0.2); }
+:root[data-theme='dark'][data-accent='rose'] { --tint: #f9a8d4; --pri: #f472b6; --glow: rgb(219 39 119 / 0.2); }
+:root[data-theme='dark'][data-accent='graphite'] { --tint: #d3d9e1; --pri: #dce1e8; --glow: rgb(148 163 184 / 0.15); }
+/* The same colours as samples in Personalise */
+.dot-indigo { background: #6d70f4; } .dot-blue { background: #3b82f6; } .dot-teal { background: #14a89a; } .dot-rose { background: #e64390; } .dot-graphite { background: #64748b; }
+
 /* Sheets sit a step closer than the page. */
 :root[data-theme='dark'] dialog:not(.lock) { --bg: #0f1218; --cell: #191d26; }
 
 @layer base {
-  html { font-size: 17px; font-family: var(--font-sans); -webkit-text-size-adjust: 100%; background: var(--bg); overscroll-behavior-y: auto; }
+  html { font-size: calc(17px * clamp(0.85, env(preferred-text-scale, 1), 1.6) * var(--text-scale, 1)); font-family: var(--font-sans); -webkit-text-size-adjust: 100%; background: var(--bg); overscroll-behavior-y: auto; }
   body { background: var(--bg); color: var(--label); font-size: 1rem; line-height: 1.3; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-font-smoothing: antialiased; }
   input, textarea { -webkit-user-select: text; user-select: text; }
   input::placeholder, textarea::placeholder { color: var(--second); opacity: 0.75; }
@@ -126,7 +144,8 @@
 .card-plum { --one: #84306a; }
 
 /* Soft light behind the top of a page. One gradient that is clear at its own edges, so it meets the clock without a line. */
-.aura { position: absolute; inset: 0 0 auto; height: 380px; pointer-events: none; background: radial-gradient(300px 180px at 72px 184px, var(--glow), transparent); }
+.aura { position: absolute; inset: 0 0 auto; height: 380px; pointer-events: none; background: radial-gradient(300px 180px at calc(max(0px, (100vw - var(--page, 560px)) / 2) + 72px) 184px, var(--glow), transparent); }
+@media (min-width: 820px) { .aura[data-wide] { --page: 960px; } }
 .aura[data-mood='near'] { --glow: rgb(251 191 36 / 0.17); }
 .aura[data-mood='over'] { --glow: rgb(248 113 113 / 0.2); }
 
@@ -134,6 +153,29 @@
 .top-fade { height: calc(76px + env(safe-area-inset-top)); background: linear-gradient(to bottom, var(--bg) 46%, transparent); }
 @utility tabbar-pos { bottom: max(14px, calc(env(safe-area-inset-bottom) - 12px)); }
 @utility pb-tabbar { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
+
+/* Glass that a sheet covers can rest: blurring it again while the sheet slides over it is work nobody sees. */
+html.locked :is(nav.glass, header .glass-flat) { backdrop-filter: none; }
+
+/* Light effects, for phones that can't redraw glass quickly, and for anyone who prefers plain. The shapes and colours stay;
+   the blur, the soft light and most of the movement go. theme.js decides which one a phone starts with. */
+:root[data-effects='light'] { --solid: #ffffff; --spring: ease-out; }
+:root[data-theme='dark'][data-effects='light'] { --solid: #1b1f29; }
+:root[data-effects='light'] :is(.glass, .glass-flat, .glass-panel, .sheet-float) { background: var(--solid); backdrop-filter: none; box-shadow: inset 0 0 0 1px var(--rim); }
+:root[data-effects='light'] :is(.glass, .glass-panel, .sheet-float) { box-shadow: inset 0 0 0 1px var(--rim), 0 2px 6px var(--drop); }
+:root[data-effects='light'] .sheet .glass-flat { background: var(--fill); }
+:root[data-effects='light'] .glass-tint { background: var(--pri); box-shadow: none; }
+:root[data-effects='light'] :is(.aura, .top-fade) { background-image: none; }
+:root[data-effects='light'] .top-fade { height: calc(52px + env(safe-area-inset-top)); background: var(--bg); }
+:root[data-effects='light'] .liquid { background-image: none; }
+:root[data-effects='light'] .lens { box-shadow: none; transition-duration: 160ms; }
+:root[data-effects='light'] :is(.sheet-tall, .card-indigo, .card-teal, .card-plum) { box-shadow: none; }
+:root[data-effects='light'] .sheet { transition-duration: 200ms; }
+:root[data-effects='light'] dialog::backdrop { background: rgb(0 0 0 / 0.4); animation: none; }
+:root[data-effects='light'] :is(.animate-push, .animate-rise) { animation: none; }
+
+/* Android refreshes a page that is pulled down, which would throw away a half-typed expense. */
+:root[data-os='android'] { overscroll-behavior-y: contain; }
 
 /* While the app is away and a lock is on, nothing shows in the app switcher. */
 html.covered #root { visibility: hidden; }
@@ -151,8 +193,9 @@ dialog::backdrop { background: linear-gradient(to bottom, transparent, rgb(0 0 0
 dialog[data-closing] { pointer-events: none; }
 dialog[data-closing]::backdrop { animation: fade 200ms reverse both; }
 .sheet { position: absolute; max-width: 560px; transform: translateY(110%); transition: transform 320ms cubic-bezier(0.32, 0.72, 0, 1); }
-.sheet-tall { inset-inline: 0; bottom: 0; height: calc(100dvh - 10px - env(safe-area-inset-top)); border-radius: 38px 38px 0 0; background: var(--bg); box-shadow: inset 0 1px 0 var(--shine2), 0 -6px 40px rgb(0 0 0 / 0.3); }
+.sheet-tall { inset-inline: 0; bottom: 0; height: calc(100dvh - 10px - env(safe-area-inset-top)); border-radius: 38px 38px 0 0; background: var(--bg); box-shadow: inset 0 1px 0 var(--shine2), 0 -2px 18px rgb(0 0 0 / 0.26); }
 .sheet-float { @apply glass-panel; inset-inline: 8px; bottom: max(8px, calc(env(safe-area-inset-bottom) - 18px)); border-radius: 40px; max-height: calc(100dvh - 48px - env(safe-area-inset-top)); }
+@media (max-height: 480px) and (orientation: landscape) { .sheet { max-width: 760px; } .sheet-float { max-height: calc(100dvh - 12px); } }
 .sheet-tall .sheet-body { padding-bottom: calc(28px + env(safe-area-inset-bottom) + var(--kb, 0px)); }
 .sheet-float .sheet-body { padding-bottom: 2px; }
 .sheet .glass-flat { backdrop-filter: none; background: linear-gradient(180deg, var(--sheen), transparent 60%), var(--fill); }
