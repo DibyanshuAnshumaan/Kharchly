@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.5.0 (25 December 2026)
+
+New
+- Insights tab: a pie chart of where the month went, spending day by day, the last six months, a fair comparison with last month, your biggest expenses and how you paid.
+- Who Owes Me: tap Split while adding an expense to share it with friends, equally or by amount. Money shows what each one owes. The full amount counts as spending, and goes down as friends pay you back.
+- App Lock: Face ID or Touch ID, a 4-digit PIN, or both. It hides the app, and doesn't encrypt the data.
+- Appearance: Automatic, Light or Dark, in Settings.
+- Credit Card and Net Banking as payment modes.
+- Account types: Savings, Salary, Current, Minor and Credit Card. A credit card shows what you owe, and paying its bill isn't counted as spending again.
+- Every recurring expense shows Paid, Due or Overdue.
+
+Changed
+- When a note names a recurring expense, Kharchly now asks whether the expense is for it and shows its amount, status and date. Before, it linked them by itself.
+- The old payment mode Card is now called Debit Card.
+- Backups now include friends and account types. The lock is never part of a backup. Older backups still import.
+
 ## 1.4.0 (25 December 2026)
 
 New

@@ -19,7 +19,7 @@ export const total = (entries: { amount: Paise }[]): Paise => entries.reduce((su
 export function byCategory(entries: Entry[]): { categoryId: string; amount: Paise }[] {
   const sums = new Map<string, Paise>();
   for (const e of entries) sums.set(e.categoryId, (sums.get(e.categoryId) ?? 0) + e.amount);
-  return [...sums].map(([categoryId, amount]) => ({ categoryId, amount })).sort((a, b) => b.amount - a.amount);
+  return [...sums].map(([categoryId, amount]) => ({ categoryId, amount })).filter((r) => r.amount > 0).sort((a, b) => b.amount - a.amount);
 }
 
 export type LimitState = 'fine' | 'near' | 'over';

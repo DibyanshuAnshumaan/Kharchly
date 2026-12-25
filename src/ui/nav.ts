@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react';
 import type { MonthKey } from '../lib/dates.ts';
 import type { Entry, Recurring } from '../lib/types.ts';
 
-export type Tab = 'home' | 'history' | 'money';
+export type Tab = 'home' | 'history' | 'insights' | 'money';
 export interface Filter { month: MonthKey; categoryId: string | null; query: string }
 export interface UI {
   /** Pages opened on top of the tab, the front one last. */
@@ -17,5 +17,5 @@ export const useUI = (): UI => useContext(UIContext);
 /** The back button of a page: where it leads, and going there. */
 export function useBack(): { label: string; go: () => void } {
   const { tab, pages, back } = useUI();
-  return { label: pages.length > 1 ? 'Settings' : { home: 'Home', history: 'History', money: 'Money' }[tab], go: back };
+  return { label: pages.length > 1 ? 'Settings' : { home: 'Home', history: 'History', insights: 'Insights', money: 'Money' }[tab], go: back };
 }

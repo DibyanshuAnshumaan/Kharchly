@@ -1,9 +1,11 @@
 import type { ISODate, MonthKey } from './dates.ts';
 import type { Paise } from './money.ts';
 
-export type Mode = 'upi' | 'cash' | 'card';
-export const MODES: { id: Mode; label: string }[] = [
-  { id: 'upi', label: 'UPI' }, { id: 'cash', label: 'Cash' }, { id: 'card', label: 'Card' },
+export type Mode = 'upi' | 'cash' | 'card' | 'credit' | 'net';
+/** 'card' is a debit card. It was the only kind of card before version 1.5.0. */
+export const MODES: { id: Mode; label: string; short: string }[] = [
+  { id: 'upi', label: 'UPI', short: 'UPI' }, { id: 'cash', label: 'Cash', short: 'Cash' }, { id: 'card', label: 'Debit Card', short: 'Debit' },
+  { id: 'credit', label: 'Credit Card', short: 'Credit' }, { id: 'net', label: 'Net Banking', short: 'Net Bank' },
 ];
 export const modeLabel = (m: Mode): string => MODES.find((x) => x.id === m)?.label ?? '';
 
@@ -15,13 +17,29 @@ export type FromMonth = { from: MonthKey; amount: Paise };
 export interface Category { id: string; name: string; icon: string; color: Color; order: number; archived: boolean; limits: FromMonth[] }
 /** What an account held at the moment the person entered it. Only what happened after that changes the balance. */
 export interface Opening { amount: Paise; date: ISODate; time: string; setAt: number }
-export interface Account { id: string; name: string; order: number; archived: boolean; opening: Opening | null }
+export type AccountKind = 'savings' | 'salary' | 'current' | 'minor' | 'credit';
+export const KINDS: { id: AccountKind; label: string }[] = [
+  { id: 'savings', label: 'Savings Account' }, { id: 'salary', label: 'Salary Account' }, { id: 'current', label: 'Current Account' },
+  { id: 'minor', label: 'Minor Account' }, { id: 'credit', label: 'Credit Card' },
+];
+/** `kind` is empty for accounts added before version 1.5.0, until the person picks one. A credit card's balance is negative while money is owed on it. */
+export interface Account { id: string; name: string; kind: AccountKind | null; order: number; archived: boolean; opening: Opening | null }
+export const isCard = (a: Pick<Account, 'kind'> | null | undefined): boolean => a?.kind === 'credit';
+/** Whether an account can be used with a payment mode. UPI works with bank accounts and with some credit cards. */
+export const canPay = (mode: Mode, a: Pick<Account, 'kind'>): boolean => (mode === 'credit' ? isCard(a) : mode === 'upi' ? true : mode !== 'cash' && !isCard(a));
 
 /** Where money sits: an account's id, or cash. */
 export type Place = string;
 export const CASH: Place = 'cash';
 /** Money received (`from` is empty) or moved between two places. Neither is spending. */
-export interface Flow { id: string; amount: Paise; from: Place | null; to: Place; note: string; date: ISODate; time: string | null; createdAt: number }
+export interface Flow { id: string; amount: Paise; from: Place | null; to: Place; note: string; date: ISODate; time: string | null; createdAt: number;
+  /** Set when this is a friend paying back what they owe. */
+  personId: string | null;
+}
+
+export interface Person { id: string; name: string; createdAt: number; archived: boolean }
+/** What one friend owes for one expense. */
+export interface Share { personId: string; amount: Paise }
 
 export interface Entry {
   id: string; amount: Paise; categoryId: string; note: string;
@@ -32,6 +50,8 @@ export interface Entry {
   recurringId: string | null;
   /** Set when the person logged this as the payment for a recurring expense. */
   link: Link | null;
+  /** Friends who owe part of this. */
+  shares: Share[];
 }
 
 export type Schedule = { start: ISODate; processedThrough: ISODate | null };
@@ -54,17 +74,23 @@ export interface Recurring {
 export interface GoalMove { id: string; amount: Paise; date: ISODate; createdAt: number } // negative = withdrawn
 export interface Goal { id: string; name: string; target: Paise; icon: string; color: Color; createdAt: number; moves: GoalMove[] }
 
+export type Theme = 'system' | 'light' | 'dark';
+export interface PinHash { salt: string; hash: string; rounds: number }
+/** Hides the app until the person unlocks it. `after` is how many seconds it can be away before it locks. */
+export interface Lock { pin: PinHash | null; passkey: string | null; after: number }
+
 export interface Settings {
   key: 'settings';
   /** Each budget applies from its month until the next one. */
   budgets: FromMonth[];
   cashOpening: Opening | null;
   holdBills: boolean; openToAdd: boolean;
-  lastMode: Mode; lastAccount: { upi: string | null; card: string | null };
+  lastMode: Mode; lastAccount: Record<Exclude<Mode, 'cash'>, string | null>;
+  theme: Theme; lock: Lock | null;
   onboarded: boolean; lastBackupAt: number | null;
 }
 
 export interface Data {
   settings: Settings; categories: Category[]; accounts: Account[];
-  entries: Entry[]; recurring: Recurring[]; goals: Goal[]; flows: Flow[];
+  entries: Entry[]; recurring: Recurring[]; goals: Goal[]; flows: Flow[]; people: Person[];
 }

@@ -1,14 +1,14 @@
 import type { ISODate } from './dates.ts';
 import { emptyData } from './defaults.ts';
 import { catchUp } from './recurring.ts';
-import type { Account, Category, Data, Entry, Flow, Goal, Recurring, Settings } from './types.ts';
-import { upAccount, upCategory, upEntry, upRecurring } from './upgrade.ts';
+import type { Account, Category, Data, Entry, Flow, Goal, Person, Recurring, Settings } from './types.ts';
+import { upAccount, upCategory, upEntry, upFlow, upRecurring, upSettings } from './upgrade.ts';
 
 const NAME = 'kharchly';
-const VERSION = 2; // 2 added flows
-export const STORES = ['settings', 'categories', 'accounts', 'entries', 'recurring', 'goals', 'flows'] as const;
+const VERSION = 3; // 2 added flows, 3 added people
+export const STORES = ['settings', 'categories', 'accounts', 'entries', 'recurring', 'goals', 'flows', 'people'] as const;
 export type Store = (typeof STORES)[number];
-export type Row = Category | Account | Entry | Recurring | Goal | Flow;
+export type Row = Category | Account | Entry | Recurring | Goal | Flow | Person;
 export type Op = { store: Store; put: Row | Settings } | { store: Store; del: string };
 
 let connection: Promise<IDBDatabase> | null = null;
@@ -61,18 +61,18 @@ async function run<T>(mode: IDBTransactionMode, work: (tx: IDBTransaction) => Pr
 const ask = <T>(req: IDBRequest<T>) => new Promise<T>((resolve, reject) => { req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
 
 async function readAll(tx: IDBTransaction): Promise<Data | null> {
-  const [settings, categories, accounts, entries, recurring, goals, flows] = await Promise.all(STORES.map((s) => ask(tx.objectStore(s).getAll())));
+  const [settings, categories, accounts, entries, recurring, goals, flows, people] = await Promise.all(STORES.map((s) => ask(tx.objectStore(s).getAll())));
   if (!settings?.[0]) return null;
   return {
-    settings: { ...emptyData().settings, ...(settings[0] as Settings) }, categories: (categories as Category[]).map(upCategory), accounts: (accounts as Account[]).map(upAccount),
-    entries: (entries as Entry[]).map(upEntry), recurring: (recurring as Recurring[]).map(upRecurring), goals: goals as Goal[], flows: flows as Flow[],
+    settings: upSettings(settings[0] as Settings), categories: (categories as Category[]).map(upCategory), accounts: (accounts as Account[]).map(upAccount),
+    entries: (entries as Entry[]).map(upEntry), recurring: (recurring as Recurring[]).map(upRecurring), goals: goals as Goal[], flows: (flows as Flow[]).map(upFlow), people: people as Person[],
   };
 }
 
 function writeAll(tx: IDBTransaction, data: Data) {
   for (const s of STORES) tx.objectStore(s).clear();
   tx.objectStore('settings').put(data.settings);
-  for (const s of ['categories', 'accounts', 'entries', 'recurring', 'goals', 'flows'] as const) for (const row of data[s]) tx.objectStore(s).put(row);
+  for (const s of ['categories', 'accounts', 'entries', 'recurring', 'goals', 'flows', 'people'] as const) for (const row of data[s]) tx.objectStore(s).put(row);
 }
 
 /**

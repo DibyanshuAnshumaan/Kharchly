@@ -9,11 +9,9 @@ export const countsFromPayment = (rule: Pick<Recurring, 'repeat'>): boolean => r
 /** The first due date nobody has dealt with yet. */
 export const nextOpen = (rule: Recurring): ISODate => nextDue(rule, rule.processedThrough);
 
+const period = ({ repeat }: Recurring) => ({ days: 1, week: 7, month: 31, year: 366 })[repeat.unit] * repeat.every;
 /** How many days either side of its due date a payment can still be for that bill. */
-function reach({ repeat }: Recurring): number {
-  const period = { days: 1, week: 7, month: 30, year: 365 }[repeat.unit] * repeat.every;
-  return Math.min(20, Math.max(3, Math.floor(period / 2)));
-}
+const reach = (rule: Recurring) => Math.min(20, Math.max(3, Math.floor(period(rule) / 2)));
 
 export interface Target { due: ISODate; replaces: Entry | null }
 /**
@@ -75,26 +73,47 @@ export function planExpense(draft: Draft, old: Entry | null, ruleId: string | nu
 }
 
 const words = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-/** The bill this expense looks like, if there is one: same name, or same category and amount, near its due date. */
-export function suggest(draft: { amount: Paise; categoryId: string; note: string; date: ISODate }, all: { entries: Entry[]; recurring: Recurring[] }): { rule: Recurring; target: Target } | null {
+export interface Match { rule: Recurring; target: Target }
+/**
+ * The bill to ask about when an expense is saved. The bill's full name in the note always counts, whatever
+ * the amount. Part of the name needs a similar amount, and no name needs the same category and amount.
+ */
+export function suggest(draft: { amount: Paise; categoryId: string; note: string; date: ISODate }, all: { entries: Entry[]; recurring: Recurring[] }): Match | null {
   const note = words(draft.note);
   if (draft.amount <= 0) return null;
-  let best: { rule: Recurring; target: Target; score: number } | null = null;
+  let best: (Match & { score: number }) | null = null;
   for (const rule of all.recurring) {
     if (rule.paused) continue;
     const name = words(rule.name);
-    // A bus ride isn't the bus pass: the amount has to be in the same range too.
-    const close = draft.amount * 2 >= rule.amount && draft.amount <= rule.amount * 2;
-    const named = close && note.length >= 3 && (note === name || ` ${note} `.includes(` ${name} `) || ` ${name} `.includes(` ${note} `));
+    const named = name !== '' && ` ${note} `.includes(` ${name} `);
+    // A bus ride isn't the bus pass, so a part of the name isn't enough by itself.
+    const partly = note.length >= 3 && ` ${name} `.includes(` ${note} `) && draft.amount * 2 >= rule.amount && draft.amount <= rule.amount * 2;
     const alike = rule.categoryId === draft.categoryId && rule.amount === draft.amount;
-    if (!named && !alike) continue;
+    if (!named && !partly && !alike) continue;
     const target = targetOf(rule, draft.date, all.entries);
-    const late = diffDays(target.due, draft.date);
-    if (late < -reach(rule) || (rule.auto && late > reach(rule))) continue;
-    const score = (named ? 4 : 0) + (alike ? 3 : 0) + (rule.categoryId === draft.categoryId ? 1 : 0) - Math.min(20, Math.abs(late)) / 100;
+    const early = diffDays(draft.date, target.due);
+    // By name: up to one whole period ahead, or late by any number of days.
+    if (named ? early > Math.max(31, period(rule)) + 7 : early > reach(rule) || (rule.auto && early < -reach(rule))) continue;
+    const score = (named ? 8 : partly ? 4 : 0) + (alike ? 3 : 0) + (rule.categoryId === draft.categoryId ? 1 : 0) - Math.min(20, Math.abs(early)) / 100;
     if (!best || score > best.score) best = { rule, target, score };
   }
   return best && { rule: best.rule, target: best.target };
+}
+
+export type BillState = 'paused' | 'overdue' | 'today' | 'paid' | 'due';
+export interface Status { state: BillState; /** The next date to pay. */ due: ISODate; paidOn: ISODate | null }
+/** Paid, until the next date arrives. Overdue once that date has passed without a payment. */
+export function statusOf(rule: Recurring, entries: Entry[], today: ISODate): Status {
+  const due = nextOpen(rule);
+  let settled: ISODate | null = null, paidOn: ISODate | null = null;
+  for (const e of entries) {
+    if (e.recurringId !== rule.id) continue;
+    const at = e.link ? (countsFromPayment(rule) ? e.link.after.start : e.link.due) : e.id.startsWith('bill:') ? e.id.slice(-10) : e.date;
+    if (settled === null || at > settled) { settled = at; paidOn = e.date; }
+  }
+  const paid = settled !== null && nextDue(rule, settled) === due;
+  const state: BillState = rule.paused ? 'paused' : due < today ? 'overdue' : due === today ? 'today' : paid ? 'paid' : 'due';
+  return { state, due, paidOn: paid ? paidOn : null };
 }
 
 export interface Bill { rule: Recurring; date: ISODate; overdue: boolean; more: number }

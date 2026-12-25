@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
-import { IoChevronForward } from 'react-icons/io5';
+import { IoAlertCircle, IoCheckmarkCircle, IoChevronForward, IoPauseCircle, IoTime, IoTimeOutline } from 'react-icons/io5';
+import type { BillState } from '../lib/bills.ts';
 import { bgOf } from '../lib/look.ts';
 import { cleanTyped, groupIndian } from '../lib/money.ts';
 import type { Color } from '../lib/types.ts';
@@ -43,6 +44,19 @@ export function Row({ icon, title, subtitle, value, onClick, chevron, children, 
   return onClick
     ? <button type="button" onClick={onClick} aria-label={label} className={`${cls} transition-colors active:bg-press active:delay-75`}>{body}</button>
     : <div className={cls}>{body}</div>;
+}
+
+/** A friend's first letter. */
+export const Avatar = ({ name }: { name: string }) => <span aria-hidden className="flex size-[38px] shrink-0 items-center justify-center rounded-full bg-tint font-semibold text-ontint">{[...name.trim()][0]?.toUpperCase() ?? '?'}</span>;
+
+const STATE = {
+  overdue: { label: 'Overdue', cls: 'text-danger', Icon: IoAlertCircle }, today: { label: 'Due today', cls: 'text-warn', Icon: IoTime },
+  due: { label: 'Due', cls: 'text-second', Icon: IoTimeOutline }, paid: { label: 'Paid', cls: 'text-good', Icon: IoCheckmarkCircle }, paused: { label: 'Paused', cls: 'text-second', Icon: IoPauseCircle },
+};
+/** Paid, due or overdue, always with its word and not only a colour. */
+export function StateLabel({ state }: { state: BillState }) {
+  const { label, cls, Icon } = STATE[state];
+  return <span className={`inline-flex items-center gap-1 text-sub font-semibold whitespace-nowrap ${cls}`}><Icon className="shrink-0 text-[16px]" aria-hidden />{label}</span>;
 }
 
 /** How much of something is used up. `tone` says whether that's fine, close to the end, or past it. */
@@ -120,7 +134,7 @@ export function Switch({ label, detail, checked, onChange }: { label: string; de
   );
 }
 
-export function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string }[]; onChange: (v: T) => void }) {
+export function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string; short?: string }[]; onChange: (v: T) => void }) {
   const name = useId();
   const index = Math.max(0, options.findIndex((o) => o.id === value));
   return (
@@ -129,9 +143,9 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
       <span aria-hidden className="absolute top-[3px] bottom-[3px] left-[3px] lens rounded-full transition-transform duration-[420ms] ease-spring"
         style={{ width: `calc((100% - 6px) / ${options.length})`, transform: `translateX(${index * 100}%)` }} />
       {options.map((o) => (
-        <label key={o.id} className="relative flex flex-1 items-center justify-center rounded-full text-sub font-medium has-checked:font-semibold has-focus-visible:outline-3 has-focus-visible:outline-tint">
-          <input type="radio" name={name} checked={o.id === value} onChange={() => onChange(o.id)} className="absolute inset-0 opacity-0" />
-          {o.label}
+        <label key={o.id} className={`relative flex flex-1 items-center justify-center rounded-full ${options.length > 4 ? 'text-[13.5px]' : 'text-sub'} font-medium has-checked:font-semibold has-focus-visible:outline-3 has-focus-visible:outline-tint`}>
+          <input type="radio" name={name} aria-label={o.label} checked={o.id === value} onChange={() => onChange(o.id)} className="absolute inset-0 opacity-0" />
+          {o.short ?? o.label}
         </label>
       ))}
     </fieldset>

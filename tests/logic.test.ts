@@ -5,6 +5,9 @@ import * as M from '../src/lib/money.ts';
 import * as R from '../src/lib/recurring.ts';
 import * as B from '../src/lib/budget.ts';
 import { makeBackup, parseBackup } from '../src/lib/backup.ts';
+import * as I from '../src/lib/insights.ts';
+import * as P from '../src/lib/people.ts';
+import * as T from '../src/lib/types.ts';
 import * as Bill from '../src/lib/bills.ts';
 import * as Bal from '../src/lib/balance.ts';
 import { upEntry, upRecurring } from '../src/lib/upgrade.ts';
@@ -15,7 +18,7 @@ import type { Entry, Recurring, RepeatUnit } from '../src/lib/types.ts';
 const rs = (n: number) => Math.round(n * 100);
 let seq = 0;
 const entry = (amount: number, date: string, categoryId = 'food'): Entry =>
-  ({ id: `e${++seq}`, amount: rs(amount), categoryId, note: '', mode: 'upi', accountId: null, date, createdAt: seq, recurringId: null, time: null, link: null });
+  ({ id: `e${++seq}`, amount: rs(amount), categoryId, note: '', mode: 'upi', accountId: null, date, createdAt: seq, recurringId: null, time: null, link: null, shares: [] });
 const rule = (start: string, unit: RepeatUnit, every = 1, amount = 8000, over: Partial<Recurring> = {}): Recurring =>
   ({ id: `r${++seq}`, name: 'Rent', amount: rs(amount), categoryId: 'rent', mode: 'upi', accountId: null, start, repeat: { unit, every }, paused: false, auto: true, createdAt: seq, processedThrough: null, ...over });
 
@@ -201,11 +204,11 @@ test('recurring expenses are added without a time', () => {
 const held = (amount: number, date = '2026-12-01', time = '08:00', setAt = 0) => ({ amount: rs(amount), date, time, setAt });
 test('a balance follows spending, money in and moves, and nothing else', () => {
   const d = emptyData();
-  d.accounts = [{ id: 'a', name: 'A', order: 0, archived: false, opening: held(5000) }, { id: 'b', name: 'B', order: 1, archived: false, opening: null }];
+  d.accounts = [{ id: 'a', name: 'A', order: 0, archived: false, kind: null, opening: held(5000) }, { id: 'b', name: 'B', order: 1, archived: false, kind: null, opening: null }];
   d.settings.cashOpening = held(300);
   const e = (amount: number, mode: 'upi' | 'cash' | 'card', accountId: string | null): Entry => ({ ...entry(amount, '2026-12-10'), mode, accountId });
   d.entries = [e(450.5, 'upi', 'a'), e(99, 'card', 'a'), e(120, 'cash', null), e(70, 'upi', 'b'), e(1000, 'upi', null)];
-  const flow = (amount: number, from: string | null, to: string) => ({ id: `f${++seq}`, amount: rs(amount), from, to, note: '', date: '2026-12-11', time: null, createdAt: seq });
+  const flow = (amount: number, from: string | null, to: string) => ({ id: `f${++seq}`, amount: rs(amount), from, to, note: '', date: '2026-12-11', time: null, createdAt: seq, personId: null });
   d.flows = [flow(8000, null, 'a'), flow(2000, 'a', 'cash')];
   assert.equal(Bal.balanceOf('a', d), rs(5000 - 450.5 - 99 + 8000 - 2000));
   assert.equal(Bal.balanceOf('cash', d), rs(300 - 120 + 2000));
@@ -245,7 +248,7 @@ test('a limit is mentioned on passing 80% and whenever it is over', () => {
 });
 
 // ---------- bills ----------
-const draft = (amount: number, date: string, note = '', categoryId = 'rent') => ({ amount: rs(amount), categoryId, note, mode: 'upi' as const, accountId: null, date, time: '09:00' });
+const draft = (amount: number, date: string, note = '', categoryId = 'rent') => ({ amount: rs(amount), categoryId, note, mode: 'upi' as const, accountId: null, date, time: '09:00', shares: [] });
 const fresh = { id: 'new', createdAt: 1 };
 const run = (rules: Recurring[], today: string) => { const c = R.catchUp(rules, today); return { entries: c.entries, recurring: rules.map((r) => c.rules.find((x) => x.id === r.id) ?? r) }; };
 test('paying rent early: not added again, and next month keeps its date', () => {
@@ -320,6 +323,8 @@ test('suggestions: right bill, near its date, and nothing for ordinary expenses'
   assert.equal(s(0, '2026-12-25', 'Rent', 'rent'), null);
   assert.equal(s(120, '2026-12-25', 'Tiffin', 'food'), null); // paused
   assert.equal(s(8000, '2026-10-01', 'Rent', 'rent'), null); // an old payment, not this bill
+  assert.deepEqual(s(50, '2026-12-25', 'rent!', 'food'), ['Rent', '2027-01-05']); // the full name always counts
+  assert.deepEqual(s(20, '2026-12-25', 'Mobile Recharge for Dad', 'food'), ['Mobile recharge', '2026-12-28']);
 });
 test('a year of paying late, early and never: each month is counted once', () => {
   let all: { entries: Entry[]; recurring: Recurring[] } = { entries: [], recurring: [rule('2026-01-05', 'month')] };
@@ -339,12 +344,98 @@ test('records from older versions get the new fields', () => {
   assert.equal(upEntry(e).link, null); assert.equal(upRecurring(r).auto, true);
 });
 
+test('status: paid until the next date, overdue once it has passed', () => {
+  const st = (r: Recurring, es: Entry[], today: string) => { const x = Bill.statusOf(r, es, today); return [x.state, x.due, x.paidOn]; };
+  const wait = rule('2026-12-20', 'month', 1, 500, { auto: false, name: 'Test' });
+  assert.deepEqual(st(wait, [], '2026-12-19'), ['due', '2026-12-20', null]);
+  assert.deepEqual(st(wait, [], '2026-12-20'), ['today', '2026-12-20', null]);
+  assert.deepEqual(st(wait, [], '2026-12-25'), ['overdue', '2026-12-20', null]);
+  const p = Bill.planExpense(draft(450, '2026-12-25', 'Test'), null, wait.id, { entries: [], recurring: [wait] }, fresh);
+  assert.deepEqual(st(p.rules[0]!, [p.entry], '2026-12-25'), ['paid', '2027-01-20', '2026-12-25']);
+  assert.deepEqual(st(p.rules[0]!, [p.entry], '2027-01-20'), ['today', '2027-01-20', '2026-12-25']);
+  assert.deepEqual(st(p.rules[0]!, [p.entry], '2027-01-21'), ['overdue', '2027-01-20', '2026-12-25']);
+  assert.deepEqual(st(Bill.skip(p.rules[0]!), [p.entry], '2026-12-26'), ['due', '2027-02-20', null]);
+  const auto = run([rule('2026-12-05', 'month')], '2026-12-25');
+  assert.deepEqual(st(auto.recurring[0]!, auto.entries, '2026-12-25'), ['paid', '2027-01-05', '2026-12-05']);
+  const recharge = run([rule('2026-11-27', 'days', 28, 299)], '2026-12-20');
+  const q = Bill.planExpense(draft(299, '2026-12-20'), null, recharge.recurring[0]!.id, recharge, fresh);
+  assert.deepEqual(st(q.rules[0]!, [...recharge.entries, q.entry], '2026-12-26'), ['paid', '2027-01-17', '2026-12-20']);
+  assert.equal(st({ ...wait, paused: true }, [], '2026-12-25')[0], 'paused');
+});
+
+// ---------- friends ----------
+test('splitting: equal, by hand, without me, and amounts that do not fit', () => {
+  const two = (me: boolean, a: number | null = null, b: number | null = null) => ({ me, people: [{ id: 'a', fixed: a }, { id: 'b', fixed: b }] });
+  const got = (amount: number, s: P.Split) => P.sharesFor(amount, s)?.map((x) => x.amount) ?? null;
+  assert.deepEqual(got(60000, two(true)), [20000, 20000]);
+  assert.deepEqual(got(10000, two(true)), [3333, 3333]); // the odd paisa is mine
+  assert.deepEqual(got(10001, two(false)), [5001, 5000]);
+  assert.deepEqual(got(60000, two(true, 10000)), [10000, 25000]);
+  assert.deepEqual(got(60000, two(true, 60000, 1)), null);
+  assert.deepEqual(got(60000, two(true, 60000)), null); // nothing left for b
+  assert.deepEqual(got(60000, two(true, 10000, 20000)), [10000, 20000]);
+  for (const s of [two(true), two(false), two(true, 10000, 20000)]) { const sh = P.sharesFor(60000, s)!; assert.deepEqual(P.sharesFor(60000, P.splitOf(60000, sh)), sh); }
+  assert.deepEqual(P.splitOf(60000, P.sharesFor(60000, two(false))!), two(false));
+});
+test('friends: the full amount counts until they pay back, oldest expense first', () => {
+  const d = emptyData(); const back = (amount: number, date: string, personId: string) => ({ id: `r${++seq}`, amount: rs(amount), from: null, to: 'a', note: '', date, time: null, createdAt: seq, personId });
+  const dinner = { ...entry(600, '2026-11-28'), shares: [{ personId: 'aman', amount: rs(200) }, { personId: 'riya', amount: rs(200) }] };
+  const cab = { ...entry(300, '2026-12-10', 'travel'), shares: [{ personId: 'aman', amount: rs(150) }] };
+  d.entries = [cab, dinner, entry(50, '2026-12-11')];
+  const owed = () => { const t = P.tabs(d); return [t.get('aman')!.owed, t.get('riya')?.owed, t.get('aman')!.extra]; };
+  const month = (m: string) => B.total(B.inMonth(P.costs(d), m));
+  assert.deepEqual([owed(), month('2026-11'), month('2026-12')], [[rs(350), rs(200), 0], rs(600), rs(350)]);
+  d.flows = [back(250, '2026-12-20', 'aman')];
+  assert.deepEqual([owed(), month('2026-11'), month('2026-12')], [[rs(100), rs(200), 0], rs(400), rs(300)]);
+  d.flows = [...d.flows, back(100, '2026-12-21', 'aman'), back(200, '2026-12-21', 'riya')];
+  assert.deepEqual([owed(), month('2026-11'), month('2026-12')], [[0, 0, 0], rs(200), rs(200)]);
+  assert.equal(d.entries[1]!.amount, rs(600)); // the expense itself is untouched
+  d.accounts = [{ id: 'a', name: 'A', order: 0, archived: false, kind: 'savings', opening: held(1000) }];
+  assert.equal(Bal.balanceOf('a', d), rs(1550)); // money back goes into the account it was paid to
+  d.entries = d.entries.filter((e) => e !== cab); // deleting a settled expense leaves the friend ahead
+  assert.deepEqual(owed(), [0, 0, rs(150)]);
+  assert.equal(B.byCategory(P.costs({ entries: [{ ...entry(100, '2026-12-01'), shares: [{ personId: 'x', amount: rs(100) }] }], flows: [back(100, '2026-12-02', 'x')] })).length, 0);
+});
+
+// ---------- accounts ----------
+test('a credit card counts what is owed, and paying its bill is not spending', () => {
+  const d = emptyData();
+  d.accounts = [{ id: 'bank', name: 'B', order: 0, archived: false, kind: 'savings', opening: held(10000) }, { id: 'cc', name: 'C', order: 1, archived: false, kind: 'credit', opening: held(-2000) }];
+  d.entries = [{ ...entry(500, '2026-12-10'), mode: 'credit', accountId: 'cc' }];
+  assert.equal(Bal.balanceOf('cc', d), rs(-2500));
+  d.flows = [{ id: 'f', amount: rs(2000), from: 'bank', to: 'cc', note: '', date: '2026-12-12', time: null, createdAt: 9, personId: null }];
+  assert.deepEqual([Bal.balanceOf('cc', d), Bal.balanceOf('bank', d), B.total(P.costs(d))], [rs(-500), rs(8000), rs(500)]);
+  const can = (m: T.Mode) => d.accounts.filter((a) => T.canPay(m, a)).map((a) => a.id);
+  assert.deepEqual([can('upi'), can('card'), can('net'), can('credit'), can('cash')], [['bank', 'cc'], ['bank'], ['bank'], ['cc'], []]);
+});
+
+// ---------- insights ----------
+test('insights: days, months, a fair comparison, pie parts', () => {
+  const es = [entry(100, '2026-12-01'), entry(50, '2026-12-01', 'travel'), entry(200, '2026-12-25'), entry(70, '2026-11-20'), entry(500, '2026-11-28'), entry(10, '2026-02-28')];
+  const days = I.daily(es, '2026-12'); assert.deepEqual([days.length, days[0], days[24], B.total(days.map((amount) => ({ amount })))], [31, rs(150), rs(200), rs(350)]);
+  assert.deepEqual(I.monthly(es, '2027-01', 3), [{ month: '2026-11', amount: rs(570) }, { month: '2026-12', amount: rs(350) }, { month: '2027-01', amount: 0 }]);
+  assert.deepEqual(I.compare(es, '2026-12', '2026-12-25'), { now: rs(350), before: rs(70), until: '2026-11-25' });
+  assert.deepEqual(I.compare(es, '2026-12', '2026-12-31'), { now: rs(350), before: rs(570), until: null });
+  assert.deepEqual(I.compare(es, '2026-11', '2026-12-25'), null);
+  assert.deepEqual(I.compare(es, '2026-03', '2026-03-30')?.until, '2026-02-28');
+  const many = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((c, i) => entry(10 * (7 - i), '2026-12-01', c)); const parts = I.slices(many);
+  assert.deepEqual(parts.map((x) => [x.categoryId, x.amount]), [['a', rs(70)], ['b', rs(60)], ['c', rs(50)], ['d', rs(40)], ['e', rs(30)], [null, rs(30)]]);
+  assert.ok(Math.abs(parts.reduce((n, x) => n + x.share, 0) - 1) < 1e-9); assert.equal(I.slices(many.slice(0, 6)).length, 6);
+  assert.deepEqual([1, 95000, 100000, 1388750, 12000000].map(I.niceTop), [100, 100000, 100000, 2000000, 20000000]);
+  assert.deepEqual([0, 95000, 99999, 1388750, 9994900, 12345600, 1500000000].map(I.shortINR), ['₹0', '₹950', '₹1K', '₹13.9K', '₹99.9K', '₹1.2L', '₹1.5Cr']);
+});
+
 // ---------- backup ----------
+test('the app lock never goes into a backup', () => {
+  const d = emptyData(); d.settings.lock = { pin: { salt: 'SALT', hash: 'HASH', rounds: 1 }, passkey: 'KEY', after: 60 };
+  const text = makeBackup(d); assert.ok(!/SALT|HASH|KEY/.test(text)); const back = parseBackup(text); assert.ok(back.ok && back.data.settings.lock === null);
+});
 test('a backup from version 1.3.0 and earlier still imports', () => {
-  const file = JSON.parse(makeBackup({ ...emptyData(), accounts: [{ id: 'a', name: 'A', order: 0, archived: false, opening: null }], entries: [entry(5, '2026-12-25')], recurring: [rule('2026-12-05', 'month')] }));
-  file.version = 1; delete file.data.flows; delete file.data.settings.cashOpening; for (const c of file.data.categories) delete c.limits; delete file.data.accounts[0].opening; delete file.data.entries[0].link; delete file.data.recurring[0].auto;
+  const file = JSON.parse(makeBackup({ ...emptyData(), accounts: [{ id: 'a', name: 'A', order: 0, archived: false, kind: null, opening: null }], entries: [entry(5, '2026-12-25')], recurring: [rule('2026-12-05', 'month')] }));
+  file.version = 1; delete file.data.flows; delete file.data.settings.cashOpening; for (const c of file.data.categories) delete c.limits; delete file.data.accounts[0].opening; delete file.data.entries[0].link; delete file.data.recurring[0].auto; delete file.data.people; delete file.data.accounts[0].kind; delete file.data.entries[0].shares; delete file.data.settings.theme; delete file.data.settings.lock;
   const back = parseBackup(JSON.stringify(file)); assert.ok(back.ok);
   assert.deepEqual([back.data.flows, back.data.settings.cashOpening, back.data.categories[0]!.limits, back.data.accounts[0]!.opening, back.data.entries[0]!.link, back.data.recurring[0]!.auto], [[], null, [], null, null, true]);
+  assert.deepEqual([back.data.people, back.data.accounts[0]!.kind, back.data.entries[0]!.shares, back.data.settings.theme, back.data.settings.lock], [[], null, [], 'system', null]);
 });
 test('a backup made before 1.2.0 still imports', () => {
   const e = { ...entry(5, '2026-12-25'), createdAt: new Date(2026, 11, 25, 7, 5).getTime() };
@@ -356,10 +447,12 @@ test('backup round trip keeps everything', () => {
   const data = emptyData();
   data.settings.onboarded = true;
   data.settings.budgets = [{ from: '2026-12', amount: rs(30000) }];
-  data.accounts = [{ id: 'a1', name: 'Savings "main" 🏦', order: 0, archived: false, opening: { amount: rs(1500), date: '2026-12-20', time: '18:30', setAt: 7 } }];
+  data.accounts = [{ id: 'a1', name: 'Savings "main" 🏦', order: 0, archived: false, kind: null, opening: { amount: rs(1500), date: '2026-12-20', time: '18:30', setAt: 7 } }];
   data.settings.cashOpening = { amount: 0, date: '2026-12-21', time: '08:05', setAt: 8 };
   data.categories[0]!.limits = [{ from: '2026-12', amount: rs(4000) }];
-  data.flows = [{ id: 'f', amount: rs(2000), from: 'a1', to: 'cash', note: 'ATM', date: '2026-12-24', time: '10:15', createdAt: 3 }];
+  data.flows = [{ id: 'f', amount: rs(2000), from: 'a1', to: 'cash', note: 'ATM', date: '2026-12-24', time: '10:15', createdAt: 3, personId: 'p1' }];
+  data.people = [{ id: 'p1', name: 'Aman', createdAt: 4, archived: false }];
+  data.accounts[0]!.kind = 'salary'; data.settings.theme = 'dark'; data.settings.lastMode = 'net';
   data.entries = [entry(49.5, '2026-12-25')];
   data.recurring = [rule('2026-12-31', 'days', 28, 299)];
   data.goals = [{ id: 'g', name: 'Laptop', target: rs(60000), icon: 'laptop', color: 'blue', createdAt: 1, moves: [{ id: 'm', amount: rs(500), date: '2026-12-25', createdAt: 2 }] }];

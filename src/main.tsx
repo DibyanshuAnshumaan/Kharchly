@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { monthOf } from './lib/dates.ts';
+import { checkingOwner } from './lib/lock.ts';
 import { getState, refresh, useStore } from './lib/store.ts';
 import type { Entry, Recurring } from './lib/types.ts';
 import { ExpenseSheet } from './screens/Expense.tsx';
 import { History } from './screens/History.tsx';
 import { Home } from './screens/Home.tsx';
+import { Insights } from './screens/Insights.tsx';
+import { LockPage, LockScreen } from './screens/Lock.tsx';
 import { Categories, RecurringList } from './screens/Manage.tsx';
 import { Money, PlacePage } from './screens/Money.tsx';
+import { PersonPage } from './screens/People.tsx';
 import { Settings } from './screens/Settings.tsx';
 import { Welcome } from './screens/Welcome.tsx';
 import { BigButton, Empty } from './ui/List.tsx';
@@ -15,17 +19,21 @@ import { AlertHost } from './ui/Sheet.tsx';
 import { ToastHost } from './ui/Toast.tsx';
 import './ui/keyboard.ts';
 import { TabBar } from './ui/TabBar.tsx';
+import { useThisTheme } from './ui/theme.ts';
 import { UIContext, type Filter, type Tab, type UI } from './ui/nav.ts';
 
-const TABS: Tab[] = ['home', 'history', 'money'];
+const TABS: Tab[] = ['home', 'history', 'insights', 'money'];
 interface Route { tab: Tab; pages: string[] }
-const isPage = (tab: Tab, page: string) => (tab === 'home' ? ['settings', 'recurring', 'categories'].includes(page) : tab === 'money' && page.startsWith('place-'));
+const isPage = (tab: Tab, page: string) => (tab === 'home' ? ['settings', 'recurring', 'categories', 'lock'].includes(page) : tab === 'money' && /^(place|person)-/.test(page));
 const hashOf = ({ tab, pages }: Route) => `#/${[tab, ...pages].join('/')}`;
 function readRoute(): Route {
   const [first = '', ...pages] = location.hash.replace(/^#\/?/, '').split('/');
   const tab = TABS.find((t) => t === first) ?? 'home';
   return { tab, pages: pages.every((p) => isPage(tab, p)) ? pages : [] };
 }
+
+// The lock's own page asks for the PIN again, so a fresh start doesn't land on it right after unlocking.
+if (location.hash.endsWith('/lock')) history.replaceState(null, '', '#/home/settings');
 
 function App() {
   const { status, today, data } = useStore();
@@ -40,6 +48,24 @@ function App() {
   useLayoutEffect(() => { at.current = spot; window.scrollTo(0, scroll.current[spot] ?? 0); }, [spot]);
   useEffect(() => { const on = () => { scroll.current[at.current] = window.scrollY; }; addEventListener('scroll', on, { passive: true }); return () => removeEventListener('scroll', on); }, []);
   useEffect(() => { if (status === 'ready' && data.settings.onboarded && data.settings.openToAdd) setSheet({ key: Date.now() }); }, [status === 'ready']);
+  // The lock: on from the start, and again after the app has been away long enough.
+  const { lock, theme } = data.settings;
+  const [locked, setLocked] = useState(true);
+  const entered = useRef(false);
+  useEffect(() => { if (status === 'ready') { if (!lock) setLocked(false); useThisTheme(theme); } }, [status, theme]);
+  useEffect(() => {
+    let left = 0;
+    const cover = document.documentElement.classList;
+    const on = () => {
+      const now = getState().data.settings.lock;
+      if (document.visibilityState === 'hidden') { left = Date.now(); if (now) cover.add('covered'); return; }
+      const away = Date.now() - left;
+      if (now && left && !checkingOwner() && (away < 0 || away >= now.after * 1000)) setLocked(true);
+      setTimeout(() => cover.remove('covered'), 60); // after the lock is drawn
+    };
+    document.addEventListener('visibilitychange', on);
+    return () => document.removeEventListener('visibilitychange', on);
+  }, []);
   // A new month starts: History follows it.
   const month = useRef(monthOf(today));
   useEffect(() => { const m = monthOf(today); if (m !== month.current) { month.current = m; setFilterState((f) => ({ ...f, month: m, categoryId: null })); } }, [today]);
@@ -74,16 +100,21 @@ function App() {
       </Empty></main>
     );
   }
+  const shut = lock !== null && locked;
+  if (shut && !entered.current) return <><LockScreen lock={lock} onOpen={() => { entered.current = true; setLocked(false); }} /><AlertHost /></>;
+  entered.current = true;
   if (!data.settings.onboarded) return <><Welcome /><ToastHost /><AlertHost /></>;
   const page = route.pages.at(-1) ?? '';
-  const screen = page === 'settings' ? <Settings /> : page === 'recurring' ? <RecurringList /> : page === 'categories' ? <Categories />
+  const screen = page === 'settings' ? <Settings /> : page === 'recurring' ? <RecurringList /> : page === 'categories' ? <Categories /> : page === 'lock' ? <LockPage />
+    : page.startsWith('person-') ? <PersonPage id={decodeURIComponent(page.slice('person-'.length))} />
     : page ? <PlacePage place={decodeURIComponent(page.slice('place-'.length))} />
-    : route.tab === 'history' ? <History /> : route.tab === 'money' ? <Money /> : <Home />;
+    : route.tab === 'history' ? <History /> : route.tab === 'insights' ? <Insights /> : route.tab === 'money' ? <Money /> : <Home />;
   return (
     <UIContext value={ui}>
       <main key={spot}>{screen}</main>
       <TabBar tab={route.tab} goTab={goTab} add={() => ui.add()} />
       {sheet && <ExpenseSheet key={sheet.key} entry={sheet.entry} bill={sheet.bill} onClose={() => setSheet(null)} />}
+      {shut && <LockScreen lock={lock} onOpen={() => setLocked(false)} />}
       <ToastHost />
       <AlertHost />
     </UIContext>

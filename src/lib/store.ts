@@ -5,8 +5,9 @@ import { limitToMention, withBudget, type Limit } from './budget.ts';
 import { clockTime, monthOf, nearDate, todayISO, type ISODate } from './dates.ts';
 import * as db from './db.ts';
 import { emptyData } from './defaults.ts';
+import { costs, tabs } from './people.ts';
 import { formatINR, type Paise } from './money.ts';
-import { CASH, type Account, type Category, type Data, type Entry, type Flow, type Goal, type GoalMove, type Opening, type Place, type Recurring, type Settings } from './types.ts';
+import { CASH, type Account, type AccountKind, type Category, type Data, type Entry, type Flow, type Goal, type GoalMove, type Opening, type Person, type Place, type Recurring, type Settings } from './types.ts';
 import { toast } from '../ui/Toast.tsx';
 
 export interface State { status: 'loading' | 'ready' | 'failed'; today: ISODate; data: Data }
@@ -106,10 +107,10 @@ const limitText = ({ category, limit, left }: Limit) =>
  * Saves a new or changed expense, together with the recurring expense it pays, if any.
  * A new one also becomes the starting point for the next: same payment mode, same account.
  */
-export async function saveExpense(draft: Draft, old: Entry | null, ruleId: string | null): Promise<void> {
+export async function saveExpense(draft: Draft, old: Entry | null, ruleId: string | null, newPeople: Person[] = []): Promise<void> {
   const before = state.data;
   const plan = planExpense(draft, old, ruleId, before, { id: newId(), createdAt: Date.now() });
-  const ops: db.Op[] = [{ store: 'entries', put: plan.entry }, ...plan.rules.map((put): db.Op => ({ store: 'recurring', put })), ...plan.drop.map((del): db.Op => ({ store: 'entries', del }))];
+  const ops: db.Op[] = [{ store: 'entries', put: plan.entry }, ...plan.rules.map((put): db.Op => ({ store: 'recurring', put })), ...plan.drop.map((del): db.Op => ({ store: 'entries', del })), ...newPeople.map((put): db.Op => ({ store: 'people', put }))];
   if (!old) {
     const s = before.settings;
     ops.push({ store: 'settings', put: { ...s, lastMode: draft.mode, lastAccount: draft.mode === 'cash' ? s.lastAccount : { ...s.lastAccount, [draft.mode]: draft.accountId } } });
@@ -117,9 +118,9 @@ export async function saveExpense(draft: Draft, old: Entry | null, ruleId: strin
   const saving = commit(ops);
 
   const month = monthOf(state.today);
-  const limit = monthOf(draft.date) === month ? limitToMention(before.categories, draft.categoryId, before.entries, state.data.entries, month) : null;
+  const limit = monthOf(draft.date) === month ? limitToMention(before.categories, draft.categoryId, costs(before), costs(state.data), month) : null;
   const rule = plan.entry.link && plan.entry.link.ruleId !== old?.link?.ruleId ? plan.rules.find((r) => r.id === ruleId) : undefined;
-  const text = [old ? '' : `Added ${formatINR(draft.amount)}.`, rule ? `${rule.name} is next due ${nearDate(nextOpen(rule), state.today)}.` : '', limit ? limitText(limit) : ''].filter(Boolean).join(' ');
+  const text = [old ? '' : `Added ${formatINR(draft.amount)}.`, rule ? `${rule.name} is marked paid, next due ${nearDate(nextOpen(rule), state.today)}.` : '', limit ? limitText(limit) : ''].filter(Boolean).join(' ');
   const raised = rule && rule.amount !== draft.amount;
   if (text) toast(!rule && !limit ? text.slice(0, -1) : text, raised ? { label: `Set bill to ${formatINR(draft.amount)}`, run: () => { const r = findRule(rule.id); if (r) void saveRecurring({ ...r, amount: draft.amount }); } } : undefined);
   if ((await saving) && plan.rules.length) await refresh(); // a recharge logged for an old date may already be due again
@@ -144,6 +145,13 @@ export async function deleteEntry(entry: Entry): Promise<void> {
   if (await commit(ops)) toast(reverted && reverted !== rule ? `Expense deleted. ${reverted.name} is due ${nearDate(nextOpen(reverted), state.today)} again` : 'Expense deleted', { label: 'Undo', run: undo });
 }
 
+// ----- friends -----
+export const savePerson = (p: Person): Promise<boolean> => putRow('people', p);
+/** Someone in an old expense is hidden rather than erased, so the expense keeps their name. */
+export const removePerson = (p: Person): Promise<boolean> =>
+  state.data.entries.some((e) => e.shares.some((s) => s.personId === p.id)) || state.data.flows.some((f) => f.personId === p.id) ? putRow('people', { ...p, archived: true }) : delRow('people', p.id);
+export const owedBy = (id: string): Paise => tabs(state.data).get(id)?.owed ?? 0;
+
 // ----- money in, and moves between accounts -----
 export type FlowDraft = Omit<Flow, 'id' | 'createdAt'>;
 export const saveFlow = (draft: FlowDraft, old: Flow | null): Promise<boolean> => putRow('flows', { ...draft, id: old?.id ?? newId(), createdAt: old?.createdAt ?? Date.now() });
@@ -166,10 +174,13 @@ export async function addCategory(c: Pick<Category, 'name' | 'icon' | 'color' | 
   return (await putRow('categories', row)) ? row : null;
 }
 export const saveCategory = (c: Category): Promise<boolean> => putRow('categories', c);
-export async function addAccount(name: string, balance: Paise | null): Promise<Account | null> {
-  const row: Account = { id: newId(), name, order: nextOrder(state.data.accounts), archived: false, opening: balance === null ? null : openingNow(balance) };
+export async function addAccount(name: string, kind: AccountKind, balance: Paise | null): Promise<Account | null> {
+  const row: Account = { id: newId(), name, kind, order: nextOrder(state.data.accounts), archived: false, opening: balance === null ? null : openingNow(balance) };
   return (await putRow('accounts', row)) ? row : null;
 }
+/** Changes a name or type. Moving between bank account and credit card starts the balance afresh, because one counts what's held and the other what's owed. */
+export const editAccount = (a: Account, name: string, kind: AccountKind | null, balance: Paise | null): Promise<boolean> =>
+  saveAccount({ ...a, name, kind, opening: (a.kind === 'credit') === (kind === 'credit') ? a.opening : balance === null ? null : openingNow(balance) });
 export const saveAccount = (a: Account): Promise<boolean> => putRow('accounts', a);
 
 const used = (key: 'categoryId' | 'accountId', id: string) =>
@@ -222,8 +233,14 @@ function download(file: File, name: string) {
 }
 export { parseBackup };
 export async function restore(data: Data): Promise<boolean> {
-  try { await inOrder(() => db.replaceAll(data)); } catch (e) { console.error(e); return false; }
+  const kept: Data = { ...data, settings: { ...data.settings, lock: state.data.settings.lock } }; // the lock stays as it is on this phone
+  try { await inOrder(() => db.replaceAll(kept)); } catch (e) { console.error(e); return false; }
   channel?.postMessage(1);
   await refresh();
   return true;
+}
+/** For someone who can't get past the lock: deletes everything, the lock included. */
+export async function eraseAll(): Promise<void> {
+  await inOrder(() => db.replaceAll(emptyData()));
+  channel?.postMessage(1);
 }

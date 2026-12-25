@@ -113,29 +113,34 @@ export const SheetBody = ({ children }: { children: ReactNode }) => (
 );
 
 // ---------- alerts ----------
-interface Ask { title: string; message?: string; confirm: string; danger?: boolean; only?: boolean; done: (ok: boolean) => void }
+interface Choice { value: string; label: string; look?: 'main' | 'danger' }
+interface Ask { title: string; message?: ReactNode; choices: Choice[]; stacked?: boolean; done: (answer: string | null) => void }
 let current: Ask | null = null;
 const subs = new Set<() => void>();
 const setAsk = (a: Ask | null) => { current = a; for (const s of subs) s(); };
-export const askConfirm = (a: Omit<Ask, 'done'>): Promise<boolean> => new Promise((done) => setAsk({ ...a, done }));
+/** Asks something with several answers, one under the other. Gives null when the person backs out. */
+export const askChoice = (a: Pick<Ask, 'title' | 'message' | 'choices'>): Promise<string | null> => new Promise((done) => setAsk({ ...a, stacked: true, done }));
+export const askConfirm = ({ confirm, danger, only, ...a }: { title: string; message?: string; confirm: string; danger?: boolean; only?: boolean }): Promise<boolean> =>
+  new Promise((done) => setAsk({ ...a, choices: [...(only ? [] : [{ value: 'no', label: 'Cancel' }]), { value: 'yes', label: confirm, look: danger ? 'danger' : 'main' }], done: (v) => done(v === 'yes') }));
 
 export function AlertHost() {
   const ask = useSyncExternalStore((cb) => { subs.add(cb); return () => { subs.delete(cb); }; }, () => current);
   return ask ? <Alert key={ask.title} ask={ask} /> : null;
 }
 function Alert({ ask }: { ask: Ask }) {
-  const [answer] = useState<{ ok: boolean }>({ ok: false });
-  const { ref, panel, close } = useDialog(() => { setAsk(null); ask.done(answer.ok); });
-  const reply = (ok: boolean) => { answer.ok = ok; close(); };
+  const [answer] = useState<{ value: string | null }>({ value: null });
+  const { ref, panel, close } = useDialog(() => { setAsk(null); ask.done(answer.value); });
+  const reply = (value: string | null) => { answer.value = value; close(); };
   const id = useId();
   return (
-    <dialog ref={ref} role="alertdialog" aria-labelledby={id} onCancel={(e: any) => { e.preventDefault(); reply(false); }}>
+    <dialog ref={ref} role="alertdialog" aria-labelledby={id} onCancel={(e: any) => { e.preventDefault(); reply(null); }}>
       <div ref={panel} tabIndex={-1} className="alert glass-panel absolute inset-0 m-auto h-fit w-[304px] rounded-[34px] p-4 outline-none">
         <h2 id={id} className="px-2 pt-1 text-body font-semibold">{ask.title}</h2>
-        {ask.message && <p className="px-2 pt-1.5 text-sub text-second">{ask.message}</p>}
-        <div className="mt-4 flex gap-2">
-          {!ask.only && <button type="button" onClick={() => reply(false)} className="min-h-12 flex-1 rounded-full bg-fill font-medium active:opacity-60">Cancel</button>}
-          <button type="button" onClick={() => reply(true)} className={`min-h-12 flex-1 rounded-full font-semibold active:opacity-60 ${ask.danger ? 'bg-fill text-danger' : 'glass-tint text-ontint'}`}>{ask.confirm}</button>
+        {ask.message && <div className="px-2 pt-1.5 text-sub text-second">{ask.message}</div>}
+        <div className={`mt-4 flex gap-2 ${ask.stacked ? 'flex-col' : ''}`}>
+          {ask.choices.map((c) => (
+            <button key={c.value} type="button" onClick={() => reply(c.value)} className={`min-h-12 rounded-full px-3 active:opacity-60 ${ask.stacked ? '' : 'flex-1'} ${c.look === 'main' ? 'glass-tint font-semibold text-ontint' : c.look === 'danger' ? 'bg-fill font-semibold text-danger' : 'bg-fill font-medium'}`}>{c.label}</button>
+          ))}
         </div>
       </div>
     </dialog>

@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { IoCheckmark } from 'react-icons/io5';
-import { countsFromPayment, nextOpen, skip, targetOf, type Target } from '../lib/bills.ts';
+import { countsFromPayment, nextOpen, skip, statusOf, targetOf, type Target } from '../lib/bills.ts';
 import { nearDate, type ISODate } from '../lib/dates.ts';
 import { useCategories } from '../lib/look.ts';
 import { formatINR } from '../lib/money.ts';
 import { repeatLabel } from '../lib/recurring.ts';
 import { skipOnce, useStore } from '../lib/store.ts';
 import type { Recurring } from '../lib/types.ts';
-import { Badge, BigButton, Group, Row } from '../ui/List.tsx';
+import { Badge, BigButton, Group, Row, StateLabel } from '../ui/List.tsx';
 import { GlassTextButton, Sheet, SheetBody, useCloseSheet } from '../ui/Sheet.tsx';
 import { useUI } from '../ui/nav.ts';
 import { RecurringSheet } from './Manage.tsx';
@@ -37,14 +37,15 @@ function BillSheet({ rule, onClose, onEdit }: { rule: Recurring; onClose: () => 
 function BillActions({ rule }: { rule: Recurring }) {
   const close = useCloseSheet();
   const { add } = useUI();
-  const { today } = useStore();
+  const { today, data } = useStore();
   const category = useCategories().find(rule.categoryId);
-  const due = nextOpen(rule);
+  const { state, due, paidOn } = statusOf(rule, data.entries, today);
   const then = nextOpen(skip(rule));
   return (
     <>
       <Group footer={`${rule.auto ? `Added by itself on ${nearDate(due, today)}, unless you log the payment first.` : 'Stays due until you log the payment or skip it.'}${countsFromPayment(rule) ? ' The next one counts from the day you pay.' : ''}`}>
-        <Row icon={<Badge icon={category.icon} color={category.color} />} title={formatINR(rule.amount)} subtitle={repeatLabel(rule.repeat)} value={<span className={due < today ? 'text-danger' : ''}>{due < today ? 'Was due' : 'Due'} {due === today ? 'today' : nearDate(due, today)}</span>} />
+        <Row icon={<Badge icon={category.icon} color={category.color} />} title={formatINR(rule.amount)} subtitle={repeatLabel(rule.repeat)} value={<><StateLabel state={state} />{state !== 'today' && <span className="block text-sub text-second">{state === 'paid' ? `on ${nearDate(paidOn!, today)}` : state === 'overdue' ? `since ${nearDate(due, today)}` : nearDate(due, today)}</span>}</>} />
+        {state === 'paid' && <Row title="Next due" value={nearDate(due, today)} />}
       </Group>
       <BigButton onClick={() => { close(); add(rule); }}>Log Payment</BigButton>
       <button type="button" onClick={() => { close(); void skipOnce(rule); }} className="mt-1 mb-2 min-h-12 w-full font-medium text-tint active:opacity-40">Skip to {nearDate(then, today)}</button>

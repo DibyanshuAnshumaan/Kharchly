@@ -3,6 +3,7 @@ import { IoCloseCircle, IoSearch } from 'react-icons/io5';
 import { inMonth, total } from '../lib/budget.ts';
 import { dayLabel, monthLabel } from '../lib/dates.ts';
 import { newestFirst } from '../lib/entries.ts';
+import { paidBack } from '../lib/people.ts';
 import { useAccounts, useCategories } from '../lib/look.ts';
 import { formatINR } from '../lib/money.ts';
 import { useStore } from '../lib/store.ts';
@@ -21,12 +22,14 @@ export function History() {
   const categories = useCategories();
   const accounts = useAccounts();
   const query = filter.query.trim().toLowerCase();
+  const back = paidBack(data);
+  const cost = (list: Entry[]) => total(list) - list.reduce((n, e) => n + (back.get(e.id) ?? 0), 0);
   const month = useMemo(() => inMonth(data.entries, filter.month), [data.entries, filter.month]);
   const matches = useMemo(() => {
     if (!query) return newestFirst(filter.categoryId ? month.filter((e) => e.categoryId === filter.categoryId) : month);
     const words = query.replace(/[₹,]/g, '').split(/\s+/);
     return newestFirst(data.entries.filter((e) => {
-      const text = `${e.note} ${categories.find(e.categoryId).name} ${modeLabel(e.mode)} ${accounts.find(e.accountId)?.name ?? ''} ${e.amount / 100}`.toLowerCase();
+      const text = `${e.note} ${categories.find(e.categoryId).name} ${modeLabel(e.mode)} ${accounts.find(e.accountId)?.name ?? ''} ${e.shares.map((s) => data.people.find((p) => p.id === s.personId)?.name ?? '').join(' ')} ${e.amount / 100}`.toLowerCase();
       return words.every((w) => text.includes(w));
     }));
   }, [data, query, month, filter.categoryId]);
@@ -58,13 +61,13 @@ export function History() {
 
       <div className="mb-3 flex items-baseline justify-between gap-3 px-1" aria-live="polite">
         <h2 className="text-section font-bold">{query ? `${matches.length} ${matches.length === 1 ? 'result' : 'results'}` : monthLabel(filter.month)}</h2>
-        {matches.length > 0 && <span className="text-section font-bold tabular-nums">{formatINR(total(matches))}</span>}
+        {matches.length > 0 && <span className="text-section font-bold tabular-nums">{formatINR(cost(matches))}</span>}
       </div>
 
       {[...days].map(([date, rows]) => (
         <section key={date} className="mb-5">
           <div className="flex items-baseline justify-between px-4 pb-1.5 text-sub text-second">
-            <h3 className="font-semibold">{dayLabel(date, today)}</h3><span className="tabular-nums">{formatINR(total(rows))}</span>
+            <h3 className="font-semibold">{dayLabel(date, today)}</h3><span className="tabular-nums">{formatINR(cost(rows))}</span>
           </div>
           <div className="overflow-hidden rounded-[24px] bg-cell">{rows.map((e) => <EntryRow key={e.id} entry={e} />)}</div>
         </section>

@@ -4,13 +4,17 @@ import { monthName, monthOf, shortDate, todayISO } from '../lib/dates.ts';
 import { useCategories } from '../lib/look.ts';
 import { formatINR } from '../lib/money.ts';
 import { exportBackup, parseBackup, patchSettings, restore, setBudget, useStore } from '../lib/store.ts';
-import { Group, Row, Switch } from '../ui/List.tsx';
+import type { Theme } from '../lib/types.ts';
+import { Group, Row, Segmented, Switch } from '../ui/List.tsx';
 import { Page } from '../ui/Page.tsx';
 import { askConfirm } from '../ui/Sheet.tsx';
 import { toast } from '../ui/Toast.tsx';
 import { useBack, useUI } from '../ui/nav.ts';
+import { BIO } from './Lock.tsx';
 import { AmountSheet } from './Amount.tsx';
 import { InstallSheet, needsInstall } from './Welcome.tsx';
+
+const THEMES: { id: Theme; label: string }[] = [{ id: 'system', label: 'Automatic' }, { id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }];
 
 export function Settings() {
   const { today, data } = useStore();
@@ -50,6 +54,8 @@ export function Settings() {
         <Row title="Categories" value={count(useCategories().active.length)} onClick={() => push('categories')} chevron />
         <Switch label="Open with Quick Add" detail="Start on the number pad every time" checked={settings.openToAdd} onChange={(openToAdd) => void patchSettings({ openToAdd })} />
       </Group>
+      <Group title="Appearance" footer={settings.theme === 'system' ? 'Automatic follows your iPhone.' : undefined}><div className="p-2"><Segmented label="Appearance" value={settings.theme} options={THEMES} onChange={(theme) => void patchSettings({ theme })} /></div></Group>
+      <Group title="Privacy"><Row title="App Lock" value={<span className="text-second">{!settings.lock ? 'Off' : [settings.lock.passkey && BIO, settings.lock.pin && 'PIN'].filter(Boolean).join(' and ')}</span>} onClick={() => push('lock')} chevron /></Group>
       <Group title="Backup" footer="Your data lives only on this iPhone, and deleting the app deletes it. Export a backup now and then, and save it to Files or iCloud Drive.">
         <Row tint title="Export Backup" value={<span className="text-sub text-second">{settings.lastBackupAt ? `Last ${shortDate(todayISO(new Date(settings.lastBackupAt)), today)}` : 'Never'}</span>} onClick={() => void exportBackup()} />
         <Row tint title="Import Backup" onClick={() => file.current?.click()} />

@@ -23,37 +23,36 @@
 @theme inline {
   --color-bg: var(--bg); --color-cell: var(--cell); --color-label: var(--label); --color-second: var(--second);
   --color-line: var(--line); --color-fill: var(--fill); --color-fill2: var(--fill2); --color-press: var(--press);
-  --color-tint: var(--tint); --color-ontint: var(--ontint); --color-tintsoft: var(--tintsoft); --color-danger: var(--danger); --color-warn: var(--warn);
+  --color-tint: var(--tint); --color-ontint: var(--ontint); --color-tintsoft: var(--tintsoft); --color-danger: var(--danger); --color-warn: var(--warn); --color-good: var(--good);
   --color-pill: var(--pill); --color-thumb: var(--thumb);
   --color-c-blue: var(--c-blue); --color-c-orange: var(--c-orange); --color-c-aqua: var(--c-aqua); --color-c-yellow: var(--c-yellow);
   --color-c-magenta: var(--c-magenta); --color-c-green: var(--c-green); --color-c-violet: var(--c-violet); --color-c-red: var(--c-red);
 }
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   /* Light: colorhunt.co/palette/6f5849a78b71e5bf89f6ebce, with a paler cream for cards and a deeper brown for text */
   --bg: #f6ebce; --cell: #fffaee; --label: #33271f; --second: #77604f; --line: rgb(111 88 73 / 0.22);
   --fill: rgb(167 139 113 / 0.2); --fill2: rgb(167 139 113 / 0.42); --press: rgb(167 139 113 / 0.24);
-  --tint: #6f5849; --ontint: #fffaee; --tintsoft: #e5bf89; --pill: rgb(229 191 137 / 0.55); --danger: #b3261e; --warn: #96590a;
+  --tint: #6f5849; --ontint: #fffaee; --tintsoft: #e5bf89; --pill: rgb(229 191 137 / 0.55); --danger: #b3261e; --warn: #96590a; --good: #3f6b22;
   --thumb: #fffaee; --glass: rgb(255 250 238 / 0.62); --panel: rgb(249 240 216 / 0.88);
   --rim: rgb(111 88 73 / 0.16); --shine: rgb(255 255 255 / 0.95); --shine2: rgb(255 255 255 / 0.55); --drop: rgb(74 54 38 / 0.18);
   --spring: cubic-bezier(0.32, 0.72, 0, 1);
   --c-blue: #2f6f9f; --c-orange: #cf6a2a; --c-aqua: #0a8b78; --c-yellow: #b07d12;
   --c-magenta: #b8497d; --c-green: #5b7f2e; --c-violet: #7a56a8; --c-red: #c0432f;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    /* Dark: colorhunt.co/palette/222831393e46948979dfd0b8, with lighter steps for text */
-    --bg: #222831; --cell: #393e46; --label: #f6f0e6; --second: #b8ad9b; --line: rgb(148 137 121 / 0.32);
-    --fill: rgb(148 137 121 / 0.22); --fill2: rgb(148 137 121 / 0.45); --press: rgb(148 137 121 / 0.26);
-    --tint: #dfd0b8; --ontint: #222831; --tintsoft: #948979; --pill: rgb(148 137 121 / 0.4); --danger: #ff9d8f; --warn: #f0b95e;
-    --thumb: #6b6a68; --glass: rgb(72 79 90 / 0.56); --panel: rgb(42 48 57 / 0.88);
-    --rim: rgb(255 255 255 / 0.1); --shine: rgb(255 255 255 / 0.42); --shine2: rgb(255 255 255 / 0.16); --drop: rgb(0 0 0 / 0.34);
-    --c-blue: #5b9bd0; --c-orange: #e08347; --c-aqua: #3fae9c; --c-yellow: #c5932d;
-    --c-magenta: #d9749f; --c-green: #84a746; --c-violet: #a98ad6; --c-red: #e5705c;
-  }
-  dialog { --bg: #2a3039; }
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  /* Dark: colorhunt.co/palette/222831393e46948979dfd0b8, with lighter steps for text */
+  --bg: #222831; --cell: #393e46; --label: #f6f0e6; --second: #b8ad9b; --line: rgb(148 137 121 / 0.32);
+  --fill: rgb(148 137 121 / 0.22); --fill2: rgb(148 137 121 / 0.45); --press: rgb(148 137 121 / 0.26);
+  --tint: #dfd0b8; --ontint: #222831; --tintsoft: #948979; --pill: rgb(148 137 121 / 0.4); --danger: #ff9d8f; --warn: #f0b95e; --good: #a9cf6e;
+  --thumb: #6b6a68; --glass: rgb(72 79 90 / 0.56); --panel: rgb(42 48 57 / 0.88);
+  --rim: rgb(255 255 255 / 0.1); --shine: rgb(255 255 255 / 0.42); --shine2: rgb(255 255 255 / 0.16); --drop: rgb(0 0 0 / 0.34);
+  --c-blue: #5b9bd0; --c-orange: #e08347; --c-aqua: #3fae9c; --c-yellow: #c5932d;
+  --c-magenta: #d9749f; --c-green: #84a746; --c-violet: #a98ad6; --c-red: #e5705c;
 }
+:root[data-theme='dark'] dialog { --bg: #2a3039; }
 
 @layer base {
   html { font-size: 17px; font-family: var(--font-sans); -webkit-text-size-adjust: 100%; background: var(--bg); overscroll-behavior-y: auto; }
@@ -114,6 +113,13 @@
 .top-fade { height: calc(76px + env(safe-area-inset-top)); background: linear-gradient(to bottom, var(--bg) 46%, transparent); }
 @utility tabbar-pos { bottom: max(14px, calc(env(safe-area-inset-bottom) - 12px)); }
 @utility pb-tabbar { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
+
+/* While the app is away and a lock is on, nothing shows in the app switcher. */
+html.covered #root { visibility: hidden; }
+.lock { background: var(--bg); }
+.lock::backdrop { background: var(--bg); animation: none; }
+@keyframes wrong { 20%, 60% { transform: translateX(-9px); } 40%, 80% { transform: translateX(9px); } }
+.wrong { animation: wrong 320ms; }
 
 /* ---------- sheets and alerts ---------- */
 /* clip, not hidden: opening a dialog focuses its first button while the sheet is still below the screen, and a

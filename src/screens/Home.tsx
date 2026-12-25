@@ -1,15 +1,16 @@
 import { useState } from 'react';
 import { IoChevronBack, IoChevronForward, IoInformationCircleOutline, IoSettingsOutline, IoWarning } from 'react-icons/io5';
-import { billsDue } from '../lib/bills.ts';
+import { billsDue, statusOf } from '../lib/bills.ts';
 import { budgetFor, inMonth, limitsIn, safeToSpend, total, type Limit, type SafeToSpend } from '../lib/budget.ts';
 import { dayLabel, endOfMonth, monthLabel, monthName, monthOf, shiftMonth, shortDate, type MonthKey } from '../lib/dates.ts';
 import { newestFirst } from '../lib/entries.ts';
+import { costs } from '../lib/people.ts';
 import { useCategories } from '../lib/look.ts';
 import { formatINR } from '../lib/money.ts';
 import { useStore } from '../lib/store.ts';
 import { CategoryChart } from '../ui/Chart.tsx';
 import { EntryRow } from '../ui/EntryRow.tsx';
-import { Badge, BigButton, Empty, Group, Meter, Row } from '../ui/List.tsx';
+import { Badge, BigButton, Empty, Group, Meter, Row, StateLabel } from '../ui/List.tsx';
 import { Page } from '../ui/Page.tsx';
 import { DoneButton, RoundButton, Sheet, SheetBody, TextButton } from '../ui/Sheet.tsx';
 import { useUI } from '../ui/nav.ts';
@@ -39,15 +40,17 @@ export function Home() {
   const current = month === now;
   const [budgetOpen, setBudgetOpen] = useState(false);
   const [mathOpen, setMathOpen] = useState(false);
-  const entries = inMonth(data.entries, month);
+  const all = costs(data); // after what friends have paid back
+  const entries = inMonth(all, month);
+  const recorded = inMonth(data.entries, month);
   const spent = total(entries);
   const budget = budgetFor(data.settings.budgets, month);
-  const safe = budget !== null && current ? safeToSpend(budget, data.entries, data.recurring, today, data.settings.holdBills) : null;
+  const safe = budget !== null && current ? safeToSpend(budget, all, data.recurring, today, data.settings.holdBills) : null;
   const bills = current ? billsDue(data.recurring, today, endOfMonth(today)) : [];
   const bill = useBill();
   const limits = limitsIn(data.categories, entries, month);
   const inHistory = (categoryId: string) => { setFilter({ month, categoryId, query: '' }); goTab('history'); };
-  const recent = newestFirst(entries).slice(0, 5);
+  const recent = newestFirst(recorded).slice(0, 5);
   const title = month.slice(0, 4) === today.slice(0, 4) ? monthName(month) : monthLabel(month);
 
   return (
@@ -74,11 +77,12 @@ export function Home() {
 
       {bills.length > 0 && (
         <Section title="Still due this month" action={<TextButton onClick={() => push('recurring')}>Manage</TextButton>}>
-          {bills.map(({ rule, date, overdue, more }) => {
+          {bills.map(({ rule, date, more }) => {
             const c = find(rule.categoryId);
+            const { state } = statusOf(rule, data.entries, today);
             return (
               <Row key={rule.id} icon={<Badge icon={c.icon} color={c.color} />} title={rule.name} value={formatINR(rule.amount)} onClick={() => bill.show(rule)} chevron
-                subtitle={<><span className={overdue ? 'font-medium text-danger' : ''}>{overdue ? `Was due ${shortDate(date, today)}` : date === today ? 'Today' : shortDate(date, today)}</span>{more > 0 && `, and ${more} more`}</>} />
+                subtitle={<>{state === 'overdue' || state === 'today' ? <><StateLabel state={state} />{state === 'overdue' && ` since ${shortDate(date, today)}`}</> : `Due ${shortDate(date, today)}`}{more > 0 && `, and ${more} more`}</>} />
             );
           })}
         </Section>
@@ -101,7 +105,7 @@ export function Home() {
   );
 }
 
-function Section({ title, action, children }: { title: string; action?: any; children: any }) {
+export function Section({ title, action, children }: { title: string; action?: any; children: any }) {
   return (
     <section className="mb-7">
       <div className="flex min-h-11 items-center justify-between pr-0 pl-1"><h2 className="text-section font-bold">{title}</h2>{action}</div>
@@ -121,7 +125,7 @@ function Limits({ limits, onPick }: { limits: Limit[]; onPick: (categoryId: stri
 }
 
 /** As large as it can be without running off the card. */
-function BigAmount({ value, danger }: { value: number; danger?: boolean }) {
+export function BigAmount({ value, danger }: { value: number; danger?: boolean }) {
   const text = formatINR(value);
   return (
     <div className="@container mt-1">

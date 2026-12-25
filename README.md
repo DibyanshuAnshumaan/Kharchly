@@ -6,7 +6,7 @@ A private expense tracker for iPhone that works offline and feels like a native 
 
 **Try it live:** https://dibyanshuanshumaan.github.io/Kharchly/
 
-![Kharchly screens: Home, logging a bill's payment, Money, an account and dark mode](screenshots/preview.png)
+![Kharchly screens: Home, a question about a recurring payment, Insights, Money and the lock](screenshots/preview.png)
 
 *The data in the screenshots is made up.*
 
@@ -15,14 +15,17 @@ A private expense tracker for iPhone that works offline and feels like a native 
 - **Quick Add:** a large number pad that fills in the date and time, and remembers your last payment mode and bank account
 - **Safe to spend:** how much you can spend each day for the rest of the month, after holding back bills that are still due
 - **Recurring expenses:** rent, subscriptions and 28-day or 84-day recharges are added on their due dates, including any missed while the app was closed. Pay one early, skip it once, or let it wait until you pay
-- **Linked payments:** an expense that matches a recurring one is linked to it, so the bill moves on and is never counted twice
-- **Balances:** what each bank account and your wallet hold, with money received and moves between them
+- **Paid or overdue:** every recurring expense shows its status. An expense that names one is asked about, so the bill is marked paid and never counted twice
+- **Insights:** a pie chart by category, graphs by day and by month, and a fair comparison with last month
+- **Who Owes Me:** split an expense with friends and see what each one still owes
+- **Balances:** what each bank account and your wallet hold and what you owe on credit cards, with money received and moves between them
 - **Category limits:** a monthly limit for any category, with a warning at 80% and when it's passed
 - **Monthly summary:** total spent, budget left and spending by category
 - **History:** search every expense, tap to edit, swipe to delete, with undo
 - **Savings goals:** a target, a progress bar, and money added or withdrawn
+- **App lock:** Face ID or Touch ID, a PIN, or both
 - **Backup:** export and import everything as one JSON file
-- **iPhone details:** a Liquid Glass look with a bottom bar you can slide along, light and dark mode, Text Size support, and Indian number format (₹1,23,456)
+- **iPhone details:** a Liquid Glass look with a bottom bar you can slide along, light, dark or automatic colours, Text Size support, and Indian number format (₹1,23,456)
 
 ## How it works
 
@@ -37,6 +40,8 @@ A private expense tracker for iPhone that works offline and feels like a native 
 | Sheets sliding in from the wrong place on iPhone | The sheet's container can't be scrolled, so focusing a hidden button no longer moves it |
 | A payment logged by hand and the same bill added by the app | The payment is matched by name, category, amount and date, and takes the automatic one's place |
 | An old expense logged after a balance was entered | A balance counts only what happened after the moment it was entered |
+| A friend paying back months later | The money settles their oldest share first and lowers what that expense cost, while account balances keep the full amount that left the account |
+| Locking a web app | A passkey asks for Face ID, or a PIN is checked against a salted PBKDF2 hash, with a growing wait after wrong tries |
 | No internet connection | A service worker keeps a full copy of the app on the phone |
 
 **Built with:** React, TypeScript, Tailwind CSS, IndexedDB, esbuild
@@ -60,9 +65,9 @@ Then open http://localhost:4173.
 
 | Folder | What's inside |
 |---|---|
-| `src/lib` | Money, dates, budget, limits, balances, recurring expenses, backup and storage |
+| `src/lib` | Money, dates, budget, limits, balances, friends, insights, recurring expenses, the lock, backup and storage |
 | `src/screens`, `src/ui` | The screens and the shared iOS-style parts |
-| `tests` | Tests for the money, date, budget, limit, balance, recurring and backup logic |
+| `tests` | Tests for the money, date, budget, limit, balance, friend, insight, recurring and backup logic |
 | `scripts` | Build tools and the app icon |
 | `docs` | The finished app, which GitHub Pages publishes |
 

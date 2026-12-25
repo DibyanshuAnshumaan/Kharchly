@@ -3,7 +3,7 @@ import { IoAdd, IoCalendarOutline } from 'react-icons/io5';
 import { clockTime, dayLabel, isClockTime, isISODate, type ISODate } from '../lib/dates.ts';
 import { bgOf, useAccounts, useCategories } from '../lib/look.ts';
 import { useStore } from '../lib/store.ts';
-import { MODES, type Mode, type Place } from '../lib/types.ts';
+import { canPay, MODES, type Mode, type Place } from '../lib/types.ts';
 import { AccountSheet, CategorySheet } from '../screens/Manage.tsx';
 import { Segmented } from './List.tsx';
 import { Glyph } from './icons.tsx';
@@ -38,13 +38,19 @@ export const PaymentPicker = memo(({ mode, accountId, onChange }: { mode: Mode; 
   const { active, find } = useAccounts();
   const last = useStore().data.settings.lastAccount;
   const [adding, setAdding] = useState(false);
-  const usable = (id: string | null) => (id && active.some((a) => a.id === id) ? id : null);
   const chosen = find(accountId);
-  const shown = chosen?.archived ? [chosen, ...active] : active;
+  const fitting = (m: Mode) => active.filter((a) => canPay(m, a));
+  // An old expense keeps showing its account, even one that was removed or has changed type since.
+  const shown = chosen && !fitting(mode).includes(chosen) ? [chosen, ...fitting(mode)] : fitting(mode);
+  const pick = (m: Mode) => {
+    if (m === 'cash') return onChange(m, null);
+    const can = fitting(m); const has = (id: string | null) => can.find((a) => a.id === id)?.id;
+    onChange(m, has(last[m]) ?? has(accountId) ?? can[0]?.id ?? null);
+  };
   return (
     <div>
-      <Segmented label="Payment mode" value={mode} options={MODES} onChange={(m) => onChange(m, m === 'cash' ? null : usable(last[m]) ?? usable(accountId) ?? active[0]?.id ?? null)} />
-      <div role="group" aria-label="Bank account" aria-hidden={mode === 'cash'} className={`no-bar -mx-4 mt-1 flex gap-2 overflow-x-auto px-4 transition-opacity duration-200 ${mode === 'cash' ? 'invisible opacity-0' : ''}`}>
+      <Segmented label="Payment mode" value={mode} options={MODES} onChange={pick} />
+      <div role="group" aria-label="Account" aria-hidden={mode === 'cash'} className={`no-bar -mx-4 mt-1 flex gap-2 overflow-x-auto px-4 transition-opacity duration-200 ${mode === 'cash' ? 'invisible opacity-0' : ''}`}>
         {shown.map((a) => {
           const on = a.id === accountId;
           return (
@@ -54,10 +60,10 @@ export const PaymentPicker = memo(({ mode, accountId, onChange }: { mode: Mode; 
           );
         })}
         {!shown.length && (
-          <button type="button" onClick={() => setAdding(true)} className="flex min-h-11 shrink-0 items-center gap-1 text-sub font-medium text-tint active:opacity-40"><IoAdd className="text-[18px]" aria-hidden />Add a bank account</button>
+          <button type="button" onClick={() => setAdding(true)} className="flex min-h-11 shrink-0 items-center gap-1 text-sub font-medium text-tint active:opacity-40"><IoAdd className="text-[18px]" aria-hidden />{mode === 'credit' ? 'Add a credit card' : 'Add a bank account'}</button>
         )}
       </div>
-      {adding && <AccountSheet onClose={() => setAdding(false)} onSaved={(id) => onChange(mode, id)} />}
+      {adding && <AccountSheet kind={mode === 'credit' ? 'credit' : 'savings'} onClose={() => setAdding(false)} onSaved={(id) => onChange(mode, id)} />}
     </div>
   );
 });

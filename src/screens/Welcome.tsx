@@ -48,7 +48,7 @@ export function Welcome() {
       ) : (
         <>
           <h1 className="text-large font-bold">Welcome to Kharchly</h1>
-          <p className="mt-2 mb-6 text-second">Two quick things. You can skip them, or change them later in Settings.</p>
+          <p className="mt-2 mb-6 text-second">Two quick things. You can skip them, or change them later in the app.</p>
           <Group footer="The most you want to spend in a month, including rent and bills.">
             <Row title="Monthly budget" value={<span className="text-second">{budget === null ? 'Not set' : formatINR(budget)}</span>} onClick={() => setBudgetOpen(true)} chevron />
           </Group>
