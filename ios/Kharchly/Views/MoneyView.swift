@@ -271,7 +271,8 @@ struct AccountForm: View {
     @Environment(Store.self) private var store
     @Environment(Router.self) private var router
     @Environment(\.dismiss) private var dismiss
-    var account: Account?, kind: AccountKind
+    var account: Account?
+    var kind: AccountKind
     @State private var ready = false
     @State private var name = ""
     @State private var type = AccountKind.savings
