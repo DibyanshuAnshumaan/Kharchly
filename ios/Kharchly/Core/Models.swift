@@ -54,10 +54,10 @@ struct Link: Codable, Equatable { var ruleId: String, due: ISODate, before: Sche
 struct Share: Codable, Equatable { var personId: String; var amount: Paise }
 
 struct Entry: Equatable, Identifiable {
-    var id: String, amount: Paise, categoryId: String, note: String, mode: Mode, accountId: String?, date: ISODate, createdAt: Int
+    var id: String, amount: Paise, categoryId: String, note: String, mode: Mode, accountId: String? = nil, date: ISODate, createdAt: Int
     /// "HH:MM". Empty for recurring expenses, which are added for a day and not a moment.
     var time: String?
-    var recurringId: String?, link: Link?, shares: [Share] = []
+    var recurringId: String? = nil, link: Link? = nil, shares: [Share] = []
     /// The friend who paid. The amount is then only this person's own share.
     var paidBy: String?
 }
@@ -91,7 +91,7 @@ struct Repeat: Codable, Hashable {
     var unit: Unit; var every: Int
 }
 struct Recurring: Codable, Hashable, Identifiable {
-    var id: String, name: String, amount: Paise, categoryId: String, mode: Mode, accountId: String?
+    var id: String, name: String, amount: Paise, categoryId: String, mode: Mode, accountId: String? = nil
     /// First due date. Every later date is counted from this one.
     var start: ISODate, rhythm: Repeat, paused: Bool, createdAt: Int
     /// true: added on the due date. false: stays due until the person logs the payment.

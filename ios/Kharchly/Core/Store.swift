@@ -98,7 +98,10 @@ final class Store {
         if Dates.month(entry.date) == month, let l = Budget.mention(data.categories, entry.categoryId, before: before, after: costs, in: month) {
             parts.append(l.left < 0 ? "\(l.category.name) is \(Money.inr(-l.left)) over its limit" : "\(l.category.name) has \(Money.inr(l.left)) left of its limit")
         }
-        if !parts.isEmpty { notice = Notice(text: parts.joined(separator: ". "), undo: quick ? { [weak self] in self?.delete(entry, quietly: true) } : nil) }
+        guard !parts.isEmpty else { return }
+        var done = Notice(text: parts.joined(separator: ". "))
+        if quick { done.undo = { [weak self] in self?.delete(entry, quietly: true) } }
+        notice = done
     }
     /// Deleting the payment for a recurring expense makes that expense due again.
     func delete(_ entry: Entry, quietly: Bool = false) {
@@ -107,9 +110,15 @@ final class Store {
             d.entries.removeAll { $0.id == entry.id }
             if let rule, let link = entry.link { d.put(Bills.unpay(rule, link)) }
         }
-        notice = quietly ? Notice(text: "Not added") : Notice(text: "Expense deleted", undo: { [weak self] in
-            self?.commit { d in d.put(entry); if let rule { d.put(rule) } }
-        })
+        if quietly { notice = Notice(text: "Not added"); return }
+        var done = Notice(text: "Expense deleted")
+        done.undo = { [weak self] in
+            self?.commit { d in
+                d.put(entry)
+                if let rule { d.put(rule) }
+            }
+        }
+        notice = done
     }
     func setBudget(_ amount: Paise) { commit { $0.settings.budgets = Budget.setting($0.settings.budgets, from: Dates.month(today), to: amount) } }
     /// Replaces everything with what a backup holds.
