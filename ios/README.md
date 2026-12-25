@@ -1,0 +1,10 @@
+# Kharchly for iPhone
+
+The native app, in SwiftUI. It's an early version (stage 1: Home, Quick Add, History, and backups shared with the web app). It needs iOS 26 or later.
+
+**Run it:** open `Kharchly.xcodeproj` in Xcode, choose your team under Signing & Capabilities, choose your iPhone at the top, and press ⌘R.
+
+- `Kharchly/Core`: money, dates, budgets, bills, friends, suggestions, backups and storage. No screens.
+- `Kharchly/Views`: the screens.
+- `KharchlyTests`: tests. `parity.json` holds the web app's own answers, and the iPhone app has to give the same ones. After changing a rule in the web app, run `npx tsx ios/tools/parity.ts` in the main folder.
+- `tools/demo.json`: made-up data for tests and pictures.

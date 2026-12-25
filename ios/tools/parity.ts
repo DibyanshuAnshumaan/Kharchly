@@ -1,0 +1,79 @@
+// Writes the web app's own answers, for the iPhone app's tests to match. Run from the repository's root:
+//   npx tsx ios/tools/parity.ts
+import { readFileSync, writeFileSync } from 'node:fs';
+import { makeBackup, parseBackup } from '../../src/lib/backup.ts';
+import { billsDue, planExpense, unpay, words } from '../../src/lib/bills.ts';
+import { budgetFor, limitsIn, safeToSpend } from '../../src/lib/budget.ts';
+import { addDays, addMonths, dayLabel, diffDays, shiftMonth, shortDate } from '../../src/lib/dates.ts';
+import { newestFirst } from '../../src/lib/entries.ts';
+import { compare, running } from '../../src/lib/insights.ts';
+import { cleanTyped, formatINR, formatTyped, paiseToTyped, pressKey, typedToPaise, type PadKey } from '../../src/lib/money.ts';
+import { costs, paidBack } from '../../src/lib/people.ts';
+import { catchUp } from '../../src/lib/recurring.ts';
+import { recall } from '../../src/lib/remember.ts';
+import type { Data, Entry, Mode, Recurring } from '../../src/lib/types.ts';
+
+let seed = 20261225;
+const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+const int = (a: number, b: number) => a + Math.floor(rnd() * (b - a + 1));
+const pick = <T>(list: readonly T[]): T => list[int(0, list.length - 1)]!;
+const MODES: Mode[] = ['upi', 'cash', 'card', 'credit', 'net'];
+const NOTES = ['Chai', 'chai ', 'Chai latte', 'Metro', 'Metro card', 'Lunch', 'दूध', 'Café', 'Auto-rickshaw', 'Phone recharge', '', 'Rent', '7Up', 'Dinner!'];
+
+/** Made-up months of spending, with friends, bills and odd cases. */
+function invent(): Data {
+  const base = parseBackup(readFileSync(new URL('./demo.json', import.meta.url), 'utf8'));
+  if (!base.ok) throw new Error(base.error);
+  const d = structuredClone(base.data);
+  const cats = d.categories.map((c) => c.id), people = d.people.map((p) => p.id);
+  const day = () => addDays('2026-12-31', -int(0, 100)), time = () => (rnd() < 0.1 ? null : `${String(int(0, 23)).padStart(2, '0')}:${String(int(0, 59)).padStart(2, '0')}`);
+  const entry = (i: number): Entry => {
+    const amount = int(1, 90000), split = rnd() < 0.15, by = !split && rnd() < 0.08;
+    return { id: `r${i}`, amount, categoryId: pick(cats), note: pick(NOTES), mode: pick(MODES), accountId: null, date: day(), time: time(), createdAt: 1_760_000_000_000 + int(0, 9) * 1000 + i, recurringId: null, link: null,
+      shares: split ? people.slice(0, int(1, 2)).map((personId) => ({ personId, amount: Math.max(1, Math.floor(amount / 3)) })) : [], paidBy: by ? pick(people) : null };
+  };
+  d.entries = Array.from({ length: int(0, 120) }, (_, i) => entry(i));
+  d.flows = Array.from({ length: int(0, 8) }, (_, i) => { const out = rnd() < 0.3; return { id: `f${i}`, amount: int(100, 60000), from: out ? 'cash' : null, to: out ? null : 'cash', note: '', date: day(), time: time(), createdAt: i, personId: out || rnd() < 0.6 ? pick(people) : null }; });
+  d.recurring = Array.from({ length: int(0, 6) }, (_, i): Recurring => {
+    const start = addDays('2026-12-25', -int(-20, 300)), unit = pick(['week', 'month', 'year', 'days'] as const);
+    return { id: `b${i}`, name: pick(NOTES) || 'Bill', amount: int(100, 500000), categoryId: pick(cats), mode: pick(MODES), accountId: null, start, repeat: { unit, every: unit === 'days' ? pick([28, 84, 30, 1]) : int(1, 3) }, paused: rnd() < 0.15, createdAt: i % 3, auto: rnd() < 0.6, processedThrough: rnd() < 0.4 ? null : addDays('2026-12-20', -int(0, 60)) };
+  });
+  d.categories = d.categories.map((c) => ({ ...c, limits: rnd() < 0.5 ? [] : [{ from: pick(['2026-08', '2026-11', '2026-12']), amount: pick([0, 50000, 300000, 900000]) }] }));
+  d.settings = { ...d.settings, holdBills: rnd() < 0.7, budgets: [{ from: '2026-10', amount: 1500000 }, { from: '2026-12', amount: pick([0, 1200000, 3000000]) }] };
+  return d;
+}
+
+function answers(d: Data, today: string) {
+  const caught = catchUp(d.recurring, today, 5000);
+  const changed = new Map(caught.rules.map((r) => [r.id, r]));
+  const recurring = d.recurring.map((r) => changed.get(r.id) ?? r), entries = [...d.entries, ...caught.entries];
+  const all = costs({ entries, flows: d.flows }), month = today.slice(0, 7), budget = budgetFor(d.settings.budgets, month);
+  const safe = budget === null ? null : safeToSpend(budget, all, recurring, today, d.settings.holdBills);
+  const open = recurring.filter((r) => !r.paused).map((rule) => {
+    const plan = planExpense({ amount: rule.amount, categoryId: rule.categoryId, note: rule.name, mode: rule.mode, accountId: null, date: today, time: '10:00', shares: [], paidBy: null }, null, rule.id, { entries, recurring }, { id: 'new', createdAt: 1 });
+    const paid = plan.rules[0]!, moved = planExpense({ ...plan.entry, date: addDays(today, -2) }, plan.entry, rule.id, { entries: [...entries, plan.entry], recurring: [paid] }, { id: 'x', createdAt: 1 });
+    const back = unpay(paid, plan.entry.link!);
+    return { entry: plan.entry, paid, movedEntry: moved.entry, movedRule: moved.rules[0]!, start: back.start, processedThrough: back.processedThrough };
+  });
+  return {
+    today, added: caught.entries.map((e) => [e.id, e.date, String(e.createdAt)]), through: recurring.map((r) => r.processedThrough),
+    back: Object.fromEntries(paidBack({ entries, flows: d.flows })), costs: all.map((e) => e.amount), order: newestFirst(entries).map((e) => e.id),
+    budget, safe: safe && { spent: safe.spent, held: safe.held, available: safe.available, daysLeft: safe.daysLeft, perDay: safe.perDay, bills: safe.bills.map((b) => `${b.rule.id} ${b.date}`) },
+    due: billsDue(recurring, today, addDays(today, 40)).map((b) => `${b.rule.id} ${b.date}`),
+    limits: limitsIn(d.categories, all, month).map((l) => [l.category.id, String(l.spent), String(l.percent), l.state]),
+    running: running(all, month), compare: compare(all, month, today), old: compare(all, shiftMonth(month, -1), today),
+    recall: ['', 'c', 'ch', 'metro', 'CHAI', 'दू', 'r', '7'].map((typed) => ({ typed, found: recall(d.entries, typed, { date: today, time: '17:05' }).map((m) => [m.key, m.note, String(m.amount), m.categoryId, m.mode]) })),
+    payments: open,
+  };
+}
+const real = parseBackup(readFileSync(new URL('./demo.json', import.meta.url), 'utf8'));
+if (!real.ok) throw new Error(real.error);
+const sets = [real.data, ...Array.from({ length: 24 }, invent)];
+const keys = Array.from({ length: 60 }, () => { let raw = ''; const typed = Array.from({ length: int(1, 14) }, () => pick(['0', '1', '5', '9', '.', 'back'] as PadKey[])); for (const k of typed) raw = pressKey(raw, k); return { typed, raw, shown: formatTyped(raw), paise: typedToPaise(raw) }; });
+const days = Array.from({ length: 80 }, () => { const a = addDays('1999-01-01', int(0, 60000)), n = int(-900, 900), m = int(-40, 40), today = pick([a, addDays(a, 1), addDays(a, int(-400, 400))]); return { a, n, m, plusDays: addDays(a, n), plusMonths: addMonths(a, m), today, gap: diffDays(a, today), label: dayLabel(a, today), short: shortDate(a, today) }; });
+const amounts = [0, 1, 99, 100, 101, 1050, 99999, 100000, 12345678, 100000000, 999999999, -5, -100, -12345678].map((p) => ({ paise: p, text: formatINR(p), raw: p < 0 ? '' : paiseToTyped(p) }));
+const clean = ['', '0', '007', '12,345.678', '₹1,200', '.5', '1.2.3', 'abc', '123456789012', '0.', '10.'].map((t) => ({ text: t, clean: cleanTyped(t) }));
+const names = [...NOTES, '  A--b  C ', 'Ünïcode 99', '₹₹'].map((t) => ({ text: t, words: words(t) }));
+const out = { amounts, clean, keys, days, names, sets: sets.map((d, i) => ({ backup: JSON.parse(makeBackup(d, new Date(0))), answers: [i % 3 === 0 ? '2026-12-31' : '2026-12-25', '2026-12-01'].map((t) => answers(d, t)) })) };
+writeFileSync(new URL('../KharchlyTests/parity.json', import.meta.url), JSON.stringify(out));
+console.log(`${sets.length} sets, ${JSON.stringify(out).length} characters`);

@@ -1,0 +1,70 @@
+import Foundation
+
+/// The same file as the web app's Export Backup, so it opens in both.
+enum Backup {
+    static let version = 4
+    struct Problem: LocalizedError { var text: String; var errorDescription: String? { text } }
+    private struct Header: Decodable { var app: String?, version: Int? }
+    private struct File: Codable { var app: String, version: Int, exportedAt: String, data: AppData }
+    private struct Body: Decodable { var data: AppData }
+
+    static func make(_ data: AppData, now: Date = Date()) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try encoder.encode(File(app: "kharchly", version: version, exportedAt: ISO8601DateFormatter().string(from: now), data: shared(data)))
+    }
+    /// The lock, the recovery code, and what suits only one phone stay out of every backup.
+    private static func shared(_ data: AppData) -> AppData {
+        var d = data
+        d.settings["lock"] = .null; d.settings["cloud"] = .null; d.settings["phone"] = nil
+        return d
+    }
+
+    /// Checks every record before anything on the phone is touched. One bad record rejects the whole file.
+    static func read(_ file: Data) throws -> AppData {
+        guard let header = try? JSONDecoder().decode(Header.self, from: file), header.app == "kharchly", let made = header.version else {
+            throw Problem(text: "This file isn't a Kharchly backup. Choose the .json file you exported from Settings.")
+        }
+        guard made <= version else { throw Problem(text: "This backup was made by a newer version of Kharchly. Update the app, then try again.") }
+        let data: AppData
+        do { data = try JSONDecoder().decode(Body.self, from: file).data } catch { throw damaged(place(error)) }
+        try check(data)
+        var d = shared(data)
+        d.settings.onboarded = true
+        return d
+    }
+
+    private static func damaged(_ what: String) -> Problem { Problem(text: "This backup is damaged (\(what)), so nothing was imported. Try another copy.") }
+    private static func place(_ error: Error) -> String {
+        guard let e = error as? DecodingError else { return "unreadable" }
+        let path: [CodingKey]
+        switch e {
+        case .typeMismatch(_, let c), .valueNotFound(_, let c), .dataCorrupted(let c): path = c.codingPath
+        case .keyNotFound(let k, let c): path = c.codingPath + [k]
+        @unknown default: path = []
+        }
+        return path.dropFirst().map { $0.intValue.map { String($0 + 1) } ?? $0.stringValue }.joined(separator: " ")
+    }
+    private static func check(_ d: AppData) throws {
+        func day(_ date: ISODate, _ what: String) throws { guard Dates.isDate(date), date < "2200" else { throw damaged(what) } }
+        // A huge amount would overflow a sum.
+        func money(_ n: Paise, _ what: String) throws { guard n > 0, n <= 1_000_000_000_000 else { throw damaged(what) } }
+        func unique(_ ids: [String], _ what: String) throws { guard Set(ids).count == ids.count, !ids.contains("") else { throw damaged(what) } }
+        try unique(d.categories.map(\.id), "categories"); try unique(d.accounts.map(\.id), "accounts"); try unique(d.entries.map(\.id), "expenses")
+        try unique(d.recurring.map(\.id), "recurring expenses"); try unique(d.flows.map(\.id), "money in"); try unique(d.people.map(\.id), "friends")
+        for b in d.settings.budgets + d.categories.flatMap(\.limits) { guard Dates.isDate("\(b.from)-01"), abs(b.amount) <= 1_000_000_000_000 else { throw damaged("budget") } }
+        for (i, e) in d.entries.enumerated() {
+            let what = "expense \(i + 1)"
+            try money(e.amount, what); try day(e.date, what)
+            for s in e.shares { try money(s.amount, what) }
+            if let l = e.link { try day(l.due, what); try day(l.before.start, what); try day(l.after.start, what) }
+        }
+        for (i, r) in d.recurring.enumerated() {
+            let what = "recurring expense \(i + 1)"
+            // A made-up file with a date far away, or a rhythm of nothing, would keep the app counting for ever.
+            try money(r.amount, what); try day(r.start, what); if let p = r.processedThrough { try day(p, what) }
+            guard (1...3650).contains(r.rhythm.every) else { throw damaged(what) }
+        }
+        for (i, f) in d.flows.enumerated() { try money(f.amount, "money in \(i + 1)"); try day(f.date, "money in \(i + 1)") }
+    }
+}
