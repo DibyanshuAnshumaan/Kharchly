@@ -2,12 +2,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createRoot } from 'react-dom/client';
 import { monthOf } from './lib/dates.ts';
 import { getState, refresh, useStore } from './lib/store.ts';
-import type { Entry } from './lib/types.ts';
+import type { Entry, Recurring } from './lib/types.ts';
 import { ExpenseSheet } from './screens/Expense.tsx';
-import { Goals } from './screens/Goals.tsx';
 import { History } from './screens/History.tsx';
 import { Home } from './screens/Home.tsx';
-import { Accounts, Categories, RecurringList } from './screens/Manage.tsx';
+import { Categories, RecurringList } from './screens/Manage.tsx';
+import { Money, PlacePage } from './screens/Money.tsx';
 import { Settings } from './screens/Settings.tsx';
 import { Welcome } from './screens/Welcome.tsx';
 import { BigButton, Empty } from './ui/List.tsx';
@@ -17,24 +17,26 @@ import './ui/keyboard.ts';
 import { TabBar } from './ui/TabBar.tsx';
 import { UIContext, type Filter, type Tab, type UI } from './ui/nav.ts';
 
-const TABS: Tab[] = ['home', 'history', 'goals', 'settings'];
-const PAGES = ['recurring', 'categories', 'accounts'];
-function readRoute(): { tab: Tab; page: string } {
-  const [tab = '', page = ''] = location.hash.replace(/^#\/?/, '').split('/');
-  const known = TABS.find((t) => t === tab) ?? 'home';
-  return { tab: known, page: known === 'settings' && PAGES.includes(page) ? page : '' };
+const TABS: Tab[] = ['home', 'history', 'money'];
+interface Route { tab: Tab; pages: string[] }
+const isPage = (tab: Tab, page: string) => (tab === 'home' ? ['settings', 'recurring', 'categories'].includes(page) : tab === 'money' && page.startsWith('place-'));
+const hashOf = ({ tab, pages }: Route) => `#/${[tab, ...pages].join('/')}`;
+function readRoute(): Route {
+  const [first = '', ...pages] = location.hash.replace(/^#\/?/, '').split('/');
+  const tab = TABS.find((t) => t === first) ?? 'home';
+  return { tab, pages: pages.every((p) => isPage(tab, p)) ? pages : [] };
 }
 
 function App() {
   const { status, today, data } = useStore();
   const [route, setRoute] = useState(readRoute);
   const [filter, setFilterState] = useState<Filter>({ month: monthOf(today), categoryId: null, query: '' });
-  const [sheet, setSheet] = useState<{ entry?: Entry; key: number } | null>(null);
+  const [sheet, setSheet] = useState<{ entry?: Entry; bill?: Recurring | undefined; key: number } | null>(null);
   const scroll = useRef<Record<string, number>>({});
   const at = useRef('');
 
   useEffect(() => { const on = () => setRoute(readRoute()); addEventListener('popstate', on); return () => removeEventListener('popstate', on); }, []);
-  const spot = `${route.tab}/${route.page}`;
+  const spot = hashOf(route);
   useLayoutEffect(() => { at.current = spot; window.scrollTo(0, scroll.current[spot] ?? 0); }, [spot]);
   useEffect(() => { const on = () => { scroll.current[at.current] = window.scrollY; }; addEventListener('scroll', on, { passive: true }); return () => removeEventListener('scroll', on); }, []);
   useEffect(() => { if (status === 'ready' && data.settings.onboarded && data.settings.openToAdd) setSheet({ key: Date.now() }); }, [status === 'ready']);
@@ -44,17 +46,22 @@ function App() {
 
   const goTab = useCallback((tab: Tab) => {
     const now = readRoute();
-    if (now.tab === tab && !now.page) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
-    if (tab !== now.tab) scroll.current[`${tab}/`] = tab === 'history' ? 0 : scroll.current[`${tab}/`] ?? 0;
-    history.replaceState(null, '', `#/${tab}`);
-    setRoute({ tab, page: '' });
+    if (now.tab === tab && !now.pages.length) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    const next: Route = { tab, pages: [] };
+    if (tab === 'history' && tab !== now.tab) scroll.current[hashOf(next)] = 0;
+    history.replaceState(null, '', hashOf(next));
+    setRoute(next);
   }, []);
   const ui = useMemo<UI>(() => ({
     ...route, filter, goTab,
-    push: (page) => { scroll.current[`settings/${page}`] = 0; if (route.tab !== 'settings') history.pushState(null, '', '#/settings'); history.pushState({ pushed: true }, '', `#/settings/${page}`); setRoute({ tab: 'settings', page }); },
-    back: () => { if (history.state?.pushed) history.back(); else goTab('settings'); },
+    push: (page) => { const next = { tab: route.tab, pages: [...route.pages, page] }; scroll.current[hashOf(next)] = 0; history.pushState({ pushed: true }, '', hashOf(next)); setRoute(next); },
+    back: () => {
+      if (history.state?.pushed) { history.back(); return; }
+      const next = { tab: route.tab, pages: route.pages.slice(0, -1) };
+      history.replaceState(null, '', hashOf(next)); setRoute(next);
+    },
     setFilter: (f) => setFilterState((old) => ({ ...old, ...f })),
-    add: () => setSheet({ key: Date.now() }),
+    add: (bill) => setSheet({ bill, key: Date.now() }),
     edit: (entry) => setSheet({ entry, key: Date.now() }),
   }), [route, filter]);
 
@@ -68,13 +75,15 @@ function App() {
     );
   }
   if (!data.settings.onboarded) return <><Welcome /><ToastHost /><AlertHost /></>;
-  const Screen = route.page === 'recurring' ? RecurringList : route.page === 'categories' ? Categories : route.page === 'accounts' ? Accounts
-    : route.tab === 'history' ? History : route.tab === 'goals' ? Goals : route.tab === 'settings' ? Settings : Home;
+  const page = route.pages.at(-1) ?? '';
+  const screen = page === 'settings' ? <Settings /> : page === 'recurring' ? <RecurringList /> : page === 'categories' ? <Categories />
+    : page ? <PlacePage place={decodeURIComponent(page.slice('place-'.length))} />
+    : route.tab === 'history' ? <History /> : route.tab === 'money' ? <Money /> : <Home />;
   return (
     <UIContext value={ui}>
-      <main key={spot}><Screen /></main>
-      <TabBar tab={route.tab} goTab={goTab} add={ui.add} />
-      {sheet && <ExpenseSheet key={sheet.key} entry={sheet.entry} onClose={() => setSheet(null)} />}
+      <main key={spot}>{screen}</main>
+      <TabBar tab={route.tab} goTab={goTab} add={() => ui.add()} />
+      {sheet && <ExpenseSheet key={sheet.key} entry={sheet.entry} bill={sheet.bill} onClose={() => setSheet(null)} />}
       <ToastHost />
       <AlertHost />
     </UIContext>

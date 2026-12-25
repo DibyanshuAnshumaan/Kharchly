@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { IoAdd, IoFlag, IoHome, IoSettings, IoTime } from 'react-icons/io5';
+import { IoAdd, IoHome, IoTime, IoWallet } from 'react-icons/io5';
 import type { Tab } from './nav.ts';
 
 const TABS: { id: Tab; label: string; Icon: (p: any) => any }[] = [
   { id: 'home', label: 'Home', Icon: IoHome }, { id: 'history', label: 'History', Icon: IoTime },
-  { id: 'goals', label: 'Goals', Icon: IoFlag }, { id: 'settings', label: 'Settings', Icon: IoSettings },
+  { id: 'money', label: 'Money', Icon: IoWallet },
 ];
 const PAD = 4; // space between the bar's edge and the droplet
 const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(low, n));

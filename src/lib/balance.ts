@@ -1,0 +1,45 @@
+import type { Paise } from './money.ts';
+import { CASH, type Data, type Entry, type Flow, type Opening, type Place } from './types.ts';
+
+type Moment = { date: string; time: string | null; createdAt: number };
+/** Where an expense was paid from. Empty when no account was chosen. */
+export const paidFrom = (e: Pick<Entry, 'mode' | 'accountId'>): Place | null => (e.mode === 'cash' ? CASH : e.accountId);
+export const openingOf = (place: Place, d: Pick<Data, 'accounts' | 'settings'>): Opening | null =>
+  place === CASH ? d.settings.cashOpening : d.accounts.find((a) => a.id === place)?.opening ?? null;
+
+/**
+ * Whether something happened after the balance was entered. An expense from last week that is only
+ * logged today was already part of the amount the person typed, so it must not be taken off again.
+ */
+export function happenedAfter(x: Moment, o: Opening): boolean {
+  if (x.date !== o.date) return x.date > o.date;
+  return x.time !== null && x.time !== o.time ? x.time > o.time : x.createdAt > o.setAt;
+}
+
+/** What the place holds now, or null when no balance has been entered for it. */
+export function balanceOf(place: Place, d: Data): Paise | null {
+  const opening = openingOf(place, d);
+  if (!opening) return null;
+  let sum = opening.amount;
+  for (const e of d.entries) if (paidFrom(e) === place && happenedAfter(e, opening)) sum -= e.amount;
+  for (const f of d.flows) {
+    if ((f.to !== place && f.from !== place) || !happenedAfter(f, opening)) continue;
+    if (f.to === place) sum += f.amount;
+    if (f.from === place) sum -= f.amount;
+  }
+  return sum;
+}
+
+export type Activity = { date: string } & ({ kind: 'expense'; entry: Entry } | { kind: 'flow'; flow: Flow; change: Paise } | { kind: 'set'; opening: Opening });
+/** Everything that touched a place, latest first, with the moment its balance was entered. */
+export function activityOf(place: Place, d: Data): Activity[] {
+  const opening = openingOf(place, d);
+  const list: (Moment & { item: Activity })[] = [];
+  for (const entry of d.entries) if (paidFrom(entry) === place) list.push({ ...pick(entry), item: { date: entry.date, kind: 'expense', entry } });
+  for (const flow of d.flows) if (flow.to === place || flow.from === place) list.push({ ...pick(flow), item: { date: flow.date, kind: 'flow', flow, change: flow.to === place ? flow.amount : -flow.amount } });
+  list.sort((a, b) => (a.date !== b.date ? (a.date < b.date ? 1 : -1) : (a.time ?? '') !== (b.time ?? '') ? ((a.time ?? '') < (b.time ?? '') ? 1 : -1) : b.createdAt - a.createdAt));
+  if (!opening) return list.map((x) => x.item);
+  const set: Activity = { date: opening.date, kind: 'set', opening };
+  return [...list.filter((x) => happenedAfter(x, opening)).map((x) => x.item), set, ...list.filter((x) => !happenedAfter(x, opening)).map((x) => x.item)];
+}
+const pick = ({ date, time, createdAt }: Moment): Moment => ({ date, time, createdAt });

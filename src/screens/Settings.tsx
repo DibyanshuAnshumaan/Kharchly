@@ -1,14 +1,14 @@
 import { useRef, useState } from 'react';
 import { budgetFor } from '../lib/budget.ts';
 import { monthName, monthOf, shortDate, todayISO } from '../lib/dates.ts';
-import { useAccounts, useCategories } from '../lib/look.ts';
+import { useCategories } from '../lib/look.ts';
 import { formatINR } from '../lib/money.ts';
 import { exportBackup, parseBackup, patchSettings, restore, setBudget, useStore } from '../lib/store.ts';
 import { Group, Row, Switch } from '../ui/List.tsx';
 import { Page } from '../ui/Page.tsx';
 import { askConfirm } from '../ui/Sheet.tsx';
 import { toast } from '../ui/Toast.tsx';
-import { useUI } from '../ui/nav.ts';
+import { useBack, useUI } from '../ui/nav.ts';
 import { AmountSheet } from './Amount.tsx';
 import { InstallSheet, needsInstall } from './Welcome.tsx';
 
@@ -32,14 +32,14 @@ export function Settings() {
     const n = parsed.data.entries.length;
     const ok = await askConfirm({
       title: 'Replace everything?', confirm: 'Replace', danger: true,
-      message: `This backup${made} has ${n} ${n === 1 ? 'expense' : 'expenses'}. ${data.entries.length ? `Importing it replaces the ${data.entries.length} now on this iPhone, along with your goals and settings.` : 'Importing it replaces your current goals and settings.'}`,
+      message: `This backup${made} has ${n} ${n === 1 ? 'expense' : 'expenses'}. ${data.entries.length ? `Importing it replaces the ${data.entries.length} now on this iPhone, along with your accounts, goals and settings.` : 'Importing it replaces your current accounts, goals and settings.'}`,
     });
     if (!ok) return;
     toast((await restore(parsed.data)) ? 'Backup restored' : "Couldn't import the backup. Nothing was changed.");
   };
 
   return (
-    <Page title="Settings">
+    <Page title="Settings" back={useBack()}>
       {needsInstall() && <Group footer="Expenses added in Safari don't move to the installed app."><Row tint title="Add Kharchly to Home Screen" onClick={() => setInstall(true)} chevron /></Group>}
       <Group title="Budget">
         <Row title="Monthly budget" value={<span className="text-second">{budget === null ? 'Not set' : formatINR(budget)}</span>} onClick={() => setBudgetOpen(true)} chevron />
@@ -48,7 +48,6 @@ export function Settings() {
       <Group title="Expenses">
         <Row title="Recurring expenses" value={count(data.recurring.length)} onClick={() => push('recurring')} chevron />
         <Row title="Categories" value={count(useCategories().active.length)} onClick={() => push('categories')} chevron />
-        <Row title="Bank accounts" value={count(useAccounts().active.length)} onClick={() => push('accounts')} chevron />
         <Switch label="Open with Quick Add" detail="Start on the number pad every time" checked={settings.openToAdd} onChange={(openToAdd) => void patchSettings({ openToAdd })} />
       </Group>
       <Group title="Backup" footer="Your data lives only on this iPhone, and deleting the app deletes it. Export a backup now and then, and save it to Files or iCloud Drive.">

@@ -3,7 +3,7 @@ import { IoAdd, IoCalendarOutline } from 'react-icons/io5';
 import { clockTime, dayLabel, isClockTime, isISODate, type ISODate } from '../lib/dates.ts';
 import { bgOf, useAccounts, useCategories } from '../lib/look.ts';
 import { useStore } from '../lib/store.ts';
-import { MODES, type Mode } from '../lib/types.ts';
+import { MODES, type Mode, type Place } from '../lib/types.ts';
 import { AccountSheet, CategorySheet } from '../screens/Manage.tsx';
 import { Segmented } from './List.tsx';
 import { Glyph } from './icons.tsx';
@@ -91,5 +91,24 @@ export function WhenPill({ date, time, onChange }: { date: ISODate; time: string
         }}
         className="clear-date absolute inset-0 size-full text-[17px] opacity-0" />
     </span>
+  );
+}
+
+/** One line of accounts, plus cash. */
+export function PlacePicker({ label, value, places, onChange }: { label: string; value: Place; places: { id: Place; name: string }[]; onChange: (p: Place) => void }) {
+  return (
+    <div role="group" aria-label={label} className="-mr-4 flex items-center">
+      <span className="w-[52px] shrink-0 pl-1 text-sub text-second">{label}</span>
+      <div className="no-bar flex min-w-0 flex-1 gap-2 overflow-x-auto pr-4">
+        {places.map((p) => {
+          const on = p.id === value;
+          return (
+            <button key={p.id} type="button" aria-pressed={on} onClick={() => onChange(p.id)} className="flex min-h-11 shrink-0 items-center active:opacity-60">
+              <span className={`flex h-[34px] max-w-44 items-center rounded-full px-3.5 text-sub transition-colors duration-200 ${on ? 'bg-label font-semibold text-bg' : 'bg-fill'}`}><span className="truncate">{p.name}</span></span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }

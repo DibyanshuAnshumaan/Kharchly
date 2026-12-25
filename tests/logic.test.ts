@@ -5,6 +5,9 @@ import * as M from '../src/lib/money.ts';
 import * as R from '../src/lib/recurring.ts';
 import * as B from '../src/lib/budget.ts';
 import { makeBackup, parseBackup } from '../src/lib/backup.ts';
+import * as Bill from '../src/lib/bills.ts';
+import * as Bal from '../src/lib/balance.ts';
+import { upEntry, upRecurring } from '../src/lib/upgrade.ts';
 import { newestFirst, withTime } from '../src/lib/entries.ts';
 import { emptyData } from '../src/lib/defaults.ts';
 import type { Entry, Recurring, RepeatUnit } from '../src/lib/types.ts';
@@ -12,9 +15,9 @@ import type { Entry, Recurring, RepeatUnit } from '../src/lib/types.ts';
 const rs = (n: number) => Math.round(n * 100);
 let seq = 0;
 const entry = (amount: number, date: string, categoryId = 'food'): Entry =>
-  ({ id: `e${++seq}`, amount: rs(amount), categoryId, note: '', mode: 'upi', accountId: null, date, createdAt: seq, recurringId: null, time: null });
+  ({ id: `e${++seq}`, amount: rs(amount), categoryId, note: '', mode: 'upi', accountId: null, date, createdAt: seq, recurringId: null, time: null, link: null });
 const rule = (start: string, unit: RepeatUnit, every = 1, amount = 8000, over: Partial<Recurring> = {}): Recurring =>
-  ({ id: `r${++seq}`, name: 'Rent', amount: rs(amount), categoryId: 'rent', mode: 'upi', accountId: null, start, repeat: { unit, every }, paused: false, createdAt: seq, processedThrough: null, ...over });
+  ({ id: `r${++seq}`, name: 'Rent', amount: rs(amount), categoryId: 'rent', mode: 'upi', accountId: null, start, repeat: { unit, every }, paused: false, auto: true, createdAt: seq, processedThrough: null, ...over });
 
 // ---------- money ----------
 test('Indian number format', () => {
@@ -194,7 +197,155 @@ test('recurring expenses are added without a time', () => {
   assert.equal(R.catchUp([rule('2026-12-25', 'month')], '2026-12-25').entries[0]!.time, null);
 });
 
+// ---------- balances ----------
+const held = (amount: number, date = '2026-12-01', time = '08:00', setAt = 0) => ({ amount: rs(amount), date, time, setAt });
+test('a balance follows spending, money in and moves, and nothing else', () => {
+  const d = emptyData();
+  d.accounts = [{ id: 'a', name: 'A', order: 0, archived: false, opening: held(5000) }, { id: 'b', name: 'B', order: 1, archived: false, opening: null }];
+  d.settings.cashOpening = held(300);
+  const e = (amount: number, mode: 'upi' | 'cash' | 'card', accountId: string | null): Entry => ({ ...entry(amount, '2026-12-10'), mode, accountId });
+  d.entries = [e(450.5, 'upi', 'a'), e(99, 'card', 'a'), e(120, 'cash', null), e(70, 'upi', 'b'), e(1000, 'upi', null)];
+  const flow = (amount: number, from: string | null, to: string) => ({ id: `f${++seq}`, amount: rs(amount), from, to, note: '', date: '2026-12-11', time: null, createdAt: seq });
+  d.flows = [flow(8000, null, 'a'), flow(2000, 'a', 'cash')];
+  assert.equal(Bal.balanceOf('a', d), rs(5000 - 450.5 - 99 + 8000 - 2000));
+  assert.equal(Bal.balanceOf('cash', d), rs(300 - 120 + 2000));
+  assert.equal(Bal.balanceOf('b', d), null); // never entered
+  assert.equal(B.total(B.inMonth(d.entries, '2026-12')), rs(1739.5)); // money in and moves are not spending
+  assert.deepEqual(Bal.activityOf('cash', d).map((x) => (x.kind === 'flow' ? x.change : x.kind === 'expense' ? -x.entry.amount : 'set')), [rs(2000), rs(-120), 'set']);
+});
+test('a balance already includes whatever happened before it was entered', () => {
+  const d = emptyData(); d.settings.cashOpening = held(1000, '2026-12-25', '10:00', 500);
+  const cash = (amount: number, date: string, time: string | null, createdAt: number): Entry => ({ ...entry(amount, date), mode: 'cash', time, createdAt });
+  const after = (e: Entry) => Bal.balanceOf('cash', { ...d, entries: [e] })! / 100;
+  assert.equal(after(cash(50, '2026-12-20', '12:00', 900)), 1000); // last week's, logged late
+  assert.equal(after(cash(50, '2026-12-25', '09:30', 900)), 1000); // this morning's, logged late
+  assert.equal(after(cash(50, '2026-12-25', '10:00', 400)), 1000); // same minute, logged before
+  assert.equal(after(cash(50, '2026-12-25', '10:00', 600)), 950); // same minute, logged after
+  assert.equal(after(cash(50, '2026-12-25', '18:00', 900)), 950);
+  assert.equal(after(cash(50, '2026-12-26', null, 900)), 950); // added by a recurring expense
+  assert.equal(after(cash(50, '2026-12-25', null, 400)), 1000);
+});
+
+// ---------- category limits ----------
+test('limits: near at 80%, over past 100%, and earlier months keep their own', () => {
+  const cats = emptyData().categories; const food = cats[0]!, travel = cats[1]!, rent = cats[2]!;
+  food.limits = [{ from: '2026-11', amount: rs(1000) }, { from: '2026-12', amount: rs(2000) }]; travel.limits = [{ from: '2026-12', amount: rs(500) }]; rent.limits = [{ from: '2026-11', amount: rs(8000) }, { from: '2026-12', amount: 0 }];
+  const es = [entry(1599.99, '2026-12-02'), entry(500, '2026-12-03', 'travel'), entry(1200, '2026-11-20')];
+  const at = (m: string, list = es) => B.limitsIn(cats, list, m).map((l) => [l.category.id, l.percent, l.state, l.left]);
+  assert.deepEqual(at('2026-12'), [['travel', 100, 'near', 0], ['food', 79, 'fine', rs(400.01)]]);
+  assert.deepEqual(at('2026-12', [...es, entry(0.01, '2026-12-04')])[1], ['food', 80, 'near', rs(400)]);
+  assert.deepEqual(at('2026-12', [...es, entry(0.01, '2026-12-04', 'travel')])[0], ['travel', 100, 'over', -1]);
+  assert.deepEqual(at('2026-11'), [['food', 120, 'over', rs(-200)], ['rent', 0, 'fine', rs(8000)]]);
+});
+
+test('a limit is mentioned on passing 80% and whenever it is over', () => {
+  const cats = emptyData().categories; cats[0]!.limits = [{ from: '2026-12', amount: rs(1000) }];
+  const say = (had: number, add: number, cat = 'food') => { const was = [entry(had, '2026-12-01')]; return B.limitToMention(cats, cat, was, [...was, entry(add, '2026-12-02', cat)], '2026-12')?.state ?? null; };
+  assert.deepEqual([say(500, 200), say(500, 300), say(850, 50), say(850, 200), say(1100, 10), say(1100, 10, 'travel')], [null, 'near', null, 'over', 'over', null]);
+});
+
+// ---------- bills ----------
+const draft = (amount: number, date: string, note = '', categoryId = 'rent') => ({ amount: rs(amount), categoryId, note, mode: 'upi' as const, accountId: null, date, time: '09:00' });
+const fresh = { id: 'new', createdAt: 1 };
+const run = (rules: Recurring[], today: string) => { const c = R.catchUp(rules, today); return { entries: c.entries, recurring: rules.map((r) => c.rules.find((x) => x.id === r.id) ?? r) }; };
+test('paying rent early: not added again, and next month keeps its date', () => {
+  const all = run([rule('2026-12-05', 'month')], '2026-12-30');
+  const p = Bill.planExpense(draft(8000, '2026-12-30', 'Rent'), null, all.recurring[0]!.id, all, fresh);
+  assert.deepEqual([p.drop, p.entry.link!.due, p.entry.recurringId], [[], '2027-01-05', all.recurring[0]!.id]);
+  assert.equal(R.catchUp(p.rules, '2027-01-20').entries.length, 0);
+  assert.deepEqual(R.catchUp(p.rules, '2027-02-05').entries.map((e) => e.date), ['2027-02-05']);
+});
+test('a payment just after the app added the bill takes its place', () => {
+  const all = run([rule('2026-12-05', 'month')], '2026-12-06');
+  const p = Bill.planExpense(draft(8200, '2026-12-06'), null, all.recurring[0]!.id, all, fresh);
+  assert.deepEqual(p.drop, [all.entries[0]!.id]);
+  assert.equal(Bill.nextOpen(p.rules[0]!), '2027-01-05');
+  // editing that payment later must not move the bill again
+  const later = { entries: [p.entry], recurring: p.rules };
+  const edited = Bill.planExpense(draft(8200, '2026-12-07', 'fixed note'), p.entry, p.entry.link!.ruleId, later, fresh);
+  assert.deepEqual([edited.drop, Bill.nextOpen(edited.rules[0]!), edited.entry.link!.due], [[], '2027-01-05', '2026-12-05']);
+});
+test('a 28-day recharge counts from the day it was paid, early or late', () => {
+  const early = run([rule('2026-11-27', 'days', 28, 299)], '2026-12-20'); // due 25 Dec
+  const p = Bill.planExpense(draft(299, '2026-12-20'), null, early.recurring[0]!.id, early, fresh);
+  assert.equal(Bill.nextOpen(p.rules[0]!), '2027-01-17');
+  const late = run([rule('2026-11-27', 'days', 28, 299)], '2026-12-27'); // added by itself on the 25th
+  const q = Bill.planExpense(draft(349, '2026-12-27'), null, late.recurring[0]!.id, late, fresh);
+  assert.deepEqual([q.drop.length, Bill.nextOpen(q.rules[0]!)], [1, '2027-01-24']);
+  // correcting the date moves the next one with it
+  const moved = Bill.planExpense(draft(349, '2026-12-26'), q.entry, q.entry.link!.ruleId, { entries: [q.entry], recurring: q.rules }, fresh);
+  assert.equal(Bill.nextOpen(moved.rules[0]!), '2027-01-23');
+});
+test('unlinking or deleting a payment puts the bill back, even some days later', () => {
+  const all = run([rule('2026-11-27', 'days', 28, 299)], '2026-12-20'); const before = all.recurring[0]!;
+  const p = Bill.planExpense(draft(299, '2026-12-20'), null, before.id, all, fresh);
+  assert.equal(Bill.nextOpen(Bill.unpay(p.rules[0]!, p.entry.link!)), '2026-12-25');
+  const days = R.catchUp(p.rules, '2026-12-23').rules[0]!; // the app was opened in between
+  assert.equal(Bill.nextOpen(Bill.unpay(days, p.entry.link!)), '2026-12-25');
+  const gone = Bill.planExpense(draft(299, '2026-12-20'), p.entry, null, { entries: [p.entry], recurring: p.rules }, fresh);
+  assert.deepEqual([gone.entry.link, gone.entry.recurringId, Bill.nextOpen(gone.rules[0]!)], [null, null, '2026-12-25']);
+  // once the next one has been added, the old payment no longer moves the bill
+  const after = R.catchUp(p.rules, '2027-01-18').rules[0]!;
+  assert.deepEqual(Bill.unpay(after, p.entry.link!), after);
+});
+test('skipping leaves out one due date only', () => {
+  const r = run([rule('2026-12-05', 'month')], '2026-12-25').recurring[0]!;
+  assert.deepEqual(R.catchUp([Bill.skip(r)], '2027-03-05').entries.map((e) => e.date), ['2027-02-05', '2027-03-05']);
+  const recharge = run([rule('2026-12-10', 'days', 28)], '2026-12-25').recurring[0]!;
+  assert.equal(Bill.nextOpen(Bill.skip(recharge)), '2027-02-04');
+});
+test('a bill that waits is never added by itself and stays due until paid', () => {
+  const r = rule('2026-12-05', 'month', 1, 8000, { auto: false, processedThrough: '2026-12-04' });
+  assert.equal(R.catchUp([r], '2027-01-10').entries.length, 0);
+  assert.deepEqual(Bill.billsDue([r], '2026-12-25', '2026-12-31').map((b) => [b.date, b.overdue, b.more]), [['2026-12-05', true, 0]]);
+  assert.equal(B.safeToSpend(rs(20000), [], [r], '2026-12-25', true).held, rs(8000));
+  const p = Bill.planExpense(draft(8000, '2026-12-25'), null, r.id, { entries: [], recurring: [r] }, fresh);
+  assert.equal(Bill.nextOpen(p.rules[0]!), '2027-01-05');
+  assert.equal(Bill.billsDue(p.rules, '2026-12-25', '2026-12-31').length, 0);
+  assert.equal(Bill.nextOpen(Bill.unpay(p.rules[0]!, p.entry.link!)), '2026-12-05');
+});
+test('a bill that waits, set up with an old first date, has one payment open', () => {
+  const r = Bill.settleOld(rule('2026-01-05', 'month', 1, 8000, { auto: false }), '2026-12-25');
+  assert.deepEqual(Bill.billsDue([r], '2026-12-25', '2026-12-31').map((b) => [b.date, b.more]), [['2026-12-05', 0]]);
+  const soon = rule('2027-01-05', 'month', 1, 8000, { auto: false }); assert.equal(Bill.settleOld(soon, '2026-12-25'), soon);
+});
+test('suggestions: right bill, near its date, and nothing for ordinary expenses', () => {
+  const all = run([rule('2026-12-05', 'month'), rule('2026-11-30', 'days', 28, 299, { name: 'Mobile recharge', categoryId: 'bills' }), rule('2026-12-01', 'month', 1, 120, { name: 'Tiffin', categoryId: 'food', paused: true })], '2026-12-25');
+  const s = (amount: number, date: string, note: string, cat: string) => { const x = Bill.suggest(draft(amount, date, note, cat), all); return x && [x.rule.name, x.target.due]; };
+  assert.deepEqual(s(299, '2026-12-25', '', 'bills'), ['Mobile recharge', '2026-12-28']);
+  assert.deepEqual(s(349, '2026-12-25', 'recharge', 'shopping'), ['Mobile recharge', '2026-12-28']);
+  assert.deepEqual(s(8500, '2026-12-28', 'January rent', 'rent'), ['Rent', '2027-01-05']);
+  assert.equal(s(500, '2026-12-25', 'Rental bike', 'travel'), null);
+  assert.equal(s(20, '2026-12-25', 'Recharge', 'bills'), null); // far from the bill's amount
+  assert.equal(s(0, '2026-12-25', 'Rent', 'rent'), null);
+  assert.equal(s(120, '2026-12-25', 'Tiffin', 'food'), null); // paused
+  assert.equal(s(8000, '2026-10-01', 'Rent', 'rent'), null); // an old payment, not this bill
+});
+test('a year of paying late, early and never: each month is counted once', () => {
+  let all: { entries: Entry[]; recurring: Recurring[] } = { entries: [], recurring: [rule('2026-01-05', 'month')] };
+  const payOn = new Map([['2026-02', 3], ['2026-03', 9], ['2026-05', 5], ['2026-08', 1], ['2026-09', 12], ['2026-12', 31]]);
+  for (let d = '2026-01-01'; d <= '2026-12-31'; d = D.addDays(d, 1)) {
+    const c = run(all.recurring, d); all = { entries: [...all.entries, ...c.entries], recurring: c.recurring };
+    if (payOn.get(d.slice(0, 7)) === Number(d.slice(8))) {
+      const p = Bill.planExpense(draft(8000, d, 'Rent'), null, all.recurring[0]!.id, all, { id: `p${d}`, createdAt: 1 });
+      all = { entries: [...all.entries.filter((e) => !p.drop.includes(e.id)), p.entry], recurring: p.rules };
+    }
+  }
+  assert.equal(all.entries.length, 13); // 12 months, plus January's paid early on 31 December
+  assert.equal(Bill.nextOpen(all.recurring[0]!), '2027-02-05');
+});
+test('records from older versions get the new fields', () => {
+  const { link: _l, ...e } = entry(5, '2026-12-25'); const { auto: _a, ...r } = rule('2026-12-05', 'month');
+  assert.equal(upEntry(e).link, null); assert.equal(upRecurring(r).auto, true);
+});
+
 // ---------- backup ----------
+test('a backup from version 1.3.0 and earlier still imports', () => {
+  const file = JSON.parse(makeBackup({ ...emptyData(), accounts: [{ id: 'a', name: 'A', order: 0, archived: false, opening: null }], entries: [entry(5, '2026-12-25')], recurring: [rule('2026-12-05', 'month')] }));
+  file.version = 1; delete file.data.flows; delete file.data.settings.cashOpening; for (const c of file.data.categories) delete c.limits; delete file.data.accounts[0].opening; delete file.data.entries[0].link; delete file.data.recurring[0].auto;
+  const back = parseBackup(JSON.stringify(file)); assert.ok(back.ok);
+  assert.deepEqual([back.data.flows, back.data.settings.cashOpening, back.data.categories[0]!.limits, back.data.accounts[0]!.opening, back.data.entries[0]!.link, back.data.recurring[0]!.auto], [[], null, [], null, null, true]);
+});
 test('a backup made before 1.2.0 still imports', () => {
   const e = { ...entry(5, '2026-12-25'), createdAt: new Date(2026, 11, 25, 7, 5).getTime() };
   const file = JSON.parse(makeBackup({ ...emptyData(), entries: [e] })); delete file.data.entries[0].time;
@@ -205,7 +356,10 @@ test('backup round trip keeps everything', () => {
   const data = emptyData();
   data.settings.onboarded = true;
   data.settings.budgets = [{ from: '2026-12', amount: rs(30000) }];
-  data.accounts = [{ id: 'a1', name: 'Savings "main" 🏦', order: 0, archived: false }];
+  data.accounts = [{ id: 'a1', name: 'Savings "main" 🏦', order: 0, archived: false, opening: { amount: rs(1500), date: '2026-12-20', time: '18:30', setAt: 7 } }];
+  data.settings.cashOpening = { amount: 0, date: '2026-12-21', time: '08:05', setAt: 8 };
+  data.categories[0]!.limits = [{ from: '2026-12', amount: rs(4000) }];
+  data.flows = [{ id: 'f', amount: rs(2000), from: 'a1', to: 'cash', note: 'ATM', date: '2026-12-24', time: '10:15', createdAt: 3 }];
   data.entries = [entry(49.5, '2026-12-25')];
   data.recurring = [rule('2026-12-31', 'days', 28, 299)];
   data.goals = [{ id: 'g', name: 'Laptop', target: rs(60000), icon: 'laptop', color: 'blue', createdAt: 1, moves: [{ id: 'm', amount: rs(500), date: '2026-12-25', createdAt: 2 }] }];

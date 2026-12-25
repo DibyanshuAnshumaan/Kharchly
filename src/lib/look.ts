@@ -10,7 +10,7 @@ export const colorName: Record<Color, string> = {
   blue: 'Blue', orange: 'Orange', aqua: 'Teal', yellow: 'Yellow', magenta: 'Pink', green: 'Green', violet: 'Violet', red: 'Red',
 };
 const byOrder = (a: { order: number }, b: { order: number }) => a.order - b.order;
-const UNKNOWN: Category = { id: '', name: 'Uncategorised', icon: 'pricetag', color: 'blue', order: 999, archived: true };
+const UNKNOWN: Category = { id: '', name: 'Uncategorised', icon: 'pricetag', color: 'blue', order: 999, archived: true, limits: [] };
 
 export function useCategories() {
   const { categories } = useData();

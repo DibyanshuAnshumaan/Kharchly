@@ -1,16 +1,16 @@
 import { daysLeftInMonth, endOfMonth, monthOf, type ISODate, type MonthKey } from './dates.ts';
 import type { Paise } from './money.ts';
 import { upcoming } from './recurring.ts';
-import type { Entry, Recurring, Settings } from './types.ts';
+import type { Category, Entry, FromMonth, Recurring } from './types.ts';
 
-export function budgetFor(budgets: Settings['budgets'], month: MonthKey): Paise | null {
-  let best: Settings['budgets'][number] | null = null;
+export function budgetFor(budgets: FromMonth[], month: MonthKey): Paise | null {
+  let best: FromMonth | null = null;
   for (const b of budgets) if (b.from <= month && (!best || b.from > best.from)) best = b;
   return best && best.amount > 0 ? best.amount : null;
 }
 
 /** Changes the budget from `month` onwards and leaves earlier months as they were. */
-export const withBudget = (budgets: Settings['budgets'], month: MonthKey, amount: Paise): Settings['budgets'] =>
+export const withBudget = (budgets: FromMonth[], month: MonthKey, amount: Paise): FromMonth[] =>
   [...budgets.filter((b) => b.from < month), { from: month, amount }];
 
 export const inMonth = (entries: Entry[], month: MonthKey): Entry[] => entries.filter((e) => monthOf(e.date) === month);
@@ -20,6 +20,28 @@ export function byCategory(entries: Entry[]): { categoryId: string; amount: Pais
   const sums = new Map<string, Paise>();
   for (const e of entries) sums.set(e.categoryId, (sums.get(e.categoryId) ?? 0) + e.amount);
   return [...sums].map(([categoryId, amount]) => ({ categoryId, amount })).sort((a, b) => b.amount - a.amount);
+}
+
+export type LimitState = 'fine' | 'near' | 'over';
+export interface Limit { category: Category; limit: Paise; spent: Paise; left: Paise; percent: number; state: LimitState }
+/** Categories with a limit in `month`, the most used up first. 80% counts as near. */
+export function limitsIn(categories: Category[], entries: Entry[], month: MonthKey): Limit[] {
+  const spentBy = new Map(byCategory(inMonth(entries, month)).map((c) => [c.categoryId, c.amount]));
+  return categories.filter((c) => !c.archived).flatMap((category): Limit[] => {
+    const limit = budgetFor(category.limits, month);
+    if (limit === null) return [];
+    const spent = spentBy.get(category.id) ?? 0;
+    const state: LimitState = spent > limit ? 'over' : spent * 100 >= limit * 80 ? 'near' : 'fine';
+    return [{ category, limit, spent, left: limit - spent, percent: Math.floor((spent * 100) / limit), state }];
+  }).sort((a, b) => b.spent / b.limit - a.spent / a.limit || a.category.order - b.category.order);
+}
+
+/** The limit to mention after an expense was saved: when it passes 80%, and every time while it is over. */
+export function limitToMention(categories: Category[], categoryId: string, before: Entry[], after: Entry[], month: MonthKey): Limit | null {
+  const at = (entries: Entry[]) => limitsIn(categories, entries, month).find((l) => l.category.id === categoryId);
+  const now = at(after), was = at(before);
+  if (!now || !was || now.spent <= was.spent) return null;
+  return now.state === 'over' || (now.state === 'near' && was.state === 'fine') ? now : null;
 }
 
 export interface SafeToSpend {

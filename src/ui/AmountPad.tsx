@@ -42,7 +42,7 @@ export function useTypedKeys(press: (k: PadKey) => void, enter: () => void) {
 
 export function AmountDisplay({ raw, untouched }: { raw: string; untouched: boolean }) {
   const shown = formatTyped(raw);
-  const size = shown.length > 10 ? 'text-[38px]' : shown.length > 7 ? 'text-[48px]' : 'text-[60px]';
+  const size = shown.length > 10 ? 'text-[38px]' : shown.length > 7 ? 'text-[48px] short:text-[44px]' : 'text-[60px] short:text-[44px]';
   return (
     <output aria-label="Amount" aria-live="polite" className={`${size} rounded-[18px] px-3 leading-none font-semibold tracking-tight ${raw ? '' : 'text-second/60'} ${untouched ? 'bg-fill' : ''}`}>
       <span className="mr-0.5 align-[0.14em] text-[0.62em] font-medium">₹</span>{shown}

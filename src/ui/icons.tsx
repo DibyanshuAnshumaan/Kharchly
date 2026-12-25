@@ -1,5 +1,5 @@
 import {
-  IoAirplane, IoBag, IoBarbell, IoBicycle, IoBook, IoBus, IoBusiness, IoCafe, IoCamera, IoCar, IoCart, IoFastFood, IoFilm, IoFlash,
+  IoAirplane, IoBag, IoBarbell, IoBicycle, IoBook, IoBus, IoBusiness, IoCafe, IoCamera, IoCar, IoCart, IoCash, IoFastFood, IoFilm, IoFlash,
   IoGameController, IoGift, IoGlobe, IoHeart, IoHome, IoLaptop, IoLeaf, IoMedkit, IoMusicalNotes, IoPaw, IoPeople, IoPhonePortrait,
   IoPricetag, IoReceipt, IoRestaurant, IoSchool, IoShield, IoShirt, IoStar, IoTicket, IoTrain, IoTv, IoWater, IoWifi,
 } from 'react-icons/io5';
@@ -17,6 +17,6 @@ export const ICONS: Record<string, { Icon: (p: any) => any; label: string }> = {
   star: { Icon: IoStar, label: 'Star' }, pricetag: { Icon: IoPricetag, label: 'Tag' },
 };
 export function Glyph({ name, className }: { name: string; className?: string }) {
-  const { Icon } = ICONS[name] ?? ICONS['pricetag']!;
+  const Icon = name === 'cash' ? IoCash : (ICONS[name] ?? ICONS['pricetag']!).Icon;
   return <Icon className={className} aria-hidden />;
 }

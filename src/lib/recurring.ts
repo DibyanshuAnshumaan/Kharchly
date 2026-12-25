@@ -31,7 +31,7 @@ export function nextDue(s: Schedule, after: ISODate | null): ISODate {
   }
 }
 
-const later = (a: ISODate | null, b: ISODate): ISODate => (a !== null && a > b ? a : b);
+export const later = (a: ISODate | null, b: ISODate): ISODate => (a !== null && a > b ? a : b);
 
 /**
  * Adds every due date that has arrived since the app last looked, each on its own date.
@@ -42,11 +42,11 @@ export function catchUp(rules: Recurring[], today: ISODate, now = Date.now()): {
   const entries: Entry[] = [];
   const changed: Recurring[] = [];
   for (const rule of rules) {
-    if (rule.paused || (rule.processedThrough !== null && rule.processedThrough >= today)) continue;
+    if (rule.paused || !rule.auto || (rule.processedThrough !== null && rule.processedThrough >= today)) continue;
     for (const date of dueBetween(rule, rule.processedThrough, today)) {
       entries.push({
         id: `bill:${rule.id}:${date}`, amount: rule.amount, categoryId: rule.categoryId, note: rule.name,
-        mode: rule.mode, accountId: rule.accountId, date, createdAt: now + entries.length, recurringId: rule.id, time: null,
+        mode: rule.mode, accountId: rule.accountId, date, createdAt: now + entries.length, recurringId: rule.id, time: null, link: null,
       });
     }
     changed.push({ ...rule, processedThrough: today });
@@ -58,10 +58,11 @@ export function catchUp(rules: Recurring[], today: ISODate, now = Date.now()): {
 export const resume = (rule: Recurring, today: ISODate): Recurring =>
   ({ ...rule, paused: false, processedThrough: later(rule.processedThrough, addDays(today, -1)) });
 
+/** What is still to be paid up to `through`. Bills that wait for the person stay in the list after their date. */
 export function upcoming(rules: Recurring[], today: ISODate, through: ISODate): { rule: Recurring; date: ISODate }[] {
   return rules
     .filter((r) => !r.paused)
-    .flatMap((rule) => dueBetween(rule, later(rule.processedThrough, today), through).map((date) => ({ rule, date })))
+    .flatMap((rule) => dueBetween(rule, rule.auto ? later(rule.processedThrough, today) : rule.processedThrough, through).map((date) => ({ rule, date })))
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.rule.createdAt - b.rule.createdAt));
 }
 

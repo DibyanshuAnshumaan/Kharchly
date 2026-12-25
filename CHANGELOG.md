@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.4.0 (25 December 2026)
+
+New
+- Money tab: enter what each bank account and your wallet hold. Expenses lower the balance, Money In raises it, and Move covers cash withdrawals and transfers. Neither counts as spending. Goals live here too.
+- Category limits: give any category a monthly limit. Home shows how much is used, and Kharchly tells you at 80% and when you go over.
+- Bill control: tap a recurring expense to log its payment early or skip it once. A bill can also wait until you pay it, and stays due until then.
+- Linked payments: when an expense matches a recurring one, Quick Add links them. The recurring expense moves to its next date and isn't added twice. Bills that repeat every few days count from the day you paid; weekly, monthly and yearly ones keep their date.
+
+Changed
+- Settings opens from the gear at the top of Home. Bank accounts moved from Settings to Money.
+- Backups now include balances, limits, money in and linked bills. Older backups still import.
+
+Fixes
+- The bottom bar no longer shifts when a page such as Recurring or Categories slides in.
+
 ## 1.3.0 (25 December 2026)
 
 New

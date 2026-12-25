@@ -1,11 +1,12 @@
 import { useSyncExternalStore } from 'react';
 import { makeBackup, parseBackup } from './backup.ts';
-import { withBudget } from './budget.ts';
-import { monthOf, todayISO, type ISODate } from './dates.ts';
+import { nextOpen, planExpense, skip, unpay, type Draft } from './bills.ts';
+import { limitToMention, withBudget, type Limit } from './budget.ts';
+import { clockTime, monthOf, nearDate, todayISO, type ISODate } from './dates.ts';
 import * as db from './db.ts';
 import { emptyData } from './defaults.ts';
 import { formatINR, type Paise } from './money.ts';
-import type { Account, Category, Data, Entry, Goal, GoalMove, Mode, Recurring, Settings } from './types.ts';
+import { CASH, type Account, type Category, type Data, type Entry, type Flow, type Goal, type GoalMove, type Opening, type Place, type Recurring, type Settings } from './types.ts';
 import { toast } from '../ui/Toast.tsx';
 
 export interface State { status: 'loading' | 'ready' | 'failed'; today: ISODate; data: Data }
@@ -50,10 +51,28 @@ export async function refresh(): Promise<boolean> {
   }
 }
 
+type Rows = { id: string }[];
+/** The same change that storage gets, made to the data on screen. */
+const apply = (ops: db.Op[]) => (d: Data): Data => {
+  const next = { ...d };
+  for (const op of ops) {
+    if (op.store === 'settings') { if ('put' in op) next.settings = op.put as Settings; continue; }
+    const rows = next[op.store] as Rows;
+    let changed: Rows;
+    if ('put' in op) {
+      const row = op.put as { id: string };
+      changed = rows.some((r) => r.id === row.id) ? rows.map((r) => (r.id === row.id ? row : r)) : [...rows, row];
+    } else changed = rows.filter((r) => r.id !== op.del);
+    (next as Record<string, unknown>)[op.store] = changed;
+  }
+  return next;
+};
+
 let askedToKeep = false;
 /** Updates the screen at once and saves behind it. If saving fails, the screen goes back to what is stored. */
-async function commit(ops: db.Op[], change: (d: Data) => Data): Promise<boolean> {
+async function commit(ops: db.Op[]): Promise<boolean> {
   const before = state.data;
+  const change = apply(ops);
   pending.add(change);
   set({ data: change(before) });
   try { await inOrder(() => db.write(ops)); } catch (e) {
@@ -69,50 +88,92 @@ async function commit(ops: db.Op[], change: (d: Data) => Data): Promise<boolean>
   return true;
 }
 
-type Table = 'categories' | 'accounts' | 'entries' | 'recurring' | 'goals';
-const upsert = <T extends { id: string }>(rows: T[], row: T): T[] =>
-  rows.some((r) => r.id === row.id) ? rows.map((r) => (r.id === row.id ? row : r)) : [...rows, row];
-const putRow = <T extends { id: string }>(store: Table, row: T) =>
-  commit([{ store, put: row }], (d) => ({ ...d, [store]: upsert(d[store] as { id: string }[], row) }));
-const delRow = (store: Table, id: string) =>
-  commit([{ store, del: id }], (d) => ({ ...d, [store]: (d[store] as { id: string }[]).filter((r) => r.id !== id) }));
+type Table = Exclude<db.Store, 'settings'>;
+const putRow = (store: Table, row: db.Row) => commit([{ store, put: row }]);
+const delRow = (store: Table, id: string) => commit([{ store, del: id }]);
 
 export function patchSettings(patch: Partial<Settings>): Promise<boolean> {
-  const next = { ...state.data.settings, ...patch };
-  return commit([{ store: 'settings', put: next }], (d) => ({ ...d, settings: next }));
+  return commit([{ store: 'settings', put: { ...state.data.settings, ...patch } }]);
 }
 export const setBudget = (amount: Paise): Promise<boolean> =>
   patchSettings({ budgets: withBudget(state.data.settings.budgets, monthOf(state.today), amount) });
 
 // ----- expenses -----
-export type EntryDraft = { amount: Paise; categoryId: string; note: string; mode: Mode; accountId: string | null; date: ISODate; time: string | null };
-/** A new expense also becomes the starting point for the next one: same payment mode, same account. */
-export function addEntry(draft: EntryDraft): Promise<boolean> {
-  const entry: Entry = { ...draft, id: newId(), createdAt: Date.now(), recurringId: null };
-  const s = state.data.settings;
-  const settings: Settings = { ...s, lastMode: draft.mode, lastAccount: draft.mode === 'cash' ? s.lastAccount : { ...s.lastAccount, [draft.mode]: draft.accountId } };
-  return commit([{ store: 'entries', put: entry }, { store: 'settings', put: settings }], (d) => ({ ...d, entries: [...d.entries, entry], settings }));
+const limitText = ({ category, limit, left }: Limit) =>
+  left < 0 ? `${category.name} is ${formatINR(-left)} over its ${formatINR(limit)} limit.` : `${category.name} has ${formatINR(left)} left of its ${formatINR(limit)} limit.`;
+
+/**
+ * Saves a new or changed expense, together with the recurring expense it pays, if any.
+ * A new one also becomes the starting point for the next: same payment mode, same account.
+ */
+export async function saveExpense(draft: Draft, old: Entry | null, ruleId: string | null): Promise<void> {
+  const before = state.data;
+  const plan = planExpense(draft, old, ruleId, before, { id: newId(), createdAt: Date.now() });
+  const ops: db.Op[] = [{ store: 'entries', put: plan.entry }, ...plan.rules.map((put): db.Op => ({ store: 'recurring', put })), ...plan.drop.map((del): db.Op => ({ store: 'entries', del }))];
+  if (!old) {
+    const s = before.settings;
+    ops.push({ store: 'settings', put: { ...s, lastMode: draft.mode, lastAccount: draft.mode === 'cash' ? s.lastAccount : { ...s.lastAccount, [draft.mode]: draft.accountId } } });
+  }
+  const saving = commit(ops);
+
+  const month = monthOf(state.today);
+  const limit = monthOf(draft.date) === month ? limitToMention(before.categories, draft.categoryId, before.entries, state.data.entries, month) : null;
+  const rule = plan.entry.link && plan.entry.link.ruleId !== old?.link?.ruleId ? plan.rules.find((r) => r.id === ruleId) : undefined;
+  const text = [old ? '' : `Added ${formatINR(draft.amount)}.`, rule ? `${rule.name} is next due ${nearDate(nextOpen(rule), state.today)}.` : '', limit ? limitText(limit) : ''].filter(Boolean).join(' ');
+  const raised = rule && rule.amount !== draft.amount;
+  if (text) toast(!rule && !limit ? text.slice(0, -1) : text, raised ? { label: `Set bill to ${formatINR(draft.amount)}`, run: () => { const r = findRule(rule.id); if (r) void saveRecurring({ ...r, amount: draft.amount }); } } : undefined);
+  if ((await saving) && plan.rules.length) await refresh(); // a recharge logged for an old date may already be due again
 }
-export const saveEntry = (entry: Entry): Promise<boolean> => putRow('entries', entry);
+const findRule = (id: string) => state.data.recurring.find((r) => r.id === id);
+
+/** Deleting the payment for a recurring expense makes that expense due again. */
 export async function deleteEntry(entry: Entry): Promise<void> {
-  if (await delRow('entries', entry.id)) toast('Expense deleted', { label: 'Undo', run: () => { void putRow('entries', entry); } });
+  const rule = entry.link ? findRule(entry.link.ruleId) : undefined;
+  const reverted = rule && entry.link ? unpay(rule, entry.link) : undefined;
+  const ops: db.Op[] = [{ store: 'entries', del: entry.id }];
+  if (reverted && reverted !== rule) ops.push({ store: 'recurring', put: reverted });
+  const undo = () => {
+    const back: db.Op[] = [{ store: 'entries', put: entry }];
+    const now = rule && findRule(rule.id);
+    if (now && reverted !== rule) {
+      back.push({ store: 'recurring', put: { ...now, start: rule.start, processedThrough: rule.processedThrough } });
+      back.push({ store: 'entries', del: `bill:${rule.id}:${entry.link!.due}` }); // in case it was added again meanwhile
+    }
+    void commit(back);
+  };
+  if (await commit(ops)) toast(reverted && reverted !== rule ? `Expense deleted. ${reverted.name} is due ${nearDate(nextOpen(reverted), state.today)} again` : 'Expense deleted', { label: 'Undo', run: undo });
+}
+
+// ----- money in, and moves between accounts -----
+export type FlowDraft = Omit<Flow, 'id' | 'createdAt'>;
+export const saveFlow = (draft: FlowDraft, old: Flow | null): Promise<boolean> => putRow('flows', { ...draft, id: old?.id ?? newId(), createdAt: old?.createdAt ?? Date.now() });
+export async function deleteFlow(flow: Flow): Promise<void> {
+  if (await delRow('flows', flow.id)) toast('Deleted', { label: 'Undo', run: () => { void putRow('flows', flow); } });
+}
+const openingNow = (amount: Paise, now = new Date()): Opening => ({ amount, date: todayISO(now), time: clockTime(now), setAt: now.getTime() });
+/** Sets what a place holds right now, or null to stop keeping count. */
+export function setBalance(place: Place, balance: Paise | null): Promise<boolean> {
+  const opening = balance === null ? null : openingNow(balance);
+  if (place === CASH) return patchSettings({ cashOpening: opening });
+  const account = state.data.accounts.find((a) => a.id === place);
+  return account ? saveAccount({ ...account, opening }) : Promise.resolve(false);
 }
 
 // ----- categories and accounts -----
 const nextOrder = (rows: { order: number }[]) => rows.reduce((n, r) => Math.max(n, r.order + 1), 0);
-export async function addCategory(c: Pick<Category, 'name' | 'icon' | 'color'>): Promise<Category | null> {
+export async function addCategory(c: Pick<Category, 'name' | 'icon' | 'color' | 'limits'>): Promise<Category | null> {
   const row: Category = { ...c, id: newId(), order: nextOrder(state.data.categories), archived: false };
   return (await putRow('categories', row)) ? row : null;
 }
 export const saveCategory = (c: Category): Promise<boolean> => putRow('categories', c);
-export async function addAccount(name: string): Promise<Account | null> {
-  const row: Account = { id: newId(), name, order: nextOrder(state.data.accounts), archived: false };
+export async function addAccount(name: string, balance: Paise | null): Promise<Account | null> {
+  const row: Account = { id: newId(), name, order: nextOrder(state.data.accounts), archived: false, opening: balance === null ? null : openingNow(balance) };
   return (await putRow('accounts', row)) ? row : null;
 }
 export const saveAccount = (a: Account): Promise<boolean> => putRow('accounts', a);
 
 const used = (key: 'categoryId' | 'accountId', id: string) =>
-  state.data.entries.some((e) => e[key] === id) || state.data.recurring.some((r) => r[key] === id);
+  state.data.entries.some((e) => e[key] === id) || state.data.recurring.some((r) => r[key] === id) || state.data.flows.some((f) => f.from === id || f.to === id);
 /** Something still used by an expense is hidden rather than erased, so old expenses keep their label. */
 export const removeCategory = (c: Category): Promise<boolean> => (used('categoryId', c.id) ? putRow('categories', { ...c, archived: true }) : delRow('categories', c.id));
 export const removeAccount = (a: Account): Promise<boolean> => (used('accountId', a.id) ? putRow('accounts', { ...a, archived: true }) : delRow('accounts', a.id));
@@ -122,6 +183,12 @@ export async function saveRecurring(rule: Recurring): Promise<boolean> {
   const ok = await putRow('recurring', rule);
   if (ok) await refresh();
   return ok;
+}
+/** Leaves out the next due date. */
+export async function skipOnce(rule: Recurring): Promise<void> {
+  const after = skip(rule);
+  if (!(await putRow('recurring', after))) return;
+  toast(`Skipped ${nearDate(nextOpen(rule), state.today)}. ${rule.name} is next due ${nearDate(nextOpen(after), state.today)}`, { label: 'Undo', run: () => { void putRow('recurring', rule).then(() => refresh()); } });
 }
 export const deleteRecurring = (id: string): Promise<boolean> => delRow('recurring', id);
 

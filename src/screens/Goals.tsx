@@ -5,20 +5,20 @@ import { bgOf } from '../lib/look.ts';
 import { formatINR, paiseToTyped, typedToPaise } from '../lib/money.ts';
 import { deleteGoal, newId, newMove, saveGoal, savedIn, useStore } from '../lib/store.ts';
 import type { Color, Goal } from '../lib/types.ts';
-import { Badge, BigButton, Empty, Group, MoneyField, Row, Segmented, TextField } from '../ui/List.tsx';
-import { Page } from '../ui/Page.tsx';
-import { askConfirm, DoneButton, GlassTextButton, RoundButton, Sheet, SheetBody, useCloseSheet } from '../ui/Sheet.tsx';
+import { Badge, BigButton, Group, MoneyField, Row, Segmented, TextField } from '../ui/List.tsx';
+import { askConfirm, DoneButton, GlassTextButton, RoundButton, Sheet, SheetBody, TextButton, useCloseSheet } from '../ui/Sheet.tsx';
 import { AmountSheet } from './Amount.tsx';
 import { LookPicker } from './Manage.tsx';
 
-export function Goals() {
+export function GoalsSection() {
   const { data } = useStore();
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const goals = [...data.goals].sort((a, b) => a.createdAt - b.createdAt);
   const open = goals.find((g) => g.id === openId);
   return (
-    <Page title="Goals" trailing={<GlassTextButton onClick={() => setAdding(true)}>New Goal</GlassTextButton>}>
+    <section>
+      <div className="flex min-h-11 items-center justify-between pl-1"><h2 className="text-section font-bold">Goals</h2>{goals.length > 0 && <TextButton onClick={() => setAdding(true)}>New Goal</TextButton>}</div>
       {goals.map((g) => (
         <button key={g.id} type="button" onClick={() => setOpenId(g.id)} className="mb-3 block w-full rounded-[24px] bg-cell p-4 text-left transition-[scale] duration-200 active:scale-[0.98]">
           <span className="flex items-center gap-3">
@@ -29,15 +29,15 @@ export function Goals() {
         </button>
       ))}
       {goals.length === 0 && (
-        <Empty icon="star" title="Save for something">
-          <p className="mb-5">Set a target, then add money whenever you put some aside. Goals never change your monthly budget.</p>
+        <div className="rounded-[24px] bg-cell px-5 pt-4 pb-5">
+          <p className="mb-4 text-sub text-second">Set a target, then add money whenever you put some aside.</p>
           <BigButton onClick={() => setAdding(true)}>New Goal</BigButton>
-        </Empty>
+        </div>
       )}
-      {goals.length > 0 && <p className="px-4 pt-1 text-foot text-second">Money you add to a goal doesn't count as spending.</p>}
+      {goals.length > 0 && <p className="px-4 pt-1 text-foot text-second">Money you add to a goal doesn't count as spending, and stays in your account's balance.</p>}
       {adding && <GoalForm onClose={() => setAdding(false)} />}
       {open && <GoalSheet goal={open} onClose={() => setOpenId(null)} />}
-    </Page>
+    </section>
   );
 }
 

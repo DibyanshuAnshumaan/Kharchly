@@ -45,6 +45,13 @@ export function Row({ icon, title, subtitle, value, onClick, chevron, children, 
     : <div className={cls}>{body}</div>;
 }
 
+/** How much of something is used up. `tone` says whether that's fine, close to the end, or past it. */
+export const Meter = ({ percent, tone = 'fine', label }: { percent: number; tone?: 'fine' | 'near' | 'over'; label: string }) => (
+  <span role="img" aria-label={label} className="block h-2 overflow-hidden rounded-full bg-fill">
+    <span className={`block h-full rounded-full ${tone === 'over' ? 'bg-danger' : tone === 'near' ? 'bg-warn' : 'bg-tint'}`} style={{ width: `${Math.min(100, percent)}%`, minWidth: percent > 0 ? 8 : 0 }} />
+  </span>
+);
+
 export function TextField({ label, value, onChange, placeholder, maxLength = 40, onEnter }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; maxLength?: number; onEnter?: () => void }) {
   return (
     <label className={rowBase}>

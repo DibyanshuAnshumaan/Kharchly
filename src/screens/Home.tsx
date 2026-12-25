@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { IoChevronBack, IoChevronForward, IoInformationCircleOutline } from 'react-icons/io5';
-import { budgetFor, inMonth, safeToSpend, total, type SafeToSpend } from '../lib/budget.ts';
+import { IoChevronBack, IoChevronForward, IoInformationCircleOutline, IoSettingsOutline, IoWarning } from 'react-icons/io5';
+import { billsDue } from '../lib/bills.ts';
+import { budgetFor, inMonth, limitsIn, safeToSpend, total, type Limit, type SafeToSpend } from '../lib/budget.ts';
 import { dayLabel, endOfMonth, monthLabel, monthName, monthOf, shiftMonth, shortDate, type MonthKey } from '../lib/dates.ts';
 import { newestFirst } from '../lib/entries.ts';
 import { useCategories } from '../lib/look.ts';
@@ -8,10 +9,11 @@ import { formatINR } from '../lib/money.ts';
 import { useStore } from '../lib/store.ts';
 import { CategoryChart } from '../ui/Chart.tsx';
 import { EntryRow } from '../ui/EntryRow.tsx';
-import { Badge, BigButton, Empty, Group, Row } from '../ui/List.tsx';
+import { Badge, BigButton, Empty, Group, Meter, Row } from '../ui/List.tsx';
 import { Page } from '../ui/Page.tsx';
-import { DoneButton, Sheet, SheetBody, TextButton } from '../ui/Sheet.tsx';
+import { DoneButton, RoundButton, Sheet, SheetBody, TextButton } from '../ui/Sheet.tsx';
 import { useUI } from '../ui/nav.ts';
+import { useBill } from './Bills.tsx';
 import { BudgetSheet } from './Settings.tsx';
 
 export function MonthButtons({ month, onChange }: { month: MonthKey; onChange: (m: MonthKey) => void }) {
@@ -41,12 +43,15 @@ export function Home() {
   const spent = total(entries);
   const budget = budgetFor(data.settings.budgets, month);
   const safe = budget !== null && current ? safeToSpend(budget, data.entries, data.recurring, today, data.settings.holdBills) : null;
-  const bills = current ? safeToSpend(budget ?? 0, [], data.recurring, today, true).bills : [];
+  const bills = current ? billsDue(data.recurring, today, endOfMonth(today)) : [];
+  const bill = useBill();
+  const limits = limitsIn(data.categories, entries, month);
+  const inHistory = (categoryId: string) => { setFilter({ month, categoryId, query: '' }); goTab('history'); };
   const recent = newestFirst(entries).slice(0, 5);
   const title = month.slice(0, 4) === today.slice(0, 4) ? monthName(month) : monthLabel(month);
 
   return (
-    <Page title={title} trailing={<MonthButtons month={month} onChange={(m) => setPicked(m === now ? null : m)} />}>
+    <Page title={title} trailing={<div className="flex gap-2"><MonthButtons month={month} onChange={(m) => setPicked(m === now ? null : m)} /><RoundButton label="Settings" onClick={() => push('settings')}><IoSettingsOutline className="text-[21px]" aria-hidden /></RoundButton></div>}>
       <section key={month} className="mb-7 rounded-[28px] bg-cell p-5">
         {safe ? <Hero safe={safe} today={today} onMath={() => setMathOpen(true)} /> : (
           <>
@@ -67,14 +72,21 @@ export function Home() {
         )}
       </section>
 
-      {entries.length > 0 && (
-        <Section title="Spending by category" key={`c${month}`}><CategoryChart entries={entries} onPick={(categoryId) => { setFilter({ month, categoryId, query: '' }); goTab('history'); }} /></Section>
-      )}
       {bills.length > 0 && (
         <Section title="Still due this month" action={<TextButton onClick={() => push('recurring')}>Manage</TextButton>}>
-          {bills.map(({ rule, date }) => { const c = find(rule.categoryId); return <Row key={rule.id + date} icon={<Badge icon={c.icon} color={c.color} />} title={rule.name} subtitle={shortDate(date, today)} value={formatINR(rule.amount)} />; })}
+          {bills.map(({ rule, date, overdue, more }) => {
+            const c = find(rule.categoryId);
+            return (
+              <Row key={rule.id} icon={<Badge icon={c.icon} color={c.color} />} title={rule.name} value={formatINR(rule.amount)} onClick={() => bill.show(rule)} chevron
+                subtitle={<><span className={overdue ? 'font-medium text-danger' : ''}>{overdue ? `Was due ${shortDate(date, today)}` : date === today ? 'Today' : shortDate(date, today)}</span>{more > 0 && `, and ${more} more`}</>} />
+            );
+          })}
         </Section>
       )}
+      {limits.length > 0 && (
+        <Section title="Limits" key={`l${month}`} action={current ? <TextButton onClick={() => push('categories')}>Manage</TextButton> : undefined}><Limits limits={limits} onPick={inHistory} /></Section>
+      )}
+      {entries.length > 0 && <Section title="Spending by category" key={`c${month}`}><CategoryChart entries={entries} onPick={inHistory} /></Section>}
       {current && recent.length > 0 && (
         <Section title="Recent" action={<TextButton onClick={() => { setFilter({ month: now, categoryId: null, query: '' }); goTab('history'); }}>See All</TextButton>}>
           {recent.map((e) => <EntryRow key={e.id} entry={e} />)}
@@ -82,6 +94,7 @@ export function Home() {
       )}
       {entries.length === 0 && <Empty icon="receipt" title={current ? 'No expenses this month' : 'Nothing spent'}>{current ? 'Tap + to add your first one.' : `There are no expenses in ${monthLabel(month)}.`}</Empty>}
 
+      {bill.view}
       {budgetOpen && <BudgetSheet onClose={() => setBudgetOpen(false)} />}
       {mathOpen && safe && <MathSheet safe={safe} today={today} onClose={() => setMathOpen(false)} onBudget={() => setBudgetOpen(true)} />}
     </Page>
@@ -95,6 +108,16 @@ function Section({ title, action, children }: { title: string; action?: any; chi
       <div className="overflow-hidden rounded-[24px] bg-cell">{children}</div>
     </section>
   );
+}
+
+function Limits({ limits, onPick }: { limits: Limit[]; onPick: (categoryId: string) => void }) {
+  return limits.map(({ category: c, limit, spent, left, percent, state }) => (
+    <Row key={c.id} icon={<Badge icon={c.icon} color={c.color} />} onClick={() => onPick(c.id)} label={`${c.name}, ${formatINR(spent)} of ${formatINR(limit)}. ${left < 0 ? `${formatINR(-left)} over` : `${formatINR(left)} left`}. Show in History`}
+      title={<span className="flex items-baseline justify-between gap-2"><span className="min-w-0 truncate">{c.name}</span><span className="shrink-0 tabular-nums">{formatINR(spent)} <span className="text-sub text-second">of {formatINR(limit)}</span></span></span>}>
+      <span className="my-1.5 block"><Meter percent={percent} tone={state} label={`${percent}% used`} /></span>
+      <span className={`flex items-center gap-1 text-sub ${state === 'over' ? 'font-medium text-danger' : state === 'near' ? 'font-medium text-warn' : 'text-second'}`}>{state !== 'fine' && <IoWarning className="shrink-0 text-[15px]" aria-hidden />}{left < 0 ? `${formatINR(-left)} over` : `${formatINR(left)} left`}</span>
+    </Row>
+  ));
 }
 
 /** As large as it can be without running off the card. */

@@ -1,13 +1,21 @@
 import { createContext, useContext } from 'react';
 import type { MonthKey } from '../lib/dates.ts';
-import type { Entry } from '../lib/types.ts';
+import type { Entry, Recurring } from '../lib/types.ts';
 
-export type Tab = 'home' | 'history' | 'goals' | 'settings';
+export type Tab = 'home' | 'history' | 'money';
 export interface Filter { month: MonthKey; categoryId: string | null; query: string }
 export interface UI {
-  tab: Tab; page: string; filter: Filter;
+  /** Pages opened on top of the tab, the front one last. */
+  tab: Tab; pages: string[]; filter: Filter;
   goTab: (tab: Tab) => void; push: (page: string) => void; back: () => void;
-  setFilter: (f: Partial<Filter>) => void; add: () => void; edit: (e: Entry) => void;
+  setFilter: (f: Partial<Filter>) => void; 
+  /** Opens Quick Add, filled in for a recurring expense if one is given. */
+  add: (bill?: Recurring) => void; edit: (e: Entry) => void;
 }
 export const UIContext = createContext<UI>(null as unknown as UI);
 export const useUI = (): UI => useContext(UIContext);
+/** The back button of a page: where it leads, and going there. */
+export function useBack(): { label: string; go: () => void } {
+  const { tab, pages, back } = useUI();
+  return { label: pages.length > 1 ? 'Settings' : { home: 'Home', history: 'History', money: 'Money' }[tab], go: back };
+}

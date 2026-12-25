@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { IoAdd, IoCheckmark } from 'react-icons/io5';
-import { nearDate, shortDate, type ISODate } from '../lib/dates.ts';
+import { nextOpen, settleOld } from '../lib/bills.ts';
+import { budgetFor, withBudget } from '../lib/budget.ts';
+import { monthName, monthOf, nearDate, shortDate, type ISODate } from '../lib/dates.ts';
 import { bgOf, colorName, useAccounts, useCategories } from '../lib/look.ts';
 import { formatINR, paiseToTyped, typedToPaise } from '../lib/money.ts';
 import { dueBetween, nextDue, repeatLabel, resume } from '../lib/recurring.ts';
@@ -11,13 +13,14 @@ import { Page } from '../ui/Page.tsx';
 import { CategoryPicker, DatePill, PaymentPicker } from '../ui/Pickers.tsx';
 import { askConfirm, GlassTextButton, Sheet, SheetBody, useCloseSheet } from '../ui/Sheet.tsx';
 import { Glyph, ICONS } from '../ui/icons.tsx';
-import { useUI } from '../ui/nav.ts';
+import { useBack } from '../ui/nav.ts';
+import { AmountSheet } from './Amount.tsx';
+import { useBill } from './Bills.tsx';
 import { SaveButton } from './Goals.tsx';
 
-const AddRow = ({ label, onClick }: { label: string; onClick: () => void }) => (
+export const AddRow = ({ label, onClick }: { label: string; onClick: () => void }) => (
   <Row tint icon={<span className="flex size-[38px] shrink-0 items-center justify-center rounded-full bg-fill text-[22px] text-tint"><IoAdd aria-hidden /></span>} title={label} onClick={onClick} />
 );
-const toSettings = (back: () => void) => ({ label: 'Settings', go: back });
 
 /** Closes the sheet from inside a list row once the action has gone through. */
 function RemoveRow({ title, ask, run }: { title: string; ask: Parameters<typeof askConfirm>[0]; run: () => Promise<boolean> }) {
@@ -51,13 +54,13 @@ export function LookPicker({ icon, color, onIcon, onColor }: { icon: string; col
 
 // ---------- categories ----------
 export function Categories() {
-  const { back } = useUI();
   const { active } = useCategories();
+  const month = monthOf(useStore().today);
   const [open, setOpen] = useState<Category | 'new' | null>(null);
   return (
-    <Page title="Categories" back={toSettings(back)}>
-      <Group>
-        {active.map((c) => <Row key={c.id} icon={<Badge icon={c.icon} color={c.color} />} title={c.name} onClick={() => setOpen(c)} chevron />)}
+    <Page title="Categories" back={useBack()}>
+      <Group footer="Tap a category to give it a monthly limit.">
+        {active.map((c) => { const limit = budgetFor(c.limits, month); return <Row key={c.id} icon={<Badge icon={c.icon} color={c.color} />} title={c.name} value={limit === null ? undefined : <span className="text-second">{formatINR(limit)}</span>} onClick={() => setOpen(c)} chevron />; })}
         <AddRow label="New Category" onClick={() => setOpen('new')} />
       </Group>
       {open && <CategorySheet category={open === 'new' ? undefined : open} onClose={() => setOpen(null)} />}
@@ -69,11 +72,16 @@ export function CategorySheet({ category, onClose, onSaved }: { category?: Categ
   const [name, setName] = useState(category?.name ?? '');
   const [icon, setIcon] = useState(category?.icon ?? 'pricetag');
   const [color, setColor] = useState<Color>(category?.color ?? COLORS.find((c) => !active.some((a) => a.color === c)) ?? 'blue');
+  const month = monthOf(useStore().today);
+  const [limit, setLimit] = useState(budgetFor(category?.limits ?? [], month));
+  const [limiting, setLimiting] = useState(false);
   const clean = name.trim();
   const taken = active.some((c) => c.id !== category?.id && c.name.toLowerCase() === clean.toLowerCase());
   const save = async () => {
-    if (category) return saveCategory({ ...category, name: clean, icon, color });
-    const made = await addCategory({ name: clean, icon, color });
+    const old = category?.limits ?? [];
+    const limits = limit === budgetFor(old, month) ? old : withBudget(old, month, limit ?? 0);
+    if (category) return saveCategory({ ...category, name: clean, icon, color, limits });
+    const made = await addCategory({ name: clean, icon, color, limits });
     if (made) onSaved?.(made.id);
     return made !== null;
   };
@@ -81,10 +89,16 @@ export function CategorySheet({ category, onClose, onSaved }: { category?: Categ
     <Sheet tall title={category ? 'Edit Category' : 'New Category'} onClose={onClose} trailing={<SaveButton disabled={!clean || taken} save={save} />}>
       <SheetBody>
         <Group footer={taken ? <span className="text-danger">You already have a category called {clean}.</span> : undefined}><TextField label="Name" value={name} onChange={setName} placeholder="Recharge" maxLength={24} /></Group>
+        <Group footer="Kharchly tells you when 80% is used, and when you go over."><Row title="Monthly limit" value={<span className="text-second">{limit === null ? 'None' : formatINR(limit)}</span>} onClick={() => setLimiting(true)} chevron /></Group>
         <LookPicker icon={icon} color={color} onIcon={setIcon} onColor={setColor} />
         {category && active.length > 1 && (
           <RemoveRow title="Remove Category" run={() => removeCategory(category)}
             ask={{ title: `Remove “${category.name}”?`, message: 'Expenses already in it keep their category. You won’t see it when adding new ones.', confirm: 'Remove', danger: true }} />
+        )}
+        {limiting && (
+          <AmountSheet title="Monthly Limit" start={limit ?? 0} allowZero={limit !== null} onClose={() => setLimiting(false)}
+            hint={`Applies from ${monthName(month)} and repeats every month until you change it.`}
+            action={(amount) => (amount > 0 ? `Set ${formatINR(amount)}` : limit !== null ? 'Remove Limit' : 'Enter an amount')} save={(amount) => setLimit(amount || null)} />
         )}
       </SheetBody>
     </Sheet>
@@ -92,10 +106,6 @@ export function CategorySheet({ category, onClose, onSaved }: { category?: Categ
 }
 
 // ---------- accounts ----------
-export function Accounts() {
-  const { back } = useUI();
-  return <Page title="Bank Accounts" back={toSettings(back)}><AccountList /></Page>;
-}
 export function AccountList({ title }: { title?: string }) {
   const { active } = useAccounts();
   const [open, setOpen] = useState<Account | 'new' | null>(null);
@@ -111,12 +121,14 @@ export function AccountList({ title }: { title?: string }) {
 }
 export function AccountSheet({ account, onClose, onSaved }: { account?: Account | undefined; onClose: () => void; onSaved?: (id: string) => void }) {
   const { active } = useAccounts();
+  const [balance, setNewBalance] = useState<number | null>(null);
+  const [asking, setAsking] = useState(false);
   const [name, setName] = useState(account?.name ?? '');
   const clean = name.trim();
   const taken = active.some((a) => a.id !== account?.id && a.name.toLowerCase() === clean.toLowerCase());
   const save = async () => {
     if (account) return saveAccount({ ...account, name: clean });
-    const made = await addAccount(clean);
+    const made = await addAccount(clean, balance);
     if (made) onSaved?.(made.id);
     return made !== null;
   };
@@ -124,6 +136,8 @@ export function AccountSheet({ account, onClose, onSaved }: { account?: Account 
     <Sheet tall title={account ? 'Edit Account' : 'Add Account'} onClose={onClose} trailing={<SaveButton disabled={!clean || taken} save={save} />}>
       <SheetBody>
         <Group footer={taken ? <span className="text-danger">You already have an account called {clean}.</span> : 'Just a name, such as the bank. Never an account number.'}><TextField label="Name" value={name} onChange={setName} placeholder="Savings" maxLength={24} /></Group>
+        {!account && <Group footer="Optional. Kharchly keeps count from there: expenses lower it, and money in raises it."><Row title="Balance now" value={<span className="text-second">{balance === null ? 'Not set' : formatINR(balance)}</span>} onClick={() => setAsking(true)} chevron /></Group>}
+        {asking && <AmountSheet title="Balance Now" start={balance ?? 0} allowZero onClose={() => setAsking(false)} hint="What the account holds right now." action={(amount) => `Set to ${formatINR(amount)}`} save={setNewBalance} />}
         {account && (
           <RemoveRow title="Remove Account" run={() => removeAccount(account)}
             ask={{ title: `Remove “${account.name}”?`, message: 'Expenses already linked to it keep the name.', confirm: 'Remove', danger: true }} />
@@ -135,27 +149,28 @@ export function AccountSheet({ account, onClose, onSaved }: { account?: Account 
 
 // ---------- recurring ----------
 export function RecurringList() {
-  const { back } = useUI();
   const { today, data } = useStore();
   const { find } = useCategories();
-  const [open, setOpen] = useState<Recurring | 'new' | null>(null);
-  const rules = data.recurring.map((r) => ({ r, next: nextDue(r, r.processedThrough) })).sort((a, b) => Number(a.r.paused) - Number(b.r.paused) || (a.next < b.next ? -1 : 1));
+  const [adding, setAdding] = useState(false);
+  const bill = useBill();
+  const rules = data.recurring.map((r) => ({ r, next: nextOpen(r) })).sort((a, b) => Number(a.r.paused) - Number(b.r.paused) || (a.next < b.next ? -1 : 1));
   return (
-    <Page title="Recurring" back={toSettings(back)} trailing={rules.length ? <GlassTextButton onClick={() => setOpen('new')}>Add</GlassTextButton> : undefined}>
+    <Page title="Recurring" back={useBack()} trailing={rules.length ? <GlassTextButton onClick={() => setAdding(true)}>Add</GlassTextButton> : undefined}>
       {rules.length > 0 ? (
-        <Group footer="Each one is added on its due date. If the app was closed, it's added the next time you open Kharchly.">
+        <Group footer="Tap one to log its payment early, skip it once, or change it. If the app was closed on a due date, the expense is added the next time you open Kharchly.">
           {rules.map(({ r, next }) => {
             const c = find(r.categoryId);
-            return <Row key={r.id} muted={r.paused} icon={<Badge icon={c.icon} color={c.color} />} title={r.name} subtitle={r.paused ? 'Paused' : `${repeatLabel(r.repeat)} · next ${nearDate(next, today)}`} value={formatINR(r.amount)} onClick={() => setOpen(r)} chevron />;
+            return <Row key={r.id} muted={r.paused} icon={<Badge icon={c.icon} color={c.color} />} title={r.name} subtitle={r.paused ? 'Paused' : next < today ? <>{repeatLabel(r.repeat)} · <span className="text-danger">was due {nearDate(next, today)}</span></> : `${repeatLabel(r.repeat)} · next ${nearDate(next, today)}`} value={formatINR(r.amount)} onClick={() => bill.show(r)} chevron />;
           })}
         </Group>
       ) : (
         <Empty icon="receipt" title="Never log rent twice">
-          <p className="mb-5">Add rent, recharges and subscriptions once. Kharchly adds them on every due date.</p>
-          <BigButton onClick={() => setOpen('new')}>Add Recurring Expense</BigButton>
+          <p className="mb-5">Add rent, recharges and subscriptions once. Kharchly adds them on every due date, or reminds you here until you've paid.</p>
+          <BigButton onClick={() => setAdding(true)}>Add Recurring Expense</BigButton>
         </Empty>
       )}
-      {open && <RecurringSheet rule={open === 'new' ? undefined : open} onClose={() => setOpen(null)} />}
+      {adding && <RecurringSheet onClose={() => setAdding(false)} />}
+      {bill.view}
     </Page>
   );
 }
@@ -171,7 +186,9 @@ const PRESETS: { value: string; label: string; repeat: Repeat | null }[] = [
 
 const DAY_CHOICES = Array.from({ length: 365 }, (_, i) => ({ value: String(i + 1), label: i === 0 ? '1 day' : `${i + 1} days` }));
 
-function RecurringSheet({ rule, onClose }: { rule?: Recurring | undefined; onClose: () => void }) {
+const WHO = [{ value: 'auto', label: 'Add it for me' }, { value: 'wait', label: 'Wait until I pay' }];
+
+export function RecurringSheet({ rule, onClose }: { rule?: Recurring | undefined; onClose: () => void }) {
   const { today, data: { settings, accounts } } = useStore();
   const [name, setName] = useState(rule?.name ?? '');
   const [raw, setRaw] = useState(rule ? paiseToTyped(rule.amount) : '');
@@ -179,7 +196,8 @@ function RecurringSheet({ rule, onClose }: { rule?: Recurring | undefined; onClo
   const [mode, setMode] = useState(rule?.mode ?? settings.lastMode);
   const [accountId, setAccountId] = useState(rule ? rule.accountId : settings.lastMode === 'cash' ? null : accounts.find((a) => a.id === settings.lastAccount[settings.lastMode as 'upi' | 'card'] && !a.archived)?.id ?? null);
   const [start, setStart] = useState<ISODate>(rule?.start ?? today);
-  const [active, setActive] = useState(!(rule?.paused ?? false));
+  const [paused, setPaused] = useState(rule?.paused ?? false);
+  const [auto, setAuto] = useState(rule?.auto ?? true);
   const [preset, setPreset] = useState(() => (rule ? PRESETS.find((p) => p.repeat?.unit === rule.repeat.unit && p.repeat.every === rule.repeat.every)?.value ?? 'custom' : 'month'));
   const [every, setEvery] = useState(rule && rule.repeat.unit === 'days' ? String(rule.repeat.every) : '30');
   const repeat: Repeat = PRESETS.find((p) => p.value === preset)?.repeat ?? (rule && preset === 'custom' && rule.repeat.unit !== 'days' ? rule.repeat : { unit: 'days', every: Number(every) || 0 });
@@ -187,16 +205,21 @@ function RecurringSheet({ rule, onClose }: { rule?: Recurring | undefined; onClo
   const valid = !!name.trim() && typedToPaise(raw) > 0 && !!categoryId && repeat.every >= 1;
 
   const draft: Recurring = {
-    ...(rule ?? { id: '', createdAt: 0, processedThrough: null }), name: name.trim(), amount: typedToPaise(raw), categoryId, mode, accountId: mode === 'cash' ? null : accountId, start, repeat, paused: !active,
+    ...(rule ?? { id: '', createdAt: 0, processedThrough: null }), name: name.trim(), amount: typedToPaise(raw), categoryId, mode, accountId: mode === 'cash' ? null : accountId, start, repeat, paused, auto,
   };
-  const final = rule?.paused && active ? resume(draft, today) : draft;
+  const final = rule?.paused && !paused ? resume(draft, today) : rule || repeat.every < 1 ? draft : settleOld(draft, today);
   let preview = '';
-  if (repeat.every >= 1) {
-    const now = active ? dueBetween(final, final.processedThrough, today) : [];
+  if (paused) preview = 'Paused. Nothing is added or due until you turn this off.';
+  else if (repeat.every >= 1) {
+    const open = dueBetween(final, final.processedThrough, today);
     const next = nextDue(final, final.processedThrough !== null && final.processedThrough > today ? final.processedThrough : today);
     const after = [nextDue(final, next)]; after.push(nextDue(final, after[0]!));
-    const adds = now.length === 0 ? '' : now.length === 1 ? (now[0] === today ? 'Adds one expense now, for today. ' : `Adds one expense now, for ${nearDate(now[0]!, today)}. `) : `Adds ${now.length} expenses now, from ${nearDate(now[0]!, today)} to ${nearDate(now.at(-1)!, today)}. `;
-    preview = active ? `${adds}Next on ${nearDate(next, today)}, then ${after.map((d) => nearDate(d, today)).join(' and ')}.` : 'Paused. Nothing is added until you turn it back on.';
+    const near = (d: ISODate) => nearDate(d, today);
+    const from = open.length > 1 ? `, from ${near(open[0]!)} to ${near(open.at(-1)!)}` : '';
+    const now = open.length === 0 ? ''
+      : !auto ? (open[0] === today ? 'Due today. ' : `Due since ${near(open[0]!)}. `)
+      : open.length > 1 ? `Adds ${open.length} expenses now${from}. ` : open[0] === today ? 'Adds one expense now, for today. ' : `Adds one expense now, for ${near(open[0]!)}. `;
+    preview = `${now}Next on ${near(next)}, then ${after.map(near).join(' and ')}.`;
   }
   return (
     <Sheet tall title={rule ? 'Edit Recurring' : 'New Recurring'} onClose={onClose}
@@ -210,6 +233,7 @@ function RecurringSheet({ rule, onClose }: { rule?: Recurring | undefined; onClo
           <Row title={rule ? 'Due date' : 'First due date'} value={<DatePill value={start} onChange={setStart} label="First due date" format={(d) => shortDate(d)} />} />
           <SelectField label="Repeats" value={preset} options={PRESETS.map(({ value, label }) => ({ value, label }))} onChange={setPreset} />
           {customDays && <SelectField label="Every" value={every} options={DAY_CHOICES} onChange={setEvery} />}
+          <SelectField label="On the due date" value={auto ? 'auto' : 'wait'} options={WHO} onChange={(v) => setAuto(v === 'auto')} />
         </Group>
         <h3 className="px-4 pb-1.5 text-sub font-semibold text-second">Category</h3>
         <div className="mb-5"><CategoryPicker value={categoryId} onChange={setCategoryId} /></div>
@@ -217,7 +241,7 @@ function RecurringSheet({ rule, onClose }: { rule?: Recurring | undefined; onClo
         <div className="mb-5"><PaymentPicker mode={mode} accountId={accountId} onChange={(m, a) => { setMode(m); setAccountId(a); }} /></div>
         {rule && (
           <>
-            <Group footer="Changes apply to future expenses. Ones already added stay as they are."><Switch label="Add automatically" checked={active} onChange={setActive} /></Group>
+            <Group footer="Changes apply to future expenses. Ones already added stay as they are."><Switch label="Paused" checked={paused} onChange={setPaused} /></Group>
             <RemoveRow title="Delete Recurring Expense" run={() => deleteRecurring(rule.id)}
               ask={{ title: `Delete “${rule.name}”?`, message: 'No more will be added. Expenses it already added stay in History.', confirm: 'Delete', danger: true }} />
           </>
