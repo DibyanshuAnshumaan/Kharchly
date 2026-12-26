@@ -160,7 +160,7 @@ struct EntryRow: View {
 struct PlainSection<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
-        Section {} header: { content.font(.body).fontWeight(.regular).foregroundStyle(.primary).textCase(nil).frame(maxWidth: .infinity, alignment: .leading).listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0)) }
+        Section {} header: { content.font(.body).foregroundStyle(.primary).textCase(nil).frame(maxWidth: .infinity, alignment: .leading).listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0)) }
     }
 }
 

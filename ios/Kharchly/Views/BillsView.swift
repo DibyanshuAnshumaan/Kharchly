@@ -366,7 +366,7 @@ private struct ReminderOffer: View {
                 Label("Get a reminder before bills are due?", systemImage: "bell").labelStyle(.titleAndIcon)
                 HStack(spacing: 10) {
                     Button("Turn On") { Task { denied = !(await Notifier.shared.turnOn()) } }.buttonStyle(.borderedProminent).foregroundStyle(Look.onAccent)
-                    Button("Not Now") { store.commit { $0.settings.reminders.asked = true } }.buttonStyle(.bordered).tint(.primary)
+                    Button { store.commit { $0.settings.reminders.asked = true } } label: { Text("Not Now").padding(.horizontal, 18).frame(minHeight: 46).background(.fill.tertiary, in: .capsule).contentShape(.capsule) }.buttonStyle(.plain)
                 }
                 .buttonBorderShape(.capsule).controlSize(.large)
             }

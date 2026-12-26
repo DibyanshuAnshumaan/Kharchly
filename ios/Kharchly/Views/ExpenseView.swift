@@ -109,7 +109,7 @@ struct ExpenseView: View {
                 ForEach(list) { m in
                     let price = Money.inr(amount > 0 ? amount : m.amount), about = "\(store.data.category(m.categoryId).name), \(m.mode.short)"
                     Button { again(m) } label: {
-                        VStack(alignment: .leading, spacing: 0) { Text(m.note) + Text(" \(price)").bold(); Text(about).font(.caption).foregroundStyle(Look.second) }
+                        VStack(alignment: .leading, spacing: 0) { Text("\(m.note) \(Text(price).bold())"); Text(about).font(.caption).foregroundStyle(Look.second) }
                             .font(.subheadline).lineLimit(1).padding(.horizontal, 15).padding(.vertical, 7).background(.fill.tertiary, in: .rect(cornerRadius: 18))
                     }
                     .buttonStyle(.plain).accessibilityLabel("Add \(m.note), \(price), \(about)")

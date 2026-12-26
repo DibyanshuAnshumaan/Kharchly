@@ -63,7 +63,7 @@ private struct WideButton: View {
     var title: String, symbol: String
     var action: () -> Void
     var body: some View {
-        Button(action: action) { Label(title, systemImage: symbol).labelStyle(.titleAndIcon).fontWeight(.medium).frame(maxWidth: .infinity, minHeight: 32) }.buttonStyle(.bordered).buttonBorderShape(.capsule).tint(.primary)
+        Button(action: action) { Label(title, systemImage: symbol).labelStyle(.titleAndIcon).fontWeight(.medium).frame(maxWidth: .infinity, minHeight: 46).background(.fill.tertiary, in: .capsule).contentShape(.capsule) }.buttonStyle(.plain)
     }
 }
 
