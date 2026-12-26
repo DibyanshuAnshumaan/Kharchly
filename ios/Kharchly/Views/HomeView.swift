@@ -17,7 +17,8 @@ struct HomeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 30) {
                     top(month, spent: entries.total, budget: budget, safe: safe, current: current)
-                    if !entries.isEmpty { SpendChart(entries: store.costs, month: month, today: store.today).id(month) }
+                    CloudNotice()
+                    if !entries.isEmpty { SpendChart(entries: store.costs, month: month, today: store.today) { router.page = .insights }.id(month) }
                     if current { due }
                     limits(entries: entries, month: month)
                     if current { recent(month) }
@@ -33,9 +34,15 @@ struct HomeView: View {
                     Button("Show \(Dates.monthLabel(Dates.shift(month, 1)))", systemImage: "chevron.right") { picked = Dates.shift(month, 1) }.tint(.primary).disabled(current)
                 }
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
-                ToolbarItem(placement: .topBarTrailing) { Button("Settings", systemImage: "gearshape") { router.settings = true }.tint(.primary) }
+                ToolbarItem(placement: .topBarTrailing) { Button("Settings", systemImage: "gearshape") { router.page = .settings }.tint(.primary) }
             }
-            .navigationDestination(isPresented: $router.settings) { SettingsView() }
+            .navigationDestination(item: $router.page) { page in
+                switch page {
+                case .settings: SettingsView()
+                case .insights: InsightsView()
+                case .cloud: CloudView()
+                }
+            }
         }
         .sheet(isPresented: $explaining) { if let safe { MathSheet(safe: safe) } }
         .sheet(isPresented: $budgeting) { BudgetSheet() }
@@ -148,12 +155,15 @@ struct Card<Content: View>: View {
 /// This month's spending as it adds up, beside the month before. Drag along it to read a day.
 struct SpendChart: View {
     var entries: [Entry], month: MonthKey, today: ISODate
+    /// Opens Insights.
+    var more: () -> Void
     @State private var day: Int?
     var body: some View {
         let through = month == Dates.month(today) ? Dates.parts(today).d : Dates.length(month), previous = Dates.shift(month, -1)
         let now = Array(Budget.running(entries, month).prefix(through)), old = Budget.running(entries, previous), against = Budget.compare(entries, month, today: today)
         let at = day.map { max(1, min(through, $0)) }
         VStack(alignment: .leading, spacing: 10) {
+            HStack { Text("Spending").font(.headline).accessibilityAddTraits(.isHeader); Spacer(); TextButton(title: "Insights", action: more) }.padding(.bottom, -14)
             ViewThatFits(in: .horizontal) { HStack { head(at, now, old, against, previous) }; VStack(alignment: .leading) { head(at, now, old, against, previous) } }.font(.subheadline)
             Chart {
                 if against != nil { ForEach(old.indices, id: \.self) { i in LineMark(x: .value("Day", i + 1), y: .value("Spent", old[i]), series: .value("Month", "before")).foregroundStyle(Look.second).lineStyle(StrokeStyle(lineWidth: 1.2, dash: [2, 4])) } }
@@ -177,8 +187,6 @@ struct SpendChart: View {
             Spacer(minLength: 0)
             HStack(spacing: 4) { Text(Money.inr(now[at - 1])).fontWeight(.semibold); if against != nil { Text("· \(name.prefix(3)) \(Money.inr(old[min(at, old.count) - 1]))").foregroundStyle(Look.second) } }
         } else {
-            Text("Spending").foregroundStyle(Look.second)
-            Spacer(minLength: 0)
             if let a = against { Text(a.now == a.before ? "Same as \(name)" : "\(Money.inr(abs(a.now - a.before))) \(a.now > a.before ? "more" : "less") than \(name)").foregroundStyle(Look.second) }
         }
     }

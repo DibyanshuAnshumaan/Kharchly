@@ -135,6 +135,16 @@ struct Flow: Codable, Equatable, Identifiable {
 }
 struct Person: Codable, Equatable, Identifiable { var id: String, name: String, createdAt: Int, archived: Bool }
 
+/// Something to save for. A move below zero took money out again.
+struct GoalMove: Codable, Equatable, Identifiable { var id: String, amount: Paise, date: ISODate, createdAt: Int }
+struct Goal: Codable, Equatable, Identifiable {
+    var id: String, name: String, target: Paise, icon: String, color: String, createdAt: Int, moves: [GoalMove]
+    var saved: Paise { moves.reduce(0) { $0 + $1.amount } }
+    var reached: Bool { saved >= target }
+    /// Never 100 before it is reached.
+    var percent: Int { reached ? 100 : max(0, min(99, saved * 100 / max(1, target))) }
+}
+
 /// The settings exactly as they came, with names for the ones this version uses.
 struct Settings: Codable, Equatable {
     private(set) var raw: [String: JSONValue]
@@ -164,6 +174,25 @@ struct Settings: Codable, Equatable {
             raw["phone"] = .object(phone)
         }
     }
+    var lock: LockChoice? {
+        get {
+            guard let o = raw["lock"]?.object else { return nil }
+            let pin = o["pin"]?.object.flatMap { p in p["salt"]?.string.flatMap { s in p["hash"]?.string.flatMap { h in p["rounds"]?.int.map { PinHash(salt: s, hash: h, rounds: $0) } } } }
+            let choice = LockChoice(face: o["face"]?.bool ?? false, pin: pin, after: o["after"]?.int ?? 0)
+            return choice.face || choice.pin != nil ? choice : nil
+        }
+        set {
+            guard let l = newValue, l.face || l.pin != nil else { raw["lock"] = .null; return }
+            raw["lock"] = .object(["face": .bool(l.face), "after": .int(l.after), "pin": l.pin.map { .object(["salt": .string($0.salt), "hash": .string($0.hash), "rounds": .int($0.rounds)]) } ?? .null])
+        }
+    }
+    var cloud: CloudPlan? {
+        get {
+            guard let o = raw["cloud"]?.object, let code = o["code"]?.string, let since = o["since"]?.int else { return nil }
+            return CloudPlan(code: code, every: o["every"]?.int ?? 7, since: since, last: o["last"]?.int, print: o["print"]?.string)
+        }
+        set { raw["cloud"] = newValue.map { .object(["code": .string($0.code), "every": .int($0.every), "since": .int($0.since), "last": $0.last.map(JSONValue.int) ?? .null, "print": $0.print.map(JSONValue.string) ?? .null]) } ?? .null }
+    }
     var holdBills: Bool { get { raw["holdBills"]?.bool ?? true } set { raw["holdBills"] = .bool(newValue) } }
     var openToAdd: Bool { get { raw["openToAdd"]?.bool ?? false } set { raw["openToAdd"] = .bool(newValue) } }
     var remember: Bool { get { raw["remember"]?.bool ?? true } set { raw["remember"] = .bool(newValue) } }
@@ -184,8 +213,7 @@ struct ReminderChoice: Equatable { var on = false, before = 1, time = "09:00", a
 
 struct AppData: Codable, Equatable {
     var settings = Settings(), categories = AppData.firstCategories, accounts: [Account] = [], entries: [Entry] = [], recurring: [Recurring] = []
-    /// Carried along until stage 3 shows them.
-    var goals: [JSONValue] = []
+    var goals: [Goal] = []
     var flows: [Flow] = [], people: [Person] = []
 
     static let firstCategories = [("food", "Food", "restaurant", "orange"), ("travel", "Travel", "car", "blue"), ("rent", "Rent", "home", "violet"), ("study", "Study", "book", "aqua"), ("shopping", "Shopping", "bag", "magenta")]
@@ -203,7 +231,7 @@ extension AppData {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(settings: try c.decode(Settings.self, forKey: .settings), categories: try c.decode([Category].self, forKey: .categories), accounts: try c.decode([Account].self, forKey: .accounts),
-                  entries: try c.decode([Entry].self, forKey: .entries), recurring: try c.decodeIfPresent([Recurring].self, forKey: .recurring) ?? [], goals: try c.decodeIfPresent([JSONValue].self, forKey: .goals) ?? [],
+                  entries: try c.decode([Entry].self, forKey: .entries), recurring: try c.decodeIfPresent([Recurring].self, forKey: .recurring) ?? [], goals: try c.decodeIfPresent([Goal].self, forKey: .goals) ?? [],
                   flows: try c.decodeIfPresent([Flow].self, forKey: .flows) ?? [], people: try c.decodeIfPresent([Person].self, forKey: .people) ?? [])
     }
 }

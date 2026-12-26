@@ -132,6 +132,52 @@ final class FlowTests: XCTestCase {
         try scrolled(to: app.buttons["Add Account"], "Add Account"); app.buttons["Add Account"].tap(); try shown(app.navigationBars["Add Account"], "the account form")
         app.textFields["Name"].tap(); app.textFields["Name"].typeText("Hostel fund"); top("Add Account", "Save").tap(); try says("Hostel fund")
     }
+    func testFriends() throws {
+        open(["-screen", "money"])
+        try scrolled(to: button("Riya,"), "Riya"); button("Riya,").tap(); try shown(app.navigationBars["Riya"], "Riya's page"); try says("Riya owes you"); write("friend")
+        try tapped(app.buttons["Got Money Back"], "Got Money Back"); try shown(app.navigationBars["Got Money Back"], "the form"); try tapped(app.buttons["Save ₹300"], "Save"); try says("You and Riya are settled up"); try says("All settled up")
+        // sharing a new expense, with someone new
+        try tapped(app.buttons["I Paid"], "I Paid"); try shown(app.navigationBars["New Expense"], "Quick Add")
+        for k in ["5", "0", "1"] { app.buttons[k].tap() }
+        try tapped(app.buttons["Riya owes ₹250.50"], "Split"); try shown(app.navigationBars["Split"], "the split"); write("split")
+        app.textFields["Add a friend"].tap(); app.textFields["Add a friend"].typeText("Meera\n"); try shown(button("Meera pays ₹167"), "Meera's share")
+        button("Riya pays ₹167").tap(); try shown(app.navigationBars["Riya's Share"], "her share"); for k in ["1", "0", "0"] { app.buttons[k].tap() }; try tapped(app.buttons["Set ₹100"], "Set"); try shown(button("Meera pays ₹200.50"), "Meera's new share")
+        top("Split", "Done").tap(); try shown(app.buttons["2 friends owe ₹300.50"], "the split in words"); write("shared expense")
+        app.scrollViews.buttons["Food"].tap(); try tapped(app.buttons["Save ₹501"], "Save"); try says("You paid ₹501"); try says("Riya owes you")
+        // one they paid
+        try tapped(app.buttons["Riya Paid"], "Riya Paid"); try shown(app.buttons["Enter your share"], "your share"); app.buttons["9"].tap(); app.scrollViews.buttons["Food"].tap(); try tapped(app.buttons["Save ₹9"], "Save"); try says("Riya paid, settled")
+        back(); try scrolled(to: button("Meera,"), "Meera in the list")
+    }
+    func testGoalsAndCategories() throws {
+        open(["-screen", "money"])
+        try scrolled(to: button("Trip home,"), "the goal"); button("Trip home,").tap(); try shown(app.navigationBars["Trip home"], "the goal's page")
+        try tapped(app.buttons["Add Money"], "Add Money"); for k in ["5", "0", "0"] { app.buttons[k].tap() }; try tapped(app.buttons["Add ₹500"], "Add"); try says("₹2,600"); write("goal")
+        app.buttons["Edit"].firstMatch.tap(); try shown(app.navigationBars["Edit Goal"], "its form"); try scrolled(to: app.buttons["Delete Goal"], "Delete Goal"); app.buttons["Delete Goal"].tap(); app.buttons["Delete"].firstMatch.tap(); try says("Trip home deleted")
+        try scrolled(to: app.buttons["New Goal"], "New Goal"); app.buttons["New Goal"].tap(); try shown(app.navigationBars["New Goal"], "a new one")
+        app.textFields["Name"].tap(); app.textFields["Name"].typeText("Guitar"); app.textFields["Target"].tap(); app.textFields["Target"].typeText("8000"); top("New Goal", "Save").tap(); try says("Guitar")
+        // a category, with a limit
+        if !tab("Home").exists { app.swipeDown() }; tab("Home").tap(); app.buttons["Settings"].tap(); try tapped(button("Categories and limits"), "Categories"); try shown(app.navigationBars["Categories"], "the categories"); write("categories")
+        try scrolled(to: app.buttons["New Category"], "New Category"); app.buttons["New Category"].tap(); try shown(app.navigationBars["New Category"], "the form")
+        app.textFields["Name"].tap(); app.textFields["Name"].typeText("Food"); XCTAssertFalse(top("New Category", "Save").isEnabled, "the name is taken"); app.textFields["Name"].typeText(" court")
+        button("Monthly limit").tap(); for k in ["2", "0", "0"] { app.buttons[k].tap() }; try tapped(app.buttons["Set ₹200"], "Set"); write("category form"); top("New Category", "Save").tap(); try says("₹0 of ₹200")
+    }
+    func testInsights() throws {
+        open()
+        try scrolled(to: app.buttons["Insights"], "Insights"); app.buttons["Insights"].tap(); try shown(app.navigationBars["Insights"], "Insights"); try says("Spent in December"); write("insights")
+        try scrolled(to: app.buttons["Show More"], "Show More"); app.buttons["Show More"].tap(); try says("How you paid"); try says("Biggest expenses"); write("more insights")
+        for _ in 0..<4 { app.swipeDown() }
+        button("Food,").tap(); XCTAssertTrue(tab("History").isSelected, "a category opens History")
+    }
+    func testThePinKeepsTheAppShut() throws {
+        open(["-screen", "settings"])
+        try scrolled(to: button("App Lock"), "App Lock"); button("App Lock").tap(); try shown(app.navigationBars["App Lock"], "App Lock")
+        func type(_ pin: String) { for d in pin { app.buttons[String(d)].firstMatch.tap() } }
+        app.switches["PIN"].switches.firstMatch.tap(); try says("Enter 4 digits"); write("new pin"); type("2580"); try says("Enter the same 4 digits again"); type("2580"); try says("PIN is on")
+        button("Lock,").tap(); app.buttons["Immediately"].tap(); write("app lock")
+        XCUIDevice.shared.press(.home); sleep(2); app.activate()
+        try says("Kharchly is locked"); try says("Enter your PIN"); write("locked"); XCTAssertFalse(app.switches["PIN"].exists && app.switches["PIN"].isHittable, "covered")
+        type("1111"); try says("Wrong PIN"); type("2580"); XCTAssertTrue(app.staticTexts["Kharchly is locked"].waitForNonExistence(timeout: 5), "opens"); try shown(app.navigationBars["App Lock"], "where it was left")
+    }
     /// The real thing: the iPhone's question, a notification with the app closed, and what a tap on it opens.
     func testAReminderArrives() throws {
         open(["-screen", "bills", "-soon", "8"])
@@ -153,8 +199,8 @@ final class FlowTests: XCTestCase {
     func testLookAtEveryScreen() throws {
         for (text, look) in [(nil, "dark"), ("UICTContentSizeCategoryXXXL", "light")] as [(String?, String)] {
             XCUIDevice.shared.appearance = look == "dark" ? .dark : .light
-            for screen in ["home", "history", "bills", "money", "card", "settings", "add"] {
-                open(["-screen", screen], text: text)
+            for screen in ["home", "history", "bills", "money", "card", "settings", "add", "insights", "place", "cloud"] {
+                open(["-screen", screen, "-place", "friend:p3"], text: text)
                 XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10)); _ = app.staticTexts.firstMatch.waitForExistence(timeout: 8); sleep(1)
                 let at = "\(screen) \(look) \(text == nil ? "standard" : "large")"
                 write(at)

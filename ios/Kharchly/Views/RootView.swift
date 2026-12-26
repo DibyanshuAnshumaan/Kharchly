@@ -18,7 +18,7 @@ struct RootView: View {
                         Tab("Bills", systemImage: "calendar", value: Router.Page.bills) { BillsView() }
                         Tab("Money", systemImage: "wallet.bifold", value: Router.Page.money) { MoneyView() }
                         // Apart from the others, as its own round button.
-                        Tab("Add expense", systemImage: "plus", value: Router.Page.add, role: .apart) { Look.page.ignoresSafeArea() }
+                        Tab("Add expense", systemImage: "plus", value: Router.Page.add, role: .apart) { Look.page.ignoresSafeArea() }.accessibilityLabel("Add expense")
                     }
                     .tabBarMinimizeBehavior(.onScrollDown)
                     .onChange(of: router.tab) { old, new in if new == .add { router.tab = old == .add ? .home : old; router.show(.expense(nil)) } }
@@ -34,7 +34,12 @@ struct RootView: View {
             case .bill(let id): BillSheet(id: id)
             case .billForm(let rule): BillForm(rule: rule)
             case .account(let account, let kind): AccountForm(account: account, kind: kind)
-            case .flow(let flow, let from, let to): FlowView(flow: flow, from: from, to: to)
+            case .flow(let flow, let from, let to, let friend): FlowView(flow: flow, from: from, to: to, friend: friend)
+            case .shared(let friend, let theyPaid): ExpenseView(friend: friend, theyPaid: theyPaid)
+            case .person(let person): PersonForm(person: person)
+            case .goal(let id): GoalSheet(id: id)
+            case .goalForm(let goal): GoalForm(goal: goal)
+            case .category(let category): CategoryForm(category: category)
             }
         }
         .alert("Not saved", isPresented: .init(get: { store.failure != nil }, set: { if !$0 { store.failure = nil } })) { Button("OK") {} } message: { Text(store.failure ?? "") }
@@ -65,13 +70,16 @@ struct WelcomeView: View {
     @Environment(Store.self) private var store
     @State private var budgeting = false
     @State private var importing = false
+    @State private var restoring = false
     var body: some View {
         let budget = Budget.amount(store.data.settings.budgets, in: Dates.month(store.today))
         NavigationStack {
             List {
-                Section { Button { importing = true } label: { Label("Import a Kharchly backup", systemImage: "square.and.arrow.down") } } footer: { Text("In the web app, open Settings and tap Export Backup. Save the file, then choose it here.") }
+                Section {
+                    Button { importing = true } label: { Label("Import a Kharchly backup", systemImage: "square.and.arrow.down") }
+                    Button { restoring = true } label: { Label("I have a recovery code", systemImage: "key") }
+                } header: { Text("Used Kharchly before?") } footer: { Text("In the web app, open Settings and tap Export Backup. Save the file, then choose it here. If you use Cloud Backup, its recovery code does the same.") }
                 Section { Button { budgeting = true } label: { LabeledContent("Monthly budget", value: budget.map(Money.inr) ?? "Not set") }.foregroundStyle(.primary) } header: { Text("Or start fresh") } footer: { Text("The most you want to spend in a month, including rent and bills.") }
-                Section { Text("This is an early version. Keep your real expenses in the web app until this one has everything.").font(.subheadline).foregroundStyle(Look.second) }
             }
             .kharchlyPage()
             .navigationTitle("Welcome to Kharchly")
@@ -80,6 +88,7 @@ struct WelcomeView: View {
             }
         }
         .sheet(isPresented: $budgeting) { BudgetSheet() }
+        .sheet(isPresented: $restoring) { RestoreSheet() }
         .modifier(BackupImporter(isPresented: $importing))
     }
 }

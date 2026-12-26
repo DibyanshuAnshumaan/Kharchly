@@ -100,6 +100,25 @@ final class StoreTests: XCTestCase {
         for i in 0..<40 { s.save(bill("n\(i)", "Bill \(i)", 100, "2026-12-28", Repeat(unit: .days, every: 7))) }
         XCTAssertEqual(Reminder.plan(s.data, today: "2026-12-25", now: "12:00").count, Reminder.most)
     }
+    func testFriendsGoalsAndCategories() {
+        let s = make(), riya = Person(id: "p", name: "Riya", createdAt: 1, archived: false), other = Person(id: "q", name: "Unused", createdAt: 2, archived: false)
+        var e = expense(90000, "Pizza"); e.shares = [Share(personId: "p", amount: 30000)]; let mode = s.data.settings.lastMode
+        s.save(e, replacing: nil, friends: [riya, other]); XCTAssertEqual(s.data.people, [riya], "only friends who are in it"); XCTAssertEqual(s.standing(with: "p"), 30000)
+        var by = expense(10000, "Cab"); by.paidBy = "p"; by.mode = .cash; s.save(by, replacing: nil); XCTAssertEqual(s.standing(with: "p"), 20000); XCTAssertEqual(s.data.settings.lastMode, mode, "their way of paying isn't yours")
+        func back(_ amount: Paise) -> Flow { Flow(id: Store.newId(), amount: amount, from: nil, to: "cash", note: "", date: "2026-12-25", time: "11:00", createdAt: Store.stamp(), personId: "p") }
+        s.save(back(5000), replacing: nil); XCTAssertEqual(s.notice?.text, "Riya still owes you ₹150"); s.save(back(15000), replacing: nil); XCTAssertEqual(s.notice?.text, "You and Riya are settled up")
+        XCTAssertEqual(s.costs.first { $0.id == e.id }?.amount, 60000)
+        s.remove(riya); XCTAssertEqual(s.data.people.first?.archived, true); s.notice?.undo?(); XCTAssertEqual(s.data.people, [riya]); s.save(other); s.remove(other); XCTAssertEqual(s.data.people, [riya])
+
+        var g = Goal(id: "g", name: "Laptop", target: 100000, icon: "laptop", color: "blue", createdAt: 1, moves: []); s.save(g)
+        g.moves = [s.move(99999)]; s.save(g); XCTAssertEqual(s.data.goals[0].percent, 99); g.moves.append(s.move(1)); s.save(g); XCTAssertTrue(s.data.goals[0].reached); XCTAssertEqual(s.data.goals[0].percent, 100)
+        s.delete(g); XCTAssertTrue(s.data.goals.isEmpty); s.notice?.undo?(); XCTAssertEqual(s.data.goals, [g]); XCTAssertEqual(try? Backup.read(Backup.make(s.data)).goals, [g])
+
+        let new = Category(id: "n", name: "Gym", icon: "barbell", color: "red", order: 0, archived: false, limits: []); s.save(new); XCTAssertEqual(s.data.activeCategories.last?.id, "n")
+        s.order([s.data.activeCategories.last!] + s.data.activeCategories.dropLast()); XCTAssertEqual(s.data.activeCategories.first?.id, "n")
+        s.remove(s.data.category("n")); XCTAssertFalse(s.data.categories.contains { $0.id == "n" }); s.remove(s.data.category("food")); XCTAssertEqual(s.data.categories.first { $0.id == "food" }?.archived, true)
+        s.eraseAll(); XCTAssertEqual(s.data, AppData()); XCTAssertFalse(s.data.settings.onboarded)
+    }
     func testTheNextExpenseStartsLikeTheLast() {
         let s = make(); var e = expense(100, "a"); e.mode = .card; e.accountId = "b1"
         s.save(e, replacing: nil); XCTAssertEqual(s.data.settings.lastMode, .card); XCTAssertEqual(s.data.settings.lastAccount(.card), "b1")

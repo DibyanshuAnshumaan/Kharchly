@@ -30,6 +30,9 @@ enum Look {
         }
     }
     static func symbol(_ icon: String) -> String { symbols[icon] ?? "tag" }
+    /// In the order they are offered, with what VoiceOver calls them.
+    static let icons = ["restaurant", "cafe", "fastfood", "cart", "bag", "shirt", "gift", "home", "flash", "water", "wifi", "phone", "tv", "receipt", "car", "bus", "train", "bicycle", "airplane", "globe", "book", "school", "laptop", "camera", "medkit", "barbell", "heart", "leaf", "film", "game", "music", "ticket", "people", "paw", "shield", "bank", "star", "pricetag"]
+    static let names: [String: String] = ["restaurant": "Fork and knife", "cafe": "Cup", "fastfood": "Fast food", "cart": "Cart", "bag": "Bag", "shirt": "Shirt", "gift": "Gift", "home": "House", "flash": "Electricity", "water": "Water", "wifi": "Wi-Fi", "phone": "Phone", "tv": "TV", "receipt": "Receipt", "car": "Car", "bus": "Bus", "train": "Train", "bicycle": "Bicycle", "airplane": "Aeroplane", "globe": "Globe", "book": "Book", "school": "Graduation cap", "laptop": "Laptop", "camera": "Camera", "medkit": "Medical", "barbell": "Fitness", "heart": "Heart", "leaf": "Leaf", "film": "Film", "game": "Games", "music": "Music", "ticket": "Ticket", "people": "People", "paw": "Pets", "shield": "Insurance", "bank": "Building", "star": "Star", "pricetag": "Tag"]
     static let symbols: [String: String] = [
         "restaurant": "fork.knife", "cafe": "cup.and.saucer", "fastfood": "takeoutbag.and.cup.and.straw", "cart": "cart", "bag": "bag", "shirt": "tshirt", "gift": "gift", "home": "house",
         "flash": "bolt", "water": "drop", "wifi": "wifi", "phone": "iphone", "tv": "tv", "receipt": "doc.text", "car": "car", "bus": "bus", "train": "tram", "bicycle": "bicycle", "airplane": "airplane",
@@ -108,6 +111,7 @@ struct CategoryPicker: View {
     /// An old expense keeps a category that has been removed since.
     var keep: String?
     var pick: (String) -> Void
+    @State private var making = false
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 10) {
@@ -122,9 +126,14 @@ struct CategoryPicker: View {
                     }
                     .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
                 }
+                Button { making = true } label: {
+                    VStack(spacing: 5) { Image(systemName: "plus").font(.title3).frame(width: 46, height: 46).foregroundStyle(Look.second).background { Circle().strokeBorder(Look.second.opacity(0.4), style: StrokeStyle(lineWidth: 1.2, dash: [4, 3])) }; Text("New").font(.caption) }.frame(minWidth: 58)
+                }
+                .buttonStyle(.plain).accessibilityLabel("New category")
             }
         }
         .scrollIndicators(.hidden).scrollClipDisabled().fixedSize(horizontal: false, vertical: true)
+        .sheet(isPresented: $making) { CategoryForm(made: pick) }
     }
 }
 
@@ -258,6 +267,8 @@ struct AmountText: View {
 struct AmountSheet: View {
     @Environment(\.dismiss) private var dismiss
     var title: String, hint: String, start: Paise, allowZero = false
+    /// An amount above this can't be saved, and the button says why.
+    var most = Paise.max, tooMuch = ""
     var action: (Paise) -> String
     var save: (Paise) -> Void
     @State private var raw = ""
@@ -269,7 +280,7 @@ struct AmountSheet: View {
                 AmountText(raw: raw, fresh: fresh).padding(.top, 8)
                 Text(hint).font(.footnote).foregroundStyle(Look.second).multilineTextAlignment(.center)
                 Keypad(raw: $raw, fresh: $fresh)
-                MainButton(title: action(amount)) { save(amount); dismiss() }.disabled(amount == 0 && !allowZero)
+                MainButton(title: amount > most ? tooMuch : action(amount)) { save(amount); dismiss() }.disabled((amount == 0 && !allowZero) || amount > most)
             }
             .padding(.horizontal, 20).padding(.bottom, 12)
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)

@@ -88,14 +88,16 @@ final class Store {
     // ----- expenses -----
     /// `bill` is the recurring expense this pays. A new expense also becomes the starting point for the next one.
     /// `quick` is for one saved with a single tap: it offers to take it back.
-    func save(_ draft: Entry, replacing old: Entry?, bill: String? = nil, quick: Bool = false) {
+    func save(_ draft: Entry, replacing old: Entry?, bill: String? = nil, quick: Bool = false, friends: [Person] = []) {
         let before = costs, month = Dates.month(today)
         let plan = Bills.plan(draft, old: old, ruleId: bill, entries: data.entries, rules: data.recurring), entry = plan.entry
         commit { d in
             d.entries.removeAll { plan.drop.contains($0.id) }
             d.put(entry)
             for r in plan.rules { d.put(r) }
-            if old == nil && !quick {
+            // Friends typed in while splitting are only kept if they ended up in it.
+            for p in friends where (p.id == entry.paidBy || entry.shares.contains { $0.personId == p.id }) && !d.people.contains(where: { $0.id == p.id }) { d.people.append(p) }
+            if old == nil && !quick && entry.paidBy == nil {
                 d.settings.lastMode = entry.mode
                 if entry.mode != .cash { d.settings.setLastAccount(entry.mode, entry.accountId) }
             }
@@ -184,7 +186,10 @@ final class Store {
     }
     func save(_ flow: Flow, replacing old: Flow?) {
         commit { d in if let i = d.flows.firstIndex(where: { $0.id == flow.id }) { d.flows[i] = flow } else { d.flows.append(flow) } }
-        if old == nil { notice = Notice(text: "\(flow.from == nil ? "Added" : "Moved") \(Money.inr(flow.amount)) to \(name(of: flow.to))") }
+        if let id = flow.personId, let friend = data.people.first(where: { $0.id == id })?.name {
+            let net = standing(with: id)
+            notice = Notice(text: net == 0 ? "You and \(friend) are settled up" : net > 0 ? "\(friend) still owes you \(Money.inr(net))" : "You still owe \(friend) \(Money.inr(-net))")
+        } else if old == nil { notice = Notice(text: "\(flow.from == nil ? "Added" : "Moved") \(Money.inr(flow.amount)) to \(name(of: flow.to))") }
     }
     func delete(_ flow: Flow) {
         commit { $0.flows.removeAll { $0.id == flow.id } }
@@ -197,14 +202,58 @@ final class Store {
         notice = Notice(text: "Added to \(card.name)") { [weak self] in self?.commit { d in for e in loose where d.entries.contains(where: { $0.id == e.id }) { d.put(e) } } }
     }
 
+    // ----- friends -----
+    /// Above zero they owe you, below zero you owe them.
+    func standing(with id: String) -> Paise { Friends.tabs(data.entries, data.flows)[id]?.net ?? 0 }
+    func save(_ person: Person) { commit { d in if let i = d.people.firstIndex(where: { $0.id == person.id }) { d.people[i] = person } else { d.people.append(person) } } }
+    /// One who shares an expense is hidden rather than erased, so the expense keeps the name.
+    func remove(_ person: Person) {
+        let id = person.id
+        commit { d in
+            guard let i = d.people.firstIndex(where: { $0.id == id }) else { return }
+            if d.entries.contains(where: { e in e.paidBy == id || e.shares.contains { $0.personId == id } }) || d.flows.contains(where: { $0.personId == id }) { d.people[i].archived = true } else { d.people.remove(at: i) }
+        }
+        notice = Notice(text: "\(person.name) removed") { [weak self] in self?.save(person) }
+    }
+
+    // ----- goals -----
+    func save(_ goal: Goal) { commit { d in if let i = d.goals.firstIndex(where: { $0.id == goal.id }) { d.goals[i] = goal } else { d.goals.append(goal) } } }
+    func move(_ amount: Paise) -> GoalMove { GoalMove(id: Self.newId(), amount: amount, date: today, createdAt: Self.stamp()) }
+    func delete(_ goal: Goal) {
+        commit { $0.goals.removeAll { $0.id == goal.id } }
+        notice = Notice(text: "\(goal.name) deleted") { [weak self] in self?.save(goal) }
+    }
+
+    // ----- categories -----
+    func save(_ category: Category) {
+        commit { d in
+            if let i = d.categories.firstIndex(where: { $0.id == category.id }) { d.categories[i] = category; return }
+            var new = category; new.order = (d.categories.map(\.order).max() ?? -1) + 1; d.categories.append(new)
+        }
+    }
+    /// One that has been used is hidden rather than erased, so old expenses keep it.
+    func remove(_ category: Category) {
+        let id = category.id
+        commit { d in
+            guard let i = d.categories.firstIndex(where: { $0.id == id }) else { return }
+            if d.entries.contains(where: { $0.categoryId == id }) || d.recurring.contains(where: { $0.categoryId == id }) { d.categories[i].archived = true } else { d.categories.remove(at: i) }
+        }
+        notice = Notice(text: "\(category.name) removed") { [weak self] in self?.save(category) }
+    }
+    func order(_ categories: [Category]) { commit { d in for (n, c) in categories.enumerated() { if let i = d.categories.firstIndex(where: { $0.id == c.id }) { d.categories[i].order = n } } } }
+
+    /// Back to an empty app. For a forgotten PIN.
+    func eraseAll() { commit { $0 = AppData() }; notice = nil }
+
     func setBudget(_ amount: Paise) { commit { $0.settings.budgets = Budget.setting($0.settings.budgets, from: Dates.month(today), to: amount) } }
     /// Replaces everything with what a backup holds.
-    func restore(_ backup: AppData) {
+    func restore(_ backup: AppData, saying text: String = "Backup imported", cloud: CloudPlan? = nil) {
         var next = backup
-        next.settings["phone"] = data.settings["phone"] // what suits this iPhone stays
+        for key in ["phone", "lock", "cloud"] { next.settings[key] = data.settings[key] } // what suits this iPhone stays
+        if let cloud { next.settings.cloud = cloud }
         commit { $0 = next }
         refresh()
-        notice = Notice(text: "Backup imported")
+        notice = Notice(text: text)
     }
 
     static func stamp() -> Int { Int(Date().timeIntervalSince1970 * 1000) }

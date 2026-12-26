@@ -44,10 +44,13 @@ enum Budget {
     // ----- the graph -----
     /// What had been spent by the end of each day of the month.
     static func running(_ entries: [Entry], _ month: MonthKey) -> [Paise] {
+        var sum = 0
+        return daily(entries, month).map { sum += $0; return sum }
+    }
+    static func daily(_ entries: [Entry], _ month: MonthKey) -> [Paise] {
         var days = [Paise](repeating: 0, count: Dates.length(month))
         for e in entries.within(month) { days[Dates.parts(e.date).d - 1] += e.amount }
-        var sum = 0
-        return days.map { sum += $0; return sum }
+        return days
     }
     struct Comparison: Equatable { var now: Paise, before: Paise }
     /// Against the month before. A month still running is held against the same number of days, so the two are fair.

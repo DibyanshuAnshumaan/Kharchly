@@ -4,13 +4,15 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { makeBackup, parseBackup } from '../../src/lib/backup.ts';
 import { activityOf, balanceOf } from '../../src/lib/balance.ts';
 import { billsDue, billsIn, nextOpen, planExpense, settleOld, skip, statusOf, suggest, unpay, words } from '../../src/lib/bills.ts';
-import { budgetFor, limitsIn, safeToSpend } from '../../src/lib/budget.ts';
+import { budgetFor, byCategory, inMonth, limitsIn, safeToSpend } from '../../src/lib/budget.ts';
 import { cardBillsIn, cardStatus } from '../../src/lib/cards.ts';
+import { isDue, isLate, isOld, keysOf, newCode, readCode, seal, showCode } from '../../src/lib/cloud.ts';
 import { addDays, addMonths, dayLabel, diffDays, nearDate, shiftMonth, shortDate } from '../../src/lib/dates.ts';
 import { newestFirst } from '../../src/lib/entries.ts';
-import { compare, running } from '../../src/lib/insights.ts';
+import { byMode, changes, compare, daily, monthly, running, shortINR, slices } from '../../src/lib/insights.ts';
+import { makePin, waitAfter } from '../../src/lib/lock.ts';
 import { cleanTyped, formatINR, formatTyped, paiseToTyped, pressKey, typedToPaise, type PadKey } from '../../src/lib/money.ts';
-import { costs, paidBack } from '../../src/lib/people.ts';
+import { costs, paidBack, sharesFor, splitOf, tabs, type Debt, type Split } from '../../src/lib/people.ts';
 import { catchUp, repeatLabel, resume } from '../../src/lib/recurring.ts';
 import { recall } from '../../src/lib/remember.ts';
 import type { Data, Entry, Mode, Recurring } from '../../src/lib/types.ts';
@@ -79,6 +81,11 @@ function answers(d: Data, today: string) {
     running: running(all, month), compare: compare(all, month, today), old: compare(all, shiftMonth(month, -1), today),
     recall: ['', 'c', 'ch', 'metro', 'CHAI', 'दू', 'r', '7'].map((typed) => ({ typed, found: recall(d.entries, typed, { date: today, time: '17:05' }).map((m) => [m.key, m.note, String(m.amount), m.categoryId, m.mode]) })),
     payments: open,
+    friends: [...tabs({ entries, flows: d.flows })].sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, t]) => { const debts = (l: Debt[]) => l.map((x) => `${x.entry.id} ${x.amount} ${x.left}`); return { id, net: t.net, theirs: debts(t.theirs), yours: debts(t.yours), paid: t.paid.map((f) => f.id) }; }),
+    graphs: {
+      categories: byCategory(inMonth(all, month)).map((c) => `${c.categoryId} ${c.amount}`), slices: slices(inMonth(all, month), 4).map((s) => `${s.categoryId} ${s.amount}`), months: monthly(all, month).map((m) => `${m.month} ${m.amount}`),
+      ways: byMode(inMonth(all, month)).map((w) => `${w.mode} ${w.amount}`), days: daily(all, month), changes: changes(all, month, today).map((c) => `${c.categoryId} ${c.now} ${c.before}`), old: changes(all, shiftMonth(month, -1), today).map((c) => `${c.categoryId} ${c.now} ${c.before}`),
+    },
     places: [...d.accounts.map((a) => a.id), 'cash'].map((id) => { const at = { ...d, entries, recurring }; return { id, now: balanceOf(id, at), then: balanceOf(id, at, addDays(today, -12)), activity: activityOf(id, at).map((a) => (a.kind === 'expense' ? a.entry.id : a.kind === 'flow' ? `flow:${a.flow.id} ${a.change}` : 'set')) }; }),
     cards: d.accounts.filter((a) => a.kind === 'credit').map((a) => { const s = cardStatus(a, { ...d, entries, recurring }, today); return { id: a.id, owed: s.owed, limit: s.limit, free: s.free, used: s.used === null ? null : String(Math.round(s.used * 1e6)), statement: s.statement, bill: s.bill }; }),
     cardBills: [-1, 0, 1, 2].map((n) => cardBillsIn(shiftMonth(month, n), { ...d, entries, recurring }, today).map((c) => `${c.account.id} ${c.date} ${c.state} ${c.billed} ${c.left}`)),
@@ -97,6 +104,15 @@ const days = Array.from({ length: 80 }, () => { const a = addDays('1999-01-01', 
 const amounts = [0, 1, 99, 100, 101, 1050, 99999, 100000, 12345678, 100000000, 999999999, -5, -100, -12345678].map((p) => ({ paise: p, text: formatINR(p), raw: p < 0 ? '' : paiseToTyped(p) }));
 const clean = ['', '0', '007', '12,345.678', '₹1,200', '.5', '1.2.3', 'abc', '123456789012', '0.', '10.'].map((t) => ({ text: t, clean: cleanTyped(t) }));
 const names = [...NOTES, '  A--b  C ', 'Ünïcode 99', '₹₹'].map((t) => ({ text: t, words: words(t) }));
-const out = { amounts, clean, keys, days, names, sets: sets.map((d, i) => ({ backup: JSON.parse(makeBackup(d, new Date(0))), answers: [i % 3 === 0 ? '2026-12-31' : '2026-12-25', '2026-12-01'].map((t) => answers(d, t)) })) };
+const splits = Array.from({ length: 120 }, () => { const amount = int(1, 60000), split: Split = { me: rnd() < 0.7, people: Array.from({ length: int(1, 4) }, (_, i) => ({ id: `p${i}`, fixed: rnd() < 0.3 ? int(1, 20000) : null })) }, shares = sharesFor(amount, split); return { amount, split, shares, back: shares && splitOf(amount, shares) }; });
+const shorts = [0, 4900, 95049, 99949, 99950, 100000, 1389900, 9994900, 9995000, 12000000, 999499900, 999500000, 3e9].map((p) => ({ paise: p, text: shortINR(p) }));
+
+// Encryption: what the web app makes, the iPhone app has to open, and the other way round.
+const code = await newCode(), cloudKeys = await keysOf(code), sealedText = makeBackup(sets[0]!, new Date(0));
+const typed = await Promise.all([code, showCode(code), ` ${showCode(code).toLowerCase()}\n`, code.replace(/0/g, 'o').replace(/1/g, 'l'), code.slice(1), `${code}A`, (code[0] === 'A' ? 'B' : 'A') + code.slice(1), code.replace(/.$/, 'U'), ''].map(async (text) => ({ text, code: await readCode(text) })));
+const at = (day: string) => Date.parse(`${day}T06:00:00Z`), plans = [null, '2026-12-25', '2026-12-24', '2026-12-18', '2026-12-15', '2026-12-11', '2026-12-08', '2026-06-20', '2026-12-27'].flatMap((last) => ([1, 7, 14] as const).flatMap((every) => ['2026-12-23', '2026-12-22'].map((since) => { const c = { code, every, since: at(since), last: last && at(last), print: null }; return { every, since: c.since, last: c.last || null, due: isDue(c as never, '2026-12-25'), late: isLate(c as never, '2026-12-25'), old: isOld(c as never, '2026-12-25') }; })));
+const cloud = { code, shown: showCode(code), typed, vault: cloudKeys.vault, token: cloudKeys.token, sealed: await seal(sealedText, cloudKeys), length: sealedText.length, plans };
+const pin = { pin: '4821', ...(await makePin('4821')), waits: Array.from({ length: 9 }, (_, i) => waitAfter(i)) };
+const out = { amounts, clean, keys, days, names, splits, shorts, cloud, pin, sets: sets.map((d, i) => ({ backup: JSON.parse(makeBackup(d, new Date(0))), answers: [i % 3 === 0 ? '2026-12-31' : '2026-12-25', '2026-12-01'].map((t) => answers(d, t)) })) };
 writeFileSync(new URL('../KharchlyTests/parity.json', import.meta.url), JSON.stringify(out));
 console.log(`${sets.length} sets, ${JSON.stringify(out).length} characters`);

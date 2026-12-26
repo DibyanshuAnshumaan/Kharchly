@@ -38,10 +38,20 @@ struct MoneyView: View {
                     Button("Add Credit Card", systemImage: "plus") { router.show(.account(nil, .credit)) }
                 } header: { Text("Credit cards").foregroundStyle(Look.second) } footer: { if cards.isEmpty { Text("Add a card with its limit and due dates to see how much is used, and what to pay by when.") } }
                 .listRowBackground(Look.card)
+                Section {
+                    ForEach(FriendRow.all(store), id: \.person.id) { f in NavigationLink(value: "friend:\(f.person.id)") { FriendRow(person: f.person, net: f.net) } }
+                    Button("Add a Friend", systemImage: "plus") { router.show(.person(nil)) }
+                } header: { Text("Friends").foregroundStyle(Look.second) } footer: { if !d.people.contains(where: { !$0.archived }) { Text("When you pay for friends, or one pays for you, tap Split while adding the expense. Kharchly keeps one amount per person.") } }
+                .listRowBackground(Look.card)
+                Section {
+                    ForEach(d.goals.stableSorted { $0.createdAt < $1.createdAt }) { g in Button { router.show(.goal(g.id)) } label: { GoalRow(goal: g) }.buttonStyle(.plain) }
+                    Button("New Goal", systemImage: "plus") { router.show(.goalForm(nil)) }
+                } header: { Text("Goals").foregroundStyle(Look.second) } footer: { if d.goals.isEmpty { Text("Save up for something, and see how far you've come.") } }
+                .listRowBackground(Look.card)
             }
             .listSectionSpacing(.compact).kharchlyPage()
             .navigationTitle("Money")
-            .navigationDestination(for: String.self) { PlaceView(place: $0) }
+            .navigationDestination(for: String.self) { if $0.hasPrefix("friend:") { FriendView(id: String($0.dropFirst(7))) } else { PlaceView(place: $0) } }
         }
     }
     private func place(_ id: String, _ name: String, _ detail: String, _ symbol: String) -> some View {
@@ -59,7 +69,7 @@ struct MoneyView: View {
 }
 
 
-private struct WideButton: View {
+struct WideButton: View {
     var title: String, symbol: String
     var action: () -> Void
     var body: some View {
@@ -172,8 +182,7 @@ struct PlaceView: View {
         case .expense(let e):
             Button { router.show(.expense(e)) } label: { EntryRow(entry: e) }.buttonStyle(.plain).swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { store.delete(e) } }
         case .flow(let f, _):
-            // What friends paid back is changed from their page, which comes later.
-            Button { if f.personId == nil { router.show(.flow(f, from: f.from, to: f.to)) } } label: { FlowRow(flow: f, place: place) }.buttonStyle(.plain).swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { store.delete(f) } }
+            Button { router.show(.flow(f, from: f.from, to: f.to, friend: f.personId)) } label: { FlowRow(flow: f, place: place) }.buttonStyle(.plain).swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { store.delete(f) } }
         case .set(let o):
             HStack(spacing: 12) {
                 SymbolBadge(symbol: "equal")
@@ -186,7 +195,7 @@ struct PlaceView: View {
     }
 }
 
-private struct FlowRow: View {
+struct FlowRow: View {
     @Environment(Store.self) private var store
     var flow: Flow, place: String
     var body: some View {
@@ -331,6 +340,8 @@ struct FlowView: View {
     @Environment(\.dismiss) private var dismiss
     /// Money comes in when `from` is empty, and moves between two places otherwise.
     var flow: Flow?, from: String?, to: String?
+    /// Set when a friend pays back, or is paid back. Then `to` is empty.
+    var friend: String?
     @State private var ready = false
     @State private var raw = ""
     @State private var fresh = false
@@ -341,30 +352,32 @@ struct FlowView: View {
     @State private var opened = Date()
     @FocusState private var typing: Bool
 
-    private var moving: Bool { from != nil }
+    private var repaying: Bool { friend != nil && to == nil }
+    private var moving: Bool { from != nil && !repaying }
     private func isCard(_ id: String?) -> Bool { store.data.accounts.first { $0.id == id }?.isCard == true }
 
     var body: some View {
-        let amount = Money.paise(raw), toCard = isCard(to), when = picked ?? flow.map { Dates.moment($0.date, $0.time) } ?? opened
+        let amount = Money.paise(raw), toCard = isCard(to), who = store.data.people.first { $0.id == friend }?.name ?? "Your friend", most = limit, when = picked ?? flow.map { Dates.moment($0.date, $0.time) } ?? opened
         NavigationStack {
             VStack(spacing: 10) {
                 Spacer(minLength: 0)
                 AmountText(raw: raw, fresh: fresh)
                 Spacer(minLength: 0)
-                TextField("Note", text: $note, prompt: Text(moving || toCard ? "Add a note" : "Salary, pocket money…").foregroundStyle(Look.second)).accessibilityLabel("Note").multilineTextAlignment(.center).focused($typing).submitLabel(.done).frame(minHeight: 44).contentShape(.rect).onTapGesture { typing = true }
+                TextField("Note", text: $note, prompt: Text(moving || toCard || friend != nil ? "Add a note" : "Salary, pocket money…").foregroundStyle(Look.second)).accessibilityLabel("Note").multilineTextAlignment(.center).focused($typing).submitLabel(.done).frame(minHeight: 44).contentShape(.rect).onTapGesture { typing = true }
                     .onChange(of: note) { if note.count > 80 { note = String(note.prefix(80)) } }
                 VStack(spacing: 0) {
                     // Picking the same place on both sides swaps them.
-                    if moving { place("From", Binding { source } set: { if $0 == target { target = source }; source = $0 }, cards: true); Divider().padding(.leading, 16) }
-                    place(moving ? "To" : "Into", Binding { target } set: { if moving && $0 == source { source = target }; target = $0 }, cards: moving || toCard)
+                    if moving || repaying { place("From", Binding { source } set: { if moving && $0 == target { target = source }; source = $0 }, cards: true) }
+                    if moving { Divider().padding(.leading, 16) }
+                    if !repaying { place(moving ? "To" : "Into", Binding { target } set: { if moving && $0 == source { source = target }; target = $0 }, cards: moving || toCard) }
                 }
                 .background(Look.card, in: .rect(cornerRadius: 22))
                 WhenPill(when: when, hasTime: flow == nil || flow?.time != nil || picked != nil, picked: $picked)
                 if !typing { Keypad(raw: $raw, fresh: $fresh, height: 60) }
-                MainButton(title: amount == 0 ? "Enter an amount" : "\(flow != nil ? "Save" : moving ? (toCard ? "Pay" : "Move") : "Add") \(Money.inr(amount))") { save(amount) }.disabled(amount == 0 || (moving && source == target))
+                MainButton(title: amount == 0 ? "Enter an amount" : amount > most ? (repaying ? "You owe \(Money.inr(most))" : "\(who) owes \(Money.inr(most))") : "\(flow != nil || friend != nil ? "Save" : moving ? (toCard ? "Pay" : "Move") : "Add") \(Money.inr(amount))") { save(amount) }.disabled(amount == 0 || amount > most || (moving && source == target))
             }
             .padding(.horizontal, 20).padding(.bottom, 10).background(Look.page)
-            .navigationTitle(moving ? (toCard ? "Pay Card Bill" : "Move Money") : (toCard ? "Refund" : "Money In")).navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(friend != nil ? (repaying ? "Pay Back" : "Got Money Back") : moving ? (toCard ? "Pay Card Bill" : "Move Money") : (toCard ? "Refund" : "Money In")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() }.tint(.primary) }
                 if let flow { ToolbarItem(placement: .destructiveAction) { Button("Delete", systemImage: "trash", role: .destructive) { dismiss(); store.delete(flow) } } }
@@ -383,11 +396,17 @@ struct FlowView: View {
         }
         .menuOrder(.fixed).buttonStyle(.plain).accessibilityLabel("\(label), \(store.name(of: value.wrappedValue))")
     }
+    /// Never more than what is owed, though an amount saved earlier can always stay as it is.
+    private var limit: Paise {
+        guard let friend else { return .max }
+        return max((repaying ? -1 : 1) * store.standing(with: friend) + (flow?.amount ?? 0), flow?.amount ?? 0)
+    }
     private func fill() {
         guard !ready else { return }
         ready = true
         source = from ?? Balance.cash; target = to ?? Balance.cash
         if let flow { raw = Money.raw(flow.amount); fresh = true; note = flow.note; return }
+        if friend != nil { raw = Money.raw(max(0, limit)); fresh = true; return }
         // Paying a card starts with what is due, or with everything owed.
         if moving, let card = store.data.accounts.first(where: { $0.id == to && $0.isCard }) {
             let s = Cards.status(card, store.data, today: store.today), due = s.bill?.left ?? 0
@@ -395,10 +414,10 @@ struct FlowView: View {
         }
     }
     private func save(_ amount: Paise) {
-        guard amount > 0, !moving || source != target else { return }
+        guard amount > 0, amount <= limit, !moving || source != target else { return }
         let time = Date()
-        store.save(Flow(id: flow?.id ?? Store.newId(), amount: amount, from: moving ? source : nil, to: target, note: note.trimmingCharacters(in: .whitespacesAndNewlines), date: picked.map { Dates.today($0) } ?? flow?.date ?? store.today,
-                        time: picked.map { Dates.clock($0) } ?? (flow != nil ? flow?.time : Dates.clock(time)), createdAt: flow?.createdAt ?? Store.stamp(), personId: nil), replacing: flow)
+        store.save(Flow(id: flow?.id ?? Store.newId(), amount: amount, from: moving || repaying ? source : nil, to: repaying ? nil : target, note: note.trimmingCharacters(in: .whitespacesAndNewlines), date: picked.map { Dates.today($0) } ?? flow?.date ?? store.today,
+                        time: picked.map { Dates.clock($0) } ?? (flow != nil ? flow?.time : Dates.clock(time)), createdAt: flow?.createdAt ?? Store.stamp(), personId: friend), replacing: flow)
         dismiss()
     }
 }

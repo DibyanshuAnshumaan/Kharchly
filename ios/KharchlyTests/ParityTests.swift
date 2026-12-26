@@ -17,14 +17,25 @@ final class ParityTests: XCTestCase {
         struct Answers: Decodable {
             var today: String, added: [[String]], through: [String?], back: [String: Int], costs: [Int], order: [String], budget: Int?, safe: Safe?, due: [String], limits: [[String]]
             var running: [Int], compare: Compare?, old: Compare?, recall: [Recall], payments: [Payment]
-            var places: [Place], cards: [Card], cardBills: [[String]], bills: [[String]], status: [[String]], moved: [[String?]], guesses: [Guess], plans: [Plan]
+            var places: [Place], friends: [Friend], graphs: Graphs, cards: [Card], cardBills: [[String]], bills: [[String]], status: [[String]], moved: [[String?]], guesses: [Guess], plans: [Plan]
         }
+        struct Friend: Decodable, Equatable { var id: String, net: Int, theirs: [String], yours: [String], paid: [String] }
+        struct Graphs: Decodable { var categories: [String], slices: [String], months: [String], ways: [String], days: [Int], changes: [String], old: [String] }
+        struct Split: Decodable { struct Part: Decodable { var id: String, fixed: Int? }; var me: Bool, people: [Part]; var mine: Friends.Split { .init(me: me, people: people.map { .init(id: $0.id, fixed: $0.fixed) }) } }
+        struct Sharing: Decodable { var amount: Int, split: Split, shares: [Share]?, back: Split? }
+        struct Short: Decodable { var paise: Int, text: String }
+        struct Cloud: Decodable {
+            struct Typed: Decodable { var text: String, code: String? }
+            struct Plan: Decodable { var every: Int, since: Int, last: Int?, due: Bool, late: Bool, old: Bool }
+            var code: String, shown: String, typed: [Typed], vault: String, token: String, sealed: String, length: Int, plans: [Plan]
+        }
+        struct Lock: Decodable { var pin: String, salt: String, hash: String, rounds: Int, waits: [Int] }
         struct Place: Decodable { var id: String, now: Int?, then: Int?, activity: [String] }
         struct Card: Decodable { struct Bill: Decodable { var due: String, state: String, billed: Int?, left: Int? }; var id: String, owed: Int, limit: Int?, free: Int?, used: String?, statement: String?, bill: Bill? }
         struct Guess: Decodable { var amount: Int, categoryId: String, note: String, date: String, rule: String?, due: String?, replaces: String? }
         struct Plan: Decodable { var rule: String, entry: Entry, after: Recurring, drop: [String] }
         struct Sample: Decodable { var backup: JSONValue, answers: [Answers] }
-        var amounts: [Amount], clean: [Clean], keys: [Keys], days: [Day], names: [Name], sets: [Sample]
+        var amounts: [Amount], clean: [Clean], keys: [Keys], days: [Day], names: [Name], splits: [Sharing], shorts: [Short], cloud: Cloud, pin: Lock, sets: [Sample]
     }
     static let fixture: Fixture = {
         let url = Bundle(for: ParityTests.self).url(forResource: "parity", withExtension: "json")!
@@ -82,6 +93,12 @@ final class ParityTests: XCTestCase {
                     let after = Bills.plan(moved, old: p.entry, ruleId: p.paid.id, entries: entries + [p.entry], rules: [p.paid])
                     XCTAssertEqual(after.entry, p.movedEntry, at); XCTAssertEqual(after.rules, [p.movedRule], at)
                 }
+                let tabs = Friends.tabs(entries, data.flows), debts = { (l: [Friends.Debt]) in l.map { "\($0.entry.id) \($0.amount) \($0.left)" } }
+                XCTAssertEqual(tabs.keys.sorted().map { id in let t = tabs[id]!; return Fixture.Friend(id: id, net: t.net, theirs: debts(t.theirs), yours: debts(t.yours), paid: t.paid.map(\.id)) }, a.friends, at)
+                let here = costs.within(month), changes = { (m: MonthKey) in Insights.changes(costs, m, today: a.today).map { "\($0.categoryId) \($0.now) \($0.before)" } }
+                XCTAssertEqual(Insights.byCategory(here).map { "\($0.categoryId) \($0.amount)" }, a.graphs.categories, at); XCTAssertEqual(Insights.slices(here, most: 4).map { "\($0.categoryId ?? "null") \($0.amount)" }, a.graphs.slices, at)
+                XCTAssertEqual(Insights.monthly(costs, last: month).map { "\($0.month) \($0.amount)" }, a.graphs.months, at); XCTAssertEqual(Insights.byMode(here).map { "\($0.mode?.rawValue ?? "null") \($0.amount)" }, a.graphs.ways, at)
+                XCTAssertEqual(Budget.daily(costs, month), a.graphs.days, at); XCTAssertEqual(changes(month), a.graphs.changes, at); XCTAssertEqual(changes(Dates.shift(month, -1)), a.graphs.old, at)
                 var whole = data; whole.entries = entries; whole.recurring = rules
                 check(whole, a, at)
             }
@@ -125,6 +142,35 @@ final class ParityTests: XCTestCase {
             XCTAssertEqual(bare(web?["accounts"]), bare(mine?["accounts"])); XCTAssertEqual(bare(web?["flows"]), bare(mine?["flows"])); XCTAssertEqual(bare(web?["recurring"]), bare(mine?["recurring"]))
         }
     }
+    func testSplits() {
+        for s in f.splits {
+            let shares = Friends.shares(s.amount, s.split.mine)
+            XCTAssertEqual(shares, s.shares, "\(s.amount) \(s.split)")
+            if let shares, let back = s.back { XCTAssertEqual(Friends.split(s.amount, shares), back.mine) }
+        }
+        for s in f.shorts { XCTAssertEqual(Insights.short(s.paise), s.text) }
+    }
+    /// One recovery code has to work in both apps.
+    func testCloudBackupMatchesTheWebApp() throws {
+        let c = f.cloud, keys = Vault.keys(c.code)
+        XCTAssertEqual(Vault.show(c.code), c.shown); for t in c.typed { XCTAssertEqual(Vault.read(t.text), t.code, t.text) }
+        XCTAssertEqual(keys.vault, c.vault); XCTAssertEqual(keys.token, c.token)
+        let opened = try Vault.unseal(c.sealed, keys)
+        XCTAssertEqual(String(decoding: opened, as: UTF8.self).utf16.count, c.length); XCTAssertEqual(try Backup.read(opened), try Backup.read(JSONEncoder().encode(f.sets[0].backup)))
+        for p in c.plans { let plan = CloudPlan(code: c.code, every: p.every, since: p.since, last: p.last); XCTAssertEqual([plan.isDue("2026-12-25"), plan.isLate("2026-12-25"), plan.isOld("2026-12-25")], [p.due, p.late, p.old], "\(p)") }
+        // Our own, there and back. Printed for the web app's code to open.
+        let mine = try Vault.seal(Data("Kharchly ₹ दूध".utf8), keys); print("SEEN sealed \(c.code) \(mine)")
+        XCTAssertEqual(try Vault.unseal(mine, keys), Data("Kharchly ₹ दूध".utf8)); XCTAssertNotEqual(mine, try Vault.seal(Data("Kharchly ₹ दूध".utf8), keys))
+        XCTAssertThrowsError(try Vault.unseal(mine, Vault.keys(Vault.newCode()))); XCTAssertThrowsError(try Vault.unseal("k2." + mine.dropFirst(3), keys)); XCTAssertThrowsError(try Vault.unseal("", keys))
+        for i in [3, 25, mine.count - 6] { var bad = Array(mine); bad[i] = bad[i] == "A" ? "B" : "A"; XCTAssertThrowsError(try Vault.unseal(String(bad), keys), "letter \(i) changed") }
+        for _ in 0..<50 { let code = Vault.newCode(); XCTAssertEqual(code.count, 28); XCTAssertEqual(Vault.read(Vault.show(code).lowercased()), code) }
+        for size in [0, 1, 70_000] { let d = Data((0..<size).map { UInt8($0 * 7 & 0xFF) }); XCTAssertEqual(try Gzip.unpack(Gzip.pack(d)), d) }
+    }
+    func testThePinMatchesTheWebApp() {
+        let kept = PinHash(salt: f.pin.salt, hash: f.pin.hash, rounds: f.pin.rounds)
+        XCTAssertTrue(Pin.matches(f.pin.pin, kept)); XCTAssertFalse(Pin.matches("4820", kept)); XCTAssertEqual((0..<9).map(Pin.wait(after:)), f.pin.waits)
+        let mine = Pin.make("0007"); XCTAssertTrue(Pin.matches("0007", mine)); XCTAssertFalse(Pin.matches("7", mine)); XCTAssertNotEqual(mine.salt, Pin.make("0007").salt)
+    }
     func testBadBackupsAreTurnedAway() throws {
         func fails(_ text: String, _ words: String, line: UInt = #line) { XCTAssertThrowsError(try Backup.read(Data(text.utf8)), line: line) { XCTAssertTrue($0.localizedDescription.contains(words), $0.localizedDescription, line: line) } }
         fails("hello", "isn't a Kharchly backup"); fails(#"{"app":"other","version":4}"#, "isn't a Kharchly backup"); fails(#"{"app":"kharchly","version":99,"data":{}}"#, "newer version"); fails(#"{"app":"kharchly","version":4,"data":{}}"#, "damaged")
@@ -137,5 +183,5 @@ final class ParityTests: XCTestCase {
         }
     }
     func testEveryIconExists() { for (name, symbol) in Look.symbols { XCTAssertNotNil(UIImage(systemName: symbol), "\(name): \(symbol)") }
-        for symbol in ["house", "clock", "calendar", "wallet.bifold", "plus", "gearshape", "building.columns", "banknote", "creditcard", "arrow.down", "arrow.up", "arrow.left.arrow.right", "equal", "equal.circle", "pencil", "minus.circle", "ellipsis", "bell", "checkmark.circle"] { XCTAssertNotNil(UIImage(systemName: symbol), symbol) } }
+        for symbol in ["house", "clock", "calendar", "wallet.bifold", "plus", "gearshape", "building.columns", "banknote", "creditcard", "arrow.down", "arrow.up", "arrow.left.arrow.right", "equal", "equal.circle", "pencil", "minus.circle", "ellipsis", "bell", "checkmark.circle", "icloud.and.arrow.up", "exclamationmark.icloud", "lock", "key", "faceid", "touchid", "delete.left", "doc.on.doc", "chart.pie", "minus"] { XCTAssertNotNil(UIImage(systemName: symbol), symbol) } }
 }

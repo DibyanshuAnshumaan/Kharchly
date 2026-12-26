@@ -16,6 +16,7 @@ struct SettingsView: View {
                 Button { budgeting = true } label: { LabeledContent("Monthly budget", value: budget.map(Money.inr) ?? "Not set") }.foregroundStyle(.primary)
                 Toggle(isOn: setting(\.holdBills)) { Text("Hold back upcoming bills"); Text("Bills still due this month don't count as safe to spend") }
             }
+            Section { NavigationLink { CategoriesView() } label: { LabeledContent("Categories and limits", value: "\(store.data.activeCategories.count)") } }
             Section("Quick Add") {
                 Toggle("Open with Quick Add", isOn: setting(\.openToAdd))
                 Toggle("Suggest past expenses", isOn: setting(\.remember))
@@ -25,10 +26,15 @@ struct SettingsView: View {
                 Picker("Appearance", selection: setting(\.theme)) { Text("Automatic").tag("system"); Text("Light").tag("light"); Text("Dark").tag("dark") }.pickerStyle(.segmented).labelsHidden()
             }
             Section {
+                NavigationLink { LockSettings() } label: { LabeledContent("App Lock", value: store.data.settings.lock.map { [$0.face ? Gate.name ?? "Face ID" : nil, $0.pin == nil ? nil : "PIN"].compactMap { $0 }.joined(separator: ", ") } ?? "Off") }
+                NavigationLink { CloudView() } label: { LabeledContent("Cloud Backup", value: store.data.settings.cloud == nil ? "Off" : "On") }
+            } header: { Text("Safety") }
+            Section {
                 Button("Export Backup", systemImage: "square.and.arrow.up") { do { backup = BackupFile(data: try Backup.make(store.data)) } catch { store.failure = "Couldn't make the backup. \(error.localizedDescription)" } }
                 Button("Import Backup", systemImage: "square.and.arrow.down") { importing = true }
-            } header: { Text("Your data") } footer: { Text("Your data lives only on this iPhone, and deleting the app deletes it. Backups open in the web app too. They aren't encrypted, so keep them somewhere private.") }
-            Section { Text("This is an early version. Friends, insights, goals, editing categories, App Lock and Cloud Backup are still to come. What a backup holds for them is kept.").font(.footnote).foregroundStyle(Look.second) } footer: {
+                NavigationLink("How Your Data Is Handled") { PrivacyView() }
+            } header: { Text("Your data") } footer: { Text("Your data lives on this iPhone, and deleting the app deletes it. These files open in the web app too. They aren't encrypted, so keep them somewhere private.") }
+            Section {} footer: {
                 Text("Kharchly \(version) made with Love and Claude").frame(maxWidth: .infinity).padding(.top, 10)
             }
             }

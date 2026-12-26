@@ -5,13 +5,26 @@ enum Backup {
     static let version = 4
     struct Problem: LocalizedError { var text: String; var errorDescription: String? { text } }
     private struct Header: Decodable { var app: String?, version: Int? }
-    private struct File: Codable { var app: String, version: Int, exportedAt: String, data: AppData }
+    private struct File: Codable { var app: String, version: Int, exportedAt: String, every: Int? = nil, data: AppData }
     private struct Body: Decodable { var data: AppData }
 
     static func make(_ data: AppData, now: Date = Date()) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         return try encoder.encode(File(app: "kharchly", version: version, exportedAt: ISO8601DateFormatter().string(from: now), data: shared(data)))
+    }
+    /// The same for Cloud Backup, along with how often it runs, so a new phone carries on the same way.
+    static func forCloud(_ data: AppData, every: Int, now: Date = Date()) throws -> Data {
+        try JSONEncoder().encode(File(app: "kharchly", version: version, exportedAt: ISO8601DateFormatter().string(from: now), every: every, data: shared(data)))
+    }
+    /// How often the phone that made a cloud backup sent one.
+    static func every(_ file: Data) -> Int? { struct Rhythm: Decodable { var every: Int? }; return (try? JSONDecoder().decode(Rhythm.self, from: file))?.every.flatMap { [1, 7, 14].contains($0) ? $0 : nil } }
+    /// Changes whenever something worth backing up again for has. Leaves out what the app remembers by itself.
+    static func fingerprint(_ data: AppData) -> String {
+        var d = shared(data)
+        for key in ["lastBackupAt", "lastMode", "lastAccount"] { d.settings[key] = nil }
+        let encoder = JSONEncoder(); encoder.outputFormatting = .sortedKeys
+        return (try? encoder.encode(d)).map(Vault.fingerprint) ?? ""
     }
     /// The lock, the recovery code, and what suits only one phone stay out of every backup.
     private static func shared(_ data: AppData) -> AppData {
@@ -51,7 +64,7 @@ enum Backup {
         func money(_ n: Paise, _ what: String) throws { guard n > 0, n <= 1_000_000_000_000 else { throw damaged(what) } }
         func unique(_ ids: [String], _ what: String) throws { guard Set(ids).count == ids.count, !ids.contains("") else { throw damaged(what) } }
         try unique(d.categories.map(\.id), "categories"); try unique(d.accounts.map(\.id), "accounts"); try unique(d.entries.map(\.id), "expenses")
-        try unique(d.recurring.map(\.id), "recurring expenses"); try unique(d.flows.map(\.id), "money in"); try unique(d.people.map(\.id), "friends")
+        try unique(d.recurring.map(\.id), "recurring expenses"); try unique(d.flows.map(\.id), "money in"); try unique(d.people.map(\.id), "friends"); try unique(d.goals.map(\.id), "goals")
         for b in d.settings.budgets + d.categories.flatMap(\.limits) { guard Dates.isDate("\(b.from)-01"), abs(b.amount) <= 1_000_000_000_000 else { throw damaged("budget") } }
         func opening(_ o: Opening, _ what: String) throws { try day(o.date, what); guard Dates.isTime(o.time), abs(o.amount) <= 1_000_000_000_000 else { throw damaged(what) } }
         for (i, a) in d.accounts.enumerated() {
@@ -71,6 +84,7 @@ enum Backup {
             try money(r.amount, what); try day(r.start, what); if let p = r.processedThrough { try day(p, what) }
             guard (1...3650).contains(r.rhythm.every) else { throw damaged(what) }
         }
+        for (i, g) in d.goals.enumerated() { try money(g.target, "goal \(i + 1)"); for m in g.moves { try day(m.date, "goal \(i + 1)"); guard abs(m.amount) <= 1_000_000_000_000 else { throw damaged("goal \(i + 1)") } } }
         for (i, f) in d.flows.enumerated() {
             let what = "money in \(i + 1)"
             try money(f.amount, what); try day(f.date, what)

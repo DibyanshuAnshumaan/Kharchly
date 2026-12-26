@@ -4,6 +4,8 @@ import SwiftUI
 struct KharchlyApp: App {
     @State private var store: Store
     @State private var router: Router
+    @State private var gate: Gate
+    @State private var keeper: CloudKeeper
     @Environment(\.scenePhase) private var phase
 
     init() {
@@ -16,21 +18,27 @@ struct KharchlyApp: App {
             if let backup = try? Backup.read(Data(contentsOf: URL(filePath: path))) { demo.restore(backup); demo.notice = nil }
             _store = State(initialValue: demo)
             let r = Router()
-            switch args.string(forKey: "screen") { case "history": r.tab = .history; case "settings": r.settings = true; case "bills": r.tab = .bills; case "money": r.tab = .money; case "card": r.tab = .money; r.places = ["c1"]; case "add": r.show(.expense(nil)); default: break }
+            switch args.string(forKey: "screen") { case "history": r.tab = .history; case "settings": r.page = .settings; case "insights": r.page = .insights; case "cloud": r.page = .cloud; case "bills": r.tab = .bills; case "money": r.tab = .money; case "card", "place": r.tab = .money; r.places = [args.string(forKey: "place") ?? "c1"]; case "goal": r.show(.goal(args.string(forKey: "place") ?? "")); case "category": r.show(.category(nil)); case "add": r.show(.expense(nil)); default: break }
             _router = State(initialValue: r)
+            _gate = State(initialValue: Gate(demo)); _keeper = State(initialValue: CloudKeeper(demo))
             Notifier.shared.start(demo, r)
             return
         }
         #endif
         let store = Store(), router = Router()
         _store = State(initialValue: store); _router = State(initialValue: router)
+        _gate = State(initialValue: Gate(store)); _keeper = State(initialValue: CloudKeeper(store))
         Notifier.shared.start(store, router) // before the app has finished opening, or a tapped reminder gets lost
     }
     var body: some Scene {
         WindowGroup {
-            RootView().environment(store).environment(router).tint(Look.accent)
-                .onAppear { store.open(); if store.status == .ready, store.data.settings.onboarded, store.data.settings.openToAdd, router.panel == nil, router.tab == .home { router.show(.expense(nil)) } }
-                .onChange(of: phase) { if phase == .active { store.refresh() } }
+            RootView().environment(store).environment(router).environment(gate).environment(keeper).tint(Look.accent)
+                .onAppear { store.open(); gate.opened(); if store.status == .ready, store.data.settings.onboarded, store.data.settings.openToAdd, router.panel == nil, router.tab == .home { router.show(.expense(nil)) } }
+                .onChange(of: phase) {
+                    gate.changed(to: phase)
+                    if phase == .active { store.refresh() }
+                    if phase != .inactive { Task { await keeper.auto() } }
+                }
                 .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in store.refresh() }
         }
     }
@@ -43,7 +51,10 @@ struct Panel: Identifiable {
         case expense(Entry?)
         /// Logging the payment for a bill, the bill itself, and its form.
         case pay(Recurring), bill(String), billForm(Recurring?)
-        case account(Account?, AccountKind), flow(Flow?, from: String?, to: String?)
+        case account(Account?, AccountKind), flow(Flow?, from: String?, to: String?, friend: String? = nil)
+        /// A new expense with a friend: one you paid and share, or one they paid for you.
+        case shared(String, theyPaid: Bool), person(Person?)
+        case goal(String), goalForm(Goal?), category(Category?)
     }
     let id = UUID(); var what: What
 }
@@ -54,9 +65,10 @@ final class Router {
     var tab = Page.home
     var panel: Panel?
     func show(_ what: Panel.What) { panel = Panel(what: what) }
-    /// Whether Settings is open, on top of Home.
-    var settings = false
-    /// The account open in Money.
+    /// What is open on top of Home.
+    enum Over: String, Hashable, Identifiable { case settings, insights, cloud; var id: String { rawValue } }
+    var page: Over?
+    /// What is open in Money: an account, or "friend:" and a friend.
     var places: [String] = []
     /// What History shows.
     var month: MonthKey?

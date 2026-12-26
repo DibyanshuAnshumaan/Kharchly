@@ -7,6 +7,8 @@ struct ExpenseView: View {
     var entry: Entry?
     /// The bill this is the payment for.
     var bill: Recurring?
+    /// A friend to start with, who shares this or paid for it.
+    var friend: String?, theyPaid = false
 
     @State private var raw = ""
     @State private var fresh = false
@@ -21,16 +23,21 @@ struct ExpenseView: View {
     @State private var question: Question?
     /// An old expense that no longer pays its bill.
     @State private var unlinked = false
+    @State private var split = Friends.Split()
+    @State private var paidBy: String?
+    /// Friends typed in while splitting, who aren't saved yet.
+    @State private var added: [Person] = []
+    @State private var splitting = false
     @FocusState private var typing: Bool
 
     private var amount: Paise { Money.paise(raw) }
     private var when: Date { picked ?? entry.map { Dates.moment($0.date, $0.time) } ?? opened }
-    /// A friend's share can't be more than the whole.
-    private var tooSmall: Bool { amount < (entry?.shares.reduce(0) { $0 + $1.amount } ?? 0) }
+    /// What each friend owes. Nothing when the split doesn't fit the amount.
+    private var shares: [Share]? { paidBy != nil || split.people.isEmpty ? [] : Friends.shares(amount, split) }
 
     var body: some View {
         let known = Set(store.data.activeCategories.map(\.id))
-        let memories = entry == nil && bill == nil && store.data.settings.remember ? Memory.recall(store.data.entries, typed: note, date: store.today, time: Dates.clock(when), usable: { known.contains($0.categoryId) }) : []
+        let memories = entry == nil && bill == nil && paidBy == nil && split.people.isEmpty && store.data.settings.remember ? Memory.recall(store.data.entries, typed: note, date: store.today, time: Dates.clock(when), usable: { known.contains($0.categoryId) }) : []
         let exact = memories.first { !note.isEmpty && $0.key == Memory.words(note) }
         let chosen = category.isEmpty ? exact?.categoryId ?? "" : category
         NavigationStack {
@@ -45,7 +52,7 @@ struct ExpenseView: View {
                 CategoryPicker(chosen: chosen, keep: entry?.categoryId) { category = $0 }
                 pills
                 if !typing { Keypad(raw: $raw, fresh: $fresh, height: 60) }
-                MainButton(title: label(chosen)) { save(chosen) }.disabled(amount == 0 || chosen.isEmpty || tooSmall)
+                MainButton(title: label(chosen)) { save(chosen) }.disabled(amount == 0 || chosen.isEmpty || shares == nil)
             }
             .padding(.horizontal, 20).padding(.bottom, 10)
             .background(Look.page)
@@ -56,6 +63,7 @@ struct ExpenseView: View {
             }
         }
         .onAppear(perform: fill)
+        .sheet(isPresented: $splitting) { SplitSheet(amount: amount, split: $split, paidBy: $paidBy, added: $added) }
         .alert("Is this for \(question?.match.rule.name ?? "a bill")?", isPresented: .init(get: { question != nil }, set: { if !$0 { question = nil } }), presenting: question) { q in
             Button("Yes, Mark It Paid") { finish(q.entry, bill: q.match.rule.id, quick: q.quick) }
             Button("No, It's Something Else") { finish(q.entry, quick: q.quick) }
@@ -76,17 +84,20 @@ struct ExpenseView: View {
         guard !ready else { return }
         ready = true
         if let entry {
-            raw = Money.raw(entry.amount); fresh = true; note = entry.note; category = entry.categoryId; mode = entry.mode; account = entry.accountId
+            raw = Money.raw(entry.amount); fresh = true; note = entry.note; category = entry.categoryId; mode = entry.mode; account = entry.accountId; split = Friends.split(entry.amount, entry.shares); paidBy = entry.paidBy
         } else if let bill {
             raw = Money.raw(bill.amount); fresh = true; note = bill.name; category = bill.categoryId; mode = bill.mode; account = bill.accountId
-        } else { mode = store.data.settings.lastMode; account = store.data.usualAccount(mode) }
+        } else {
+            mode = store.data.settings.lastMode; account = store.data.usualAccount(mode)
+            if let friend { if theyPaid { paidBy = friend } else { split.people = [.init(id: friend, fixed: nil)] } }
+        }
     }
-    private func label(_ category: String) -> String { amount == 0 ? "Enter an amount" : category.isEmpty ? "Choose a category" : tooSmall ? "Less than what friends owe" : "Save \(Money.inr(amount))" }
+    private func label(_ category: String) -> String { amount == 0 ? (paidBy == nil ? "Enter an amount" : "Enter your share") : category.isEmpty ? "Choose a category" : shares == nil ? "Check the split" : "Save \(Money.inr(amount))" }
 
     private func save(_ category: String) {
-        guard amount > 0, !category.isEmpty, !tooSmall else { return }
+        guard amount > 0, !category.isEmpty, let shares else { return }
         var e = entry ?? Entry(id: Store.newId(), amount: 0, categoryId: "", note: "", mode: .upi, date: store.today, createdAt: Store.stamp(), time: Dates.clock())
-        e.amount = amount; e.categoryId = category; e.note = note.trimmingCharacters(in: .whitespacesAndNewlines); e.mode = mode; e.accountId = mode == .cash ? nil : account
+        e.amount = amount; e.categoryId = category; e.note = note.trimmingCharacters(in: .whitespacesAndNewlines); e.mode = mode; e.accountId = mode == .cash ? nil : account; e.shares = shares; e.paidBy = paidBy
         if let picked { e.date = Dates.today(picked); e.time = Dates.clock(picked) }
         if entry == nil && bill == nil { check(e, quick: false) } else { finish(e, bill: bill?.id ?? (unlinked ? nil : entry?.link?.ruleId), quick: false) }
     }
@@ -101,7 +112,7 @@ struct ExpenseView: View {
     private func check(_ e: Entry, quick: Bool) {
         if let match = Bills.suggest(amount: e.amount, categoryId: e.categoryId, note: e.note, date: e.date, entries: store.data.entries, rules: store.data.recurring) { question = Question(match: match, entry: e, quick: quick) } else { finish(e, quick: quick) }
     }
-    private func finish(_ e: Entry, bill: String? = nil, quick: Bool) { store.save(e, replacing: entry, bill: bill, quick: quick); dismiss() }
+    private func finish(_ e: Entry, bill: String? = nil, quick: Bool) { store.save(e, replacing: entry, bill: bill, quick: quick, friends: added); dismiss() }
 
     private func suggestions(_ list: [Memory]) -> some View {
         ScrollView(.horizontal) {
@@ -120,10 +131,22 @@ struct ExpenseView: View {
         .scrollIndicators(.hidden).scrollClipDisabled().fixedSize(horizontal: false, vertical: true)
     }
     private var pills: some View {
-        HStack(spacing: 8) {
-            WhenPill(when: when, hasTime: hasTime, picked: $picked)
-            if entry?.paidBy == nil { PayPill(mode: $mode, account: $account) }
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                WhenPill(when: when, hasTime: hasTime, picked: $picked)
+                if paidBy == nil { PayPill(mode: $mode, account: $account) }
+                Button { splitting = true } label: { Text(splitText).foregroundStyle(paidBy == nil && split.people.isEmpty ? AnyShapeStyle(Look.second) : AnyShapeStyle(.primary)).modifier(Pill()) }.buttonStyle(.plain)
+            }
         }
+        .scrollIndicators(.hidden).scrollClipDisabled().defaultScrollAnchor(.center, for: .alignment).fixedSize(horizontal: false, vertical: true)
+    }
+    private func name(_ id: String) -> String { (store.data.people + added).first { $0.id == id }?.name ?? "A friend" }
+    private var splitText: String {
+        if let paidBy { return "\(name(paidBy)) paid" }
+        let people = split.people
+        guard let first = people.first else { return "Split" }
+        guard amount > 0, let shares else { return "Split with \(people.count == 1 ? name(first.id) : "\(people.count)")" }
+        return "\(people.count == 1 ? "\(name(first.id)) owes" : "\(people.count) friends owe") \(Money.inr(shares.reduce(0) { $0 + $1.amount }))"
     }
     /// Expenses added by a bill have a day and no time, until the person picks one.
     private var hasTime: Bool { entry == nil || entry?.time != nil || picked != nil }

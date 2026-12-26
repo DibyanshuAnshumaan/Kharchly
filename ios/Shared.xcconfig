@@ -1,6 +1,9 @@
 // The version shown in Settings.
-MARKETING_VERSION = 0.2.1
-CURRENT_PROJECT_VERSION = 4
+MARKETING_VERSION = 0.3.0
+CURRENT_PROJECT_VERSION = 5
+
+// Shown the first time Face ID is used.
+INFOPLIST_KEY_NSFaceIDUsageDescription = Opens Kharchly when App Lock is on.
 
 // Your own signing team, kept in a file that is never uploaded, so updates don't undo it.
 #include? "Team.xcconfig"
