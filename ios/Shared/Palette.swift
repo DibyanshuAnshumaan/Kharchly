@@ -15,7 +15,8 @@ enum Accent: String, CaseIterable, Identifiable {
 @Observable final class Tone {
     enum Hours: String { case auto, h24 = "24", h12 = "12" }
     static let shared = Tone()
-    var accent = Accent.indigo, hours = Hours.auto
+    var accent = Accent.indigo
+    var hours = Hours.auto
 }
 
 /// The web app's colours, and Apple's own symbols in place of its icons.
