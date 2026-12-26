@@ -31,6 +31,8 @@ import Foundation
     func balance(_ place: String) -> Paise? { if let b = balances[place] { return b }; let b = Balance.of(place, data); balances[place] = .some(b); return b }
     private var cards: [String: Cards.Status] = [:]
     func card(_ a: Account, today: ISODate) -> Cards.Status { let key = "\(a.id) \(today)"; if let s = cards[key] { return s }; let s = Cards.status(a, data, today: today); cards[key] = s; return s }
+    /// Past expenses by name, for Quick Add. Those in a category that is still in use.
+    private(set) lazy var past: [Memory.Past] = { let known = Set(data.activeCategories.map(\.id)); return Memory.past(data.entries) { known.contains($0.categoryId) } }()
     private var histories: [String: [Balance.Activity]] = [:]
     func activity(_ place: String) -> [Balance.Activity] { if let a = histories[place] { return a }; let a = Balance.activity(place, data); histories[place] = a; return a }
     /// What each expense can be found by, put together on the first search.

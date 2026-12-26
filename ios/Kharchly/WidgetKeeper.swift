@@ -41,7 +41,7 @@ import WidgetKit
         guard !taps.isEmpty || !undone.isEmpty else { return }
         var made: [Entry] = []
         for t in taps where !store.data.entries.contains(where: { $0.id == t.id }) {
-            guard Dates.isDate(t.date), Dates.isTime(t.time), let m = Memory.recall(store.data.entries, typed: t.usual.id, date: t.date, time: t.time).first(where: { $0.key == t.usual.id }) else { continue }
+            guard Dates.isDate(t.date), Dates.isTime(t.time), let m = Memory.recall(store.index.past, typed: t.usual.id, date: t.date, time: t.time).first(where: { $0.key == t.usual.id }) else { continue }
             let amount = t.usual.amount > 0 ? t.usual.amount : m.amount
             made.append(Entry(id: t.id, amount: amount, categoryId: m.categoryId, note: m.note, mode: m.mode, accountId: m.mode == .cash ? nil : store.data.accounts.contains { $0.id == m.accountId && !$0.archived } ? m.accountId : store.data.usualAccount(m.mode), date: t.date, createdAt: t.at, time: t.time))
         }
@@ -63,18 +63,19 @@ extension Glance {
         g.accent = s.accent.rawValue; g.hidden = s.lock != nil && !s.openWidgets
         let icons = Dictionary(d.categories.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         // What is usually bought at four times of the day. With amounts hidden they stay out of the widgets' file altogether.
-        let known = Set(d.activeCategories.map(\.id))
+        let known = Set(d.activeCategories.map(\.id)), past = Memory.past(d.entries) { known.contains($0.categoryId) }
         g.usual = times.map { time in
-            Memory.recall(d.entries, typed: "", date: today, time: time, usable: { known.contains($0.categoryId) }, most: 4).map { m in
+            Memory.recall(past, typed: "", date: today, time: time, most: 4).map { m in
                 let c = icons[m.categoryId] ?? .unknown
                 return Usual(id: m.key, note: m.note, amount: g.hidden ? 0 : m.amount, symbol: Look.symbol(c.icon), color: c.color)
             }
         }
         if g.hidden { return g }
+        let months = Set((0..<14).map { Dates.month(Dates.add(today, days: $0)) }), near = Dictionary(uniqueKeysWithValues: months.map { ($0, costs.within($0)) })
         g.days = (0..<14).map { n in
             let day = Dates.add(today, days: n), month = Dates.month(day), caught = Bills.catchUp(d.recurring, today: day, now: 0)
             // Bills that will have been added by themselves by then count as spent.
-            let changed = Dictionary(caught.rules.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }), here = costs.within(month) + caught.entries.within(month), all = d.recurring.map { changed[$0.id] ?? $0 }
+            let changed = Dictionary(caught.rules.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }), here = (near[month] ?? []) + caught.entries.within(month), all = d.recurring.map { changed[$0.id] ?? $0 }
             let budget = Budget.amount(s.budgets, in: month), safe = Budget.safe(budget: budget ?? 0, entries: here, rules: all, today: day, holdBills: s.holdBills)
             return Day(date: day, spent: safe.spent, held: safe.held, daysLeft: safe.daysLeft, budget: budget)
         }

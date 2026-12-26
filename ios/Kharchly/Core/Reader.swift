@@ -15,7 +15,80 @@ enum Reader {
         let ask = VNRecognizeTextRequest()
         ask.recognitionLevel = .accurate; ask.usesLanguageCorrection = false; ask.recognitionLanguages = ["en-US"]
         try? VNImageRequestHandler(cgImage: image).perform([ask])
-        return (ask.results ?? []).compactMap { r in r.topCandidates(1).first.map { let b = r.boundingBox; return Line(text: $0.string, x: b.minX, y: 1 - b.maxY, width: b.width, height: b.height) } }
+        var ink: Ink? // only made when there is an amount to look at
+        return (ask.results ?? []).compactMap { r in
+            guard let read = r.topCandidates(1).first else { return nil }
+            let b = r.boundingBox
+            return Line(text: mend(read) { if ink == nil { ink = Ink(image) }; return ink }, x: b.minX, y: 1 - b.maxY, width: b.width, height: b.height)
+        }
+    }
+    /// The reader doesn't know the rupee sign well: ₹15 can come back as 515 or 715. So the first mark of every number is looked at again,
+    /// and a digit that is really the sign becomes one.
+    private static func mend(_ read: VNRecognizedText, _ ink: () -> Ink?) -> String {
+        var text = read.string
+        let words = text.ranges(of: #/(?:^|(?<=\s))[^\s\d₹]?\d[\d,.]*(?=\s|$)/#).filter { text.distance(from: $0.lowerBound, to: $0.upperBound) > 1 }
+        for w in words.reversed() {
+            guard let box = (try? read.boundingBox(for: w))??.boundingBox, let ink = ink(), ink.startsWithRupee(box) else { continue }
+            text.replaceSubrange(w.lowerBound..<text.index(after: w.lowerBound), with: "₹")
+        }
+        return text
+    }
+    /// The picture in grey, to look at the shape of a mark.
+    final class Ink {
+        private let w: Int, h: Int, grey: [UInt8]
+        init?(_ image: CGImage) {
+            let w = image.width, h = image.height
+            var grey = [UInt8](repeating: 0, count: w * h)
+            let drawn = grey.withUnsafeMutableBytes { b -> Bool in
+                guard let c = CGContext(data: b.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+                c.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h)); return true
+            }
+            guard drawn else { return nil }
+            self.w = w; self.h = h; self.grey = grey
+        }
+        /// `box` is where a word is, counted from the bottom left as the reader does.
+        func startsWithRupee(_ box: CGRect) -> Bool {
+            let tall = box.height * Double(h), pad = Int(tall * 0.12) + 2
+            let x0 = max(0, Int(box.minX * Double(w)) - pad), x1 = min(w, Int(box.maxX * Double(w)) + pad), y0 = max(0, Int((1 - box.maxY) * Double(h)) - pad), y1 = min(h, Int((1 - box.minY) * Double(h)) + pad)
+            guard x1 - x0 > 8, y1 - y0 > 14 else { return false }
+            // Paper is what the edges mostly are. Ink is what is far from it.
+            var edge = [Int](repeating: 0, count: 256)
+            for x in x0..<x1 { edge[Int(grey[y0 * w + x])] += 1; edge[Int(grey[(y1 - 1) * w + x])] += 1 }
+            var seen = 0, paper = 0
+            for (v, n) in edge.enumerated() { seen += n; if seen >= x1 - x0 { paper = v; break } }
+            var most = 0
+            for y in y0..<y1 { for x in x0..<x1 { most = max(most, abs(Int(grey[y * w + x]) - paper)) } }
+            guard most >= 60 else { return false }
+            func dark(_ x: Int, _ y: Int) -> Bool { abs(Int(grey[y * w + x]) - paper) * 2 > most }
+            func column(_ x: Int) -> Bool { (y0..<y1).contains { dark(x, $0) } }
+            // The first mark, up to the first empty column. A sliver at the very edge belongs to the word before.
+            var from = x0
+            if column(from) { while from < x1, column(from) { from += 1 }; if from - x0 > pad { from = x0 } }
+            while from < x1, !column(from) { from += 1 }
+            var to = from
+            while to < x1, column(to) { to += 1 }
+            let rows = (y0..<y1).filter { y in (from..<to).contains { dark($0, y) } }
+            guard let top = rows.first, let bottom = rows.last, to - from >= 6, bottom - top >= 15 else { return false }
+            return Self.isRupee(rows: bottom - top + 1, columns: to - from) { dark(from + $1, top + $0) }
+        }
+        /// Two bars across the upper half that both begin at the left, and a leg that ends at the right. No digit has that.
+        /// The limits come from trying it on the sign and all ten digits in 85 cuts of different fonts, from 20 to 170 points.
+        static func isRupee(rows h: Int, columns w: Int, _ dark: (Int, Int) -> Bool) -> Bool {
+            let shape = Double(w) / Double(h)
+            guard shape > 0.3, shape < 1.1 else { return false }
+            let cover = (0..<h).map { y in Double((0..<w).reduce(0) { $0 + (dark(y, $1) ? 1 : 0) }) / Double(w) }
+            func place(_ part: Double) -> Int { Int((Double(h) * part).rounded()) }
+            func fullest(_ r: Range<Int>) -> Int { r.max { cover[$0] < cover[$1] || (cover[$0] == cover[$1] && $0 > $1) } ?? r.lowerBound }
+            let low = Int(Double(h) * 0.17), t = fullest(0..<max(1, place(0.14))), i = fullest(low..<max(low + 1, place(0.46))), first = cover[t], second = cover[i], weaker = min(first, second)
+            let between = i > t ? cover[t...i].min() ?? 1 : 1, side = max(1, Int((Double(w) * 0.2).rounded()))
+            func inked(_ y: Int, _ xs: Range<Int>) -> Double { Double(xs.reduce(0) { $0 + (dark(y, $1) ? 1 : 0) }) / Double(xs.count) }
+            let left = min(inked(t, 0..<side), inked(i, 0..<side)), rights = [inked(t, w - side..<w), inked(i, w - side..<w)]
+            if Double(i) <= 0.37 * Double(h), weaker >= 0.85, min(left, rights.min()!) >= 0.7, between <= 0.6 * weaker { return true }
+            var sum = 0.0, count = 0.0
+            for y in (h - max(1, place(0.1)))..<h { for x in 0..<w where dark(y, x) { sum += Double(x) + 0.5; count += 1 } }
+            let lean = count > 0 ? sum / count / Double(w) : 0, below = cover[Int(Double(h) * 0.64)...].max() ?? 1
+            return weaker >= 0.6 && between <= 0.75 * weaker && left >= 0.5 && rights.max()! >= 0.5 && below < 0.66 && lean >= 0.52
+        }
     }
     static func read(_ image: CGImage, today: ISODate) -> Found { read(lines(image), today: today) }
 

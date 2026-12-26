@@ -45,12 +45,12 @@ final class ReceiptTests: XCTestCase {
         var wrong = 0, missed = 0, all = 0
         for dark in [false, true] {
             for (n, text) in ["₹5", "₹15", "₹40", "₹99", "₹120", "₹250", "₹500", "₹750", "₹999", "₹1,250", "₹2,000", "₹12,499", "₹1,02,350", "₹45.50", "₹1,250.75"].enumerated() {
-                let size = CGSize(width: 1206, height: 2622), font = UIFont.systemFont(ofSize: n % 2 == 0 ? 170 : 130, weight: n % 3 == 0 ? .regular : .semibold)
+                let size = CGSize(width: 1206, height: 2622), big: CGFloat = n % 2 == 0 ? 170 : 120, font = [UIFont.systemFont(ofSize: big), .systemFont(ofSize: big, weight: .semibold), UIFont(name: "HelveticaNeue", size: big)!, UIFont(name: "AvenirNext-Medium", size: big)!, .systemFont(ofSize: big, weight: .bold)][(n + (dark ? 2 : 0)) % 5]
                 let format = UIGraphicsImageRendererFormat(); format.scale = 1
                 let shot = UIGraphicsImageRenderer(size: size, format: format).image { c in
                     (dark ? UIColor(white: 0.07, alpha: 1) : .white).setFill(); c.fill(CGRect(origin: .zero, size: size))
                     func put(_ s: String, _ y: CGFloat, _ f: UIFont) { let a: [NSAttributedString.Key: Any] = [.font: f, .foregroundColor: dark ? UIColor.white : UIColor.black], w = (s as NSString).size(withAttributes: a).width; (s as NSString).draw(at: CGPoint(x: (size.width - w) / 2, y: y), withAttributes: a) }
-                    put("2:09", 40, .systemFont(ofSize: 48)); put("To Sharma Stores", 420, .systemFont(ofSize: 60)); put(text, 640, font); put("Completed", 1000, .systemFont(ofSize: 44)); put("27 Dec 2026, 2:05 pm", 1090, .systemFont(ofSize: 44)); put("UPI transaction ID", 1500, .systemFont(ofSize: 40)); put("636012345678", 1560, .systemFont(ofSize: 40))
+                    put("2:09", 40, .systemFont(ofSize: 48)); put("To Sharma Stores", 420, .systemFont(ofSize: 60)); put(text, 640, font); put("Completed", 1000, .systemFont(ofSize: 44)); put("27 Dec 2026, 2:05 pm", 1090, .systemFont(ofSize: 44)); put("UPI transaction ID", 1500, .systemFont(ofSize: 40)); put("636012345678", 1560, .systemFont(ofSize: 40)); if n % 4 == 1 { put("Debited \(text)", 1700, .systemFont(ofSize: 40)) }
                 }.cgImage!
                 let f = Reader.read(shot, today: "2026-12-27"), want = Money.paise(Money.clean(text)); all += 1
                 if f.amount == nil { missed += 1 } else if f.amount != want { wrong += 1 }

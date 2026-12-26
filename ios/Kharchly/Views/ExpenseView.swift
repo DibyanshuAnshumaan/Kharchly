@@ -141,8 +141,7 @@ struct ExpenseView: View {
 
     private func remember() {
         guard entry == nil, bill == nil, store.data.settings.remember else { return }
-        let known = Set(store.data.activeCategories.map(\.id))
-        remembered = Memory.recall(store.data.entries, typed: note, date: store.today, time: Dates.clock(when), usable: { known.contains($0.categoryId) })
+        remembered = Memory.recall(store.index.past, typed: note, date: store.today, time: Dates.clock(when))
     }
     private func fill() {
         guard !ready else { return }
