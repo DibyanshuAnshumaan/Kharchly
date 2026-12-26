@@ -63,7 +63,7 @@ extension Account {
         order = try c.decode(Int.self, forKey: .order); archived = try c.decodeIfPresent(Bool.self, forKey: .archived) ?? false
         opening = try c.decodeIfPresent(Opening.self, forKey: .opening); card = try c.decodeIfPresent(CardInfo.self, forKey: .card)
         func day(_ n: Int?) -> Int? { n.flatMap { (1...31).contains($0) ? $0 : nil } }
-        if let given = card { card = CardInfo(limit: given.limit, statementDay: day(given.statementDay), dueDay: day(given.dueDay)) }
+        if var given = card { given.statementDay = day(given.statementDay); given.dueDay = day(given.dueDay); card = given }
     }
 }
 

@@ -129,11 +129,9 @@ final class StoreTests: XCTestCase {
         let notes = ["Chai", "Metro", "Lunch", "Auto-rickshaw", "Phone recharge", "Groceries", "Samosa", "Café"]
         let many = (0..<3000).map { i in Entry(id: "e\(i)", amount: 1000 + i % 90, categoryId: "food", note: notes[i % 8], mode: .upi, date: Dates.add("2026-12-25", days: -(i / 6)), createdAt: i, time: "\(10 + i % 13):\(10 + i % 50)") }
         func took(_ what: String, _ work: () -> Void) { let t = CFAbsoluteTimeGetCurrent(); work(); print("SEEN speed: \(what) \(((CFAbsoluteTimeGetCurrent() - t) * 100_000).rounded() / 100) ms") }
-        took("looking up past expenses among 3000 (was once per digit)") { _ = Memory.recall(many, typed: "", date: "2026-12-25", time: "17:00") }
-        took("300 times written out, before") { for e in many.prefix(300) { _ = Dates.moment(e.date, e.time).formatted(date: .omitted, time: .shortened) } }
-        took("300 times written out, now") { for e in many.prefix(300) { _ = Clock.text(e.time!) } }
-        took("3000 dates read, before") { for e in many { let p = e.date.split(separator: "-").map { Int($0) ?? 0 }; _ = p.count } }
-        took("3000 dates read, now") { for e in many { _ = Dates.parts(e.date) } }
+        took("looking up past expenses among 3000") { _ = Memory.recall(many, typed: "", date: "2026-12-25", time: "17:00") }
+        took("300 times written out") { for e in many.prefix(300) { _ = Clock.text(e.time!) } }
+        took("3000 dates read") { for e in many { _ = Dates.parts(e.date) } }
         took("a month for Insights") { _ = Insights.changes(many, "2026-12", today: "2026-12-25"); _ = Insights.monthly(many, last: "2026-12") }
     }
     func testTheNextExpenseStartsLikeTheLast() {

@@ -27,7 +27,7 @@ jobs:
         if: ${{ success() }}
         run: |
           set -o pipefail
-          xcodebuild build -project Kharchly.xcodeproj -scheme Kharchly -configuration Release -destination "id=$ID" -derivedDataPath build-release CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|warning: .*Kharchly|BUILD"
+          xcodebuild test -project Kharchly.xcodeproj -scheme Kharchly -configuration Release -destination "id=$ID" -derivedDataPath build-release -only-testing:KharchlyTests ENABLE_TESTABILITY=YES CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|warning: .*Kharchly|Test Case.*failed|Executed|TEST|SEEN speed"
       - name: Pictures
         if: ${{ success() && !contains(github.event.head_commit.message, 'Only:') }}
         run: |
