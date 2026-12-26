@@ -26,7 +26,7 @@ enum Reader {
     /// and a digit that is really the sign becomes one.
     private static func mend(_ read: VNRecognizedText, _ ink: () -> Ink?) -> String {
         var text = read.string
-        let words = text.ranges(of: #/(?:^|(?<=\s))[^\s\d₹]?\d[\d,.]*(?=\s|$)/#).filter { text.distance(from: $0.lowerBound, to: $0.upperBound) > 1 }
+        let words = text.ranges(of: #/\S+/#).filter { text[$0].count > 1 && text[$0].wholeMatch(of: #/[^\d₹]?\d[\d,.]*/#) != nil }
         for w in words.reversed() {
             guard let box = (try? read.boundingBox(for: w))??.boundingBox, let ink = ink(), ink.startsWithRupee(box) else { continue }
             text.replaceSubrange(w.lowerBound..<text.index(after: w.lowerBound), with: "₹")

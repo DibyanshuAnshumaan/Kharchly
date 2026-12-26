@@ -111,7 +111,7 @@ enum Bills {
         let mine = "bill:\(rule.id):"
         guard let added = entries.filter({ $0.id.hasPrefix(mine) }).min(by: { abs(Dates.gap($0.date, day)) < abs(Dates.gap($1.date, day)) }) else { return Target(due: due) }
         let gap = abs(Dates.gap(added.date, day))
-        return gap <= reach(rule) && gap <= abs(Dates.gap(day, due)) ? Target(due: day(of: added), replaces: added) : Target(due: due)
+        return gap <= reach(rule) && gap <= abs(Dates.gap(day, due)) ? Target(due: Self.day(of: added), replaces: added) : Target(due: due)
     }
     struct Plan { var entry: Entry, rules: [Recurring], drop: [String] }
     /// Works out everything that changes when an expense is saved, with or without a bill linked to it.
