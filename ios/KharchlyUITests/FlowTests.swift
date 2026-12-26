@@ -109,7 +109,8 @@ final class FlowTests: XCTestCase {
         top("New Bill", "Save").tap(); XCTAssertTrue(app.navigationBars["New Bill"].waitForNonExistence(timeout: 5), "the form closes")
         try says("Gym")
         // an expense with its name is asked about
-        tab("Add expense").tap(); try shown(app.navigationBars["New Expense"], "Quick Add")
+        if !tab("Add expense").exists { write("small bar"); app.swipeDown(); app.swipeDown() }
+        try shown(tab("Add expense"), "+"); tab("Add expense").tap(); try shown(app.navigationBars["New Expense"], "Quick Add")
         for k in ["1", "9", "9"] { app.buttons[k].tap() }
         app.scrollViews.buttons["Bills"].tap(); let note = app.textFields["Note"]; note.tap(); note.typeText("Phone recharge\n"); app.buttons["Save ₹199"].tap()
         try shown(app.alerts["Is this for Phone recharge?"], "the question"); app.alerts.buttons["Yes, Mark It Paid"].tap()
