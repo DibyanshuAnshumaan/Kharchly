@@ -11,8 +11,12 @@ enum Dates {
 
     static func make(_ y: Int, _ m: Int, _ d: Int) -> ISODate { "\(pad(y, 4))-\(pad(m, 2))-\(pad(d, 2))" }
     static func parts(_ date: String) -> (y: Int, m: Int, d: Int) {
-        let p = date.split(separator: "-").map { Int($0) ?? 0 }
-        return (p.count > 0 ? p[0] : 0, p.count > 1 ? p[1] : 1, p.count > 2 ? p[2] : 1)
+        // Read letter by letter, because every screen does this for every expense.
+        var y = 0, m = 1, d = 1, n = 0, at = 0
+        func put() { if at == 0 { y = n } else if at == 1 { m = n } else if at == 2 { d = n } }
+        for c in date.utf8 { if c == 45 { put(); at += 1; n = 0 } else if c >= 48, c <= 57 { n = n * 10 + Int(c) - 48 } }
+        put()
+        return (y, m, d)
     }
     static func daysIn(_ y: Int, _ m: Int) -> Int {
         switch m {
@@ -74,7 +78,7 @@ enum Dates {
     static func daysLeft(_ today: ISODate) -> Int { gap(today, endOfMonth(today)) + 1 }
 
     // ----- now -----
-    private static var calendar: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone = .current; return c }
+    private static let calendar: Calendar = { var c = Calendar(identifier: .gregorian); c.timeZone = .autoupdatingCurrent; return c }()
     static func today(_ now: Date = Date()) -> ISODate { let c = calendar.dateComponents([.year, .month, .day], from: now); return make(c.year!, c.month!, c.day!) }
     static func clock(_ now: Date = Date()) -> String { let c = calendar.dateComponents([.hour, .minute], from: now); return "\(pad(c.hour!, 2)):\(pad(c.minute!, 2))" }
     /// The moment a date and time stand for on this phone, for the system's date picker.

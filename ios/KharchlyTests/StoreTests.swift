@@ -119,6 +119,23 @@ final class StoreTests: XCTestCase {
         s.remove(s.data.category("n")); XCTAssertFalse(s.data.categories.contains { $0.id == "n" }); s.remove(s.data.category("food")); XCTAssertEqual(s.data.categories.first { $0.id == "food" }?.archived, true)
         s.eraseAll(); XCTAssertEqual(s.data, AppData()); XCTAssertFalse(s.data.settings.onboarded)
     }
+    func testCardThemes() {
+        let s = make(); for (i, n) in ["A", "B", "C", "D"].enumerated() { s.save(Account(id: n, name: n, kind: .credit, order: i, archived: false), replacing: nil, balance: nil) }
+        XCTAssertEqual(s.data.accounts.map { CardLook.of($0, s).id }, ["midnight", "lagoon", "plum", "midnight"], "given out in turn")
+        var b = s.data.accounts[1]; b.card = CardInfo(look: "ocean"); s.save(b, replacing: s.data.accounts[1], balance: nil); XCTAssertEqual(CardLook.of(s.data.accounts[1], s).id, "ocean")
+        XCTAssertEqual(try? Backup.read(Backup.make(s.data)).accounts[1].card?.look, "ocean"); b.card?.look = "gone"; XCTAssertEqual(CardLook.of(b, s).id, "lagoon"); XCTAssertEqual(Set(CardLook.all.map(\.id)).count, CardLook.all.count)
+    }
+    func testItStaysQuick() {
+        let notes = ["Chai", "Metro", "Lunch", "Auto-rickshaw", "Phone recharge", "Groceries", "Samosa", "Café"]
+        let many = (0..<3000).map { i in Entry(id: "e\(i)", amount: 1000 + i % 90, categoryId: "food", note: notes[i % 8], mode: .upi, date: Dates.add("2026-12-25", days: -(i / 6)), createdAt: i, time: "\(10 + i % 13):\(10 + i % 50)") }
+        func took(_ what: String, _ work: () -> Void) { let t = CFAbsoluteTimeGetCurrent(); work(); print("SEEN speed: \(what) \(((CFAbsoluteTimeGetCurrent() - t) * 100_000).rounded() / 100) ms") }
+        took("looking up past expenses among 3000 (was once per digit)") { _ = Memory.recall(many, typed: "", date: "2026-12-25", time: "17:00") }
+        took("300 times written out, before") { for e in many.prefix(300) { _ = Dates.moment(e.date, e.time).formatted(date: .omitted, time: .shortened) } }
+        took("300 times written out, now") { for e in many.prefix(300) { _ = Clock.text(e.time!) } }
+        took("3000 dates read, before") { for e in many { let p = e.date.split(separator: "-").map { Int($0) ?? 0 }; _ = p.count } }
+        took("3000 dates read, now") { for e in many { _ = Dates.parts(e.date) } }
+        took("a month for Insights") { _ = Insights.changes(many, "2026-12", today: "2026-12-25"); _ = Insights.monthly(many, last: "2026-12") }
+    }
     func testTheNextExpenseStartsLikeTheLast() {
         let s = make(); var e = expense(100, "a"); e.mode = .card; e.accountId = "b1"
         s.save(e, replacing: nil); XCTAssertEqual(s.data.settings.lastMode, .card); XCTAssertEqual(s.data.settings.lastAccount(.card), "b1")

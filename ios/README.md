@@ -2,7 +2,7 @@
 
 The native app, in SwiftUI, with the same data and rules as the web app: Home, Quick Add, History, Insights, bills with reminders, accounts, credit cards, friends and goals, App Lock, and Cloud Backup with the same recovery codes. Excel export and the Personalise page are only in the web app so far. It needs iOS 26 or later.
 
-**Run it:** open `Kharchly.xcodeproj` in Xcode, choose your team under Signing & Capabilities, choose your iPhone at the top, and press ⌘R.
+**Run it:** open `Kharchly.xcodeproj` in Xcode, choose your team under Signing & Capabilities, choose your iPhone at the top, and press ⌘R. Run installs the fast Release build. The made-up data and the other test switches need Debug, under Edit Scheme, Run.
 
 - `Kharchly/Core`: money, dates, budgets, balances, cards, bills, reminders, friends, insights, suggestions, backups, encryption and storage. No screens.
 - `Kharchly/Notifier.swift`: hands the reminders to the iPhone.
@@ -12,4 +12,5 @@ The native app, in SwiftUI, with the same data and rules as the web app: Home, Q
 - `Shared.xcconfig`: the version. Your signing team goes in `Team.xcconfig`, which is never uploaded.
 - `KharchlyTests`: tests. `parity.json` holds the web app's own answers, and the iPhone app has to give the same ones. After changing a rule in the web app, run `npx tsx ios/tools/parity.ts` in the main folder.
 - To run only some tests while fixing something, end the commit message with a line such as `Only: KharchlyTests`.
+- `Kharchly/Views/CardLook.swift`: the themes for credit cards.
 - `tools/demo.json`: made-up data for tests and pictures.

@@ -39,7 +39,11 @@ extension Opening {
     var json: JSONValue { .object(["amount": .int(amount), "date": .string(date), "time": .string(time), "setAt": .int(setAt)]) }
 }
 /// A credit card's limit, and the days of the month its statement comes and its bill is due.
-struct CardInfo: Codable, Equatable { var limit: Paise?, statementDay: Int?, dueDay: Int? }
+struct CardInfo: Codable, Equatable {
+    var limit: Paise?, statementDay: Int?, dueDay: Int?
+    /// The theme picked for the card. Only this app has them, and the web app leaves it out.
+    var look: String? = nil
+}
 
 enum AccountKind: String, Codable, CaseIterable, Identifiable {
     case savings, salary, current, minor, credit

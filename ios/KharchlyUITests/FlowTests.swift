@@ -64,12 +64,18 @@ final class FlowTests: XCTestCase {
         // the way of paying: what is chosen shows, and a new way brings its own account
         try tapped(button("Paid with"), "Paid with")
         try shown(app.buttons["Net Banking"], "the ways to pay"); XCTAssertLessThan(app.buttons["UPI"].frame.minY, app.buttons["Net Banking"].frame.minY, "UPI comes first")
-        app.buttons["Credit Card"].tap(); try shown(app.buttons["Travel Card"], "the cards"); app.buttons["Travel Card"].tap()
-        app.navigationBars["New Expense"].tap() // closes the menu
-        try shown(app.buttons["Paid with Credit, Travel Card"], "the chosen card")
+        // The menu closes after each choice. For another card it opens again.
+        app.buttons["Credit Card"].tap(); XCTAssertTrue(app.buttons["Net Banking"].waitForNonExistence(timeout: 5), "the menu closes by itself")
+        try tapped(button("Paid with Credit"), "the way of paying"); try shown(app.buttons["Travel Card"], "the cards"); app.buttons["Travel Card"].tap()
+        XCTAssertTrue(app.buttons["Net Banking"].waitForNonExistence(timeout: 5), "the menu closes again"); try shown(app.buttons["Paid with Credit, Travel Card"], "the chosen card")
         // the date
-        app.buttons["Date and time"].tap(); try shown(app.datePickers.firstMatch, "the calendar"); app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72)).tap()
-        XCTAssertTrue(app.datePickers.firstMatch.waitForNonExistence(timeout: 5), "the calendar closes")
+        let when = app.buttons["Date and time"], calendar = app.datePickers.firstMatch, before = when.value as? String
+        when.tap(); try shown(calendar, "the calendar"); write("calendar"); try tapped(app.buttons["Done"].firstMatch, "Done"); XCTAssertTrue(calendar.waitForNonExistence(timeout: 5), "Done closes the calendar"); XCTAssertEqual(when.value as? String, before)
+        when.tap(); try shown(calendar, "the calendar"); app.buttons["Previous Month"].firstMatch.tap(); sleep(1); XCTAssertTrue(calendar.exists, "looking at another month doesn't close it")
+        for x in [0.5, 0.36] where calendar.exists { calendar.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.45)).tap(); _ = calendar.waitForNonExistence(timeout: 3) }
+        XCTAssertFalse(calendar.exists, "tapping a day closes the calendar"); XCTAssertNotEqual(when.value as? String, before, "and the day is taken")
+        when.tap(); try shown(calendar, "the calendar"); app.buttons["Next Month"].firstMatch.tap(); for x in [0.08, 0.22, 0.36, 0.5, 0.64, 0.78, 0.92] where calendar.exists { calendar.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.36)).tap(); _ = calendar.waitForNonExistence(timeout: 1) }
+        if calendar.exists { app.buttons["Done"].firstMatch.tap() }
         let note = app.textFields["Note"]; try shown(note, "Note"); XCTAssertTrue(note.isHittable)
         // The space round the text counts too.
         note.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0)).withOffset(CGVector(dx: 0, dy: -8)).tap()
@@ -127,11 +133,15 @@ final class FlowTests: XCTestCase {
         // a card: paying its bill starts with what is due
         try scrolled(to: button("Rewards Card,"), "the card"); button("Rewards Card,").tap(); try shown(app.navigationBars["Rewards Card"], "the card's page"); try says("You owe"); write("card")
         try tapped(app.buttons["Pay Bill"], "Pay Bill"); try shown(app.navigationBars["Pay Card Bill"], "paying"); write("pay card"); try tapped(button("Pay ₹"), "Pay"); try says("to Rewards Card")
-        top("Rewards Card", "More").tap(); app.buttons["Edit Card"].tap(); try shown(app.navigationBars["Edit Card"], "the card's form"); try says("Statement comes on"); top("Edit Card", "Cancel").tap()
+        top("Rewards Card", "More").tap(); app.buttons["Edit Card"].tap(); try shown(app.navigationBars["Edit Card"], "the card's form"); try says("Statement comes on")
+        try scrolled(to: app.buttons["Ocean"], "the themes"); app.buttons["Ocean"].tap(); XCTAssertTrue(app.buttons["Ocean"].isSelected); write("themes"); top("Edit Card", "Save").tap()
+        XCTAssertTrue(app.navigationBars["Edit Card"].waitForNonExistence(timeout: 5), "the form closes")
         back()
         // a new account
         try scrolled(to: app.buttons["Add Account"], "Add Account"); app.buttons["Add Account"].tap(); try shown(app.navigationBars["Add Account"], "the account form")
-        app.textFields["Name"].tap(); app.textFields["Name"].typeText("Hostel fund"); top("Add Account", "Save").tap(); try says("Hostel fund")
+        app.textFields["Name"].tap(); app.textFields["Name"].typeText("Hostel fund")
+        button("Balance now").tap(); try shown(app.navigationBars["Balance Now"], "the balance"); keys(["7", "0"]); try tapped(app.buttons["Set to ₹70"], "Set"); XCTAssertTrue(app.navigationBars["Balance Now"].waitForNonExistence(timeout: 5)); sleep(1)
+        XCTAssertEqual(app.textFields["Name"].value(forKey: "hasKeyboardFocus") as? Bool, false, "the keyboard stays away"); top("Add Account", "Save").tap(); try says("Hostel fund")
     }
     /// Two number pads can be open, one behind the other. This uses the one in front.
     private func keys(_ list: [String]) { for k in list { let all = app.buttons.matching(identifier: k).allElementsBoundByIndex; (all.first { $0.isHittable } ?? all[0]).tap() } }

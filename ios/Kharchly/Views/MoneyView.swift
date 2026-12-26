@@ -86,7 +86,7 @@ private struct CardRow: View {
     var body: some View {
         let s = Cards.status(account, store.data, today: store.today)
         HStack(spacing: 12) {
-            SymbolBadge(symbol: "creditcard", tint: Look.color("magenta"))
+            MiniCard(look: .of(account, store))
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) { Text(account.name).lineLimit(1); Spacer(minLength: 0); Text(Money.inr(s.owed)) }
                 if let used = s.used, let limit = s.limit { Tube(whole: limit, spent: max(0, s.owed), tint: used >= 0.9 ? Look.danger : Look.accent) }
@@ -201,7 +201,7 @@ struct FlowRow: View {
     var body: some View {
         let into = flow.to == place, friend = store.data.people.first { $0.id == flow.personId }?.name
         let what = flow.to == nil ? "Paid back \(friend ?? "a friend")" : flow.personId != nil ? "\(friend ?? "A friend") paid back" : flow.from == nil ? "Money in" : into ? "From \(store.name(of: flow.from))" : "To \(store.name(of: flow.to))"
-        let detail = [flow.note.isEmpty ? nil : what, flow.time.map { Dates.moment(flow.date, $0).formatted(date: .omitted, time: .shortened) }].compactMap { $0 }.joined(separator: " · ")
+        let detail = [flow.note.isEmpty ? nil : what, flow.time.map(Clock.text)].compactMap { $0 }.joined(separator: " · ")
         HStack(spacing: 12) {
             SymbolBadge(symbol: flow.to == nil ? "arrow.up" : flow.from == nil ? "arrow.down" : "arrow.left.arrow.right", tint: into ? Look.good : Look.second)
             VStack(alignment: .leading, spacing: 1) { Text(flow.note.isEmpty ? what : flow.note).lineLimit(1); if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(Look.second).lineLimit(1) } }
@@ -216,10 +216,8 @@ struct FlowRow: View {
 private struct CardFace: View {
     @Environment(Store.self) private var store
     var account: Account
-    private static let faces: [UInt32] = [0x4F44C4, 0x0D6866, 0x84306A]
     var body: some View {
-        let s = Cards.status(account, store.data, today: store.today), at = store.data.activeAccounts.filter(\.isCard).firstIndex { $0.id == account.id } ?? 0
-        let one = Color(light: Self.faces[at % 3], dark: Self.faces[at % 3])
+        let s = Cards.status(account, store.data, today: store.today)
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) { Text(account.name).fontWeight(.medium).lineLimit(1); Spacer(minLength: 8); if let b = s.bill { Text(CardRow.due(b)).font(.subheadline).foregroundStyle(.white.opacity(0.8)) } }
             Spacer(minLength: 24)
@@ -231,7 +229,7 @@ private struct CardFace: View {
             }
         }
         .foregroundStyle(.white).padding(20).frame(maxWidth: .infinity, minHeight: 176, alignment: .leading)
-        .background { Color(light: 0x16152C, dark: 0x16152C).overlay(RadialGradient(colors: [one, one.opacity(0)], center: .topTrailing, startRadius: 0, endRadius: 380)) }
+        .background { CardBack(look: .of(account, store)) }
         .clipShape(.rect(cornerRadius: 26)).accessibilityElement(children: .combine)
     }
 }
@@ -296,14 +294,15 @@ struct AccountForm: View {
                     } footer: { if taken { Text("You already have an account called \(clean).").foregroundStyle(Look.danger) } else { Text("Just a name, such as the bank. Never an account or card number.") } }
                     // A new account, or one whose balance now means something else.
                     if account == nil || account!.isCard != card {
-                        Section { Button { asking = true } label: { LabeledContent(card ? "Owed now" : "Balance now", value: balance.map(Money.inr) ?? (card ? Money.inr(0) : "Not set")) }.foregroundStyle(.primary) } footer: { Text(card ? "Optional. What you still have to pay on the card. Using it raises this, and paying its bill lowers it." : "Optional. Kharchly keeps count from there: expenses lower it, and money in raises it.") }
+                        Section { Button { hideKeyboard(); asking = true } label: { LabeledContent(card ? "Owed now" : "Balance now", value: balance.map(Money.inr) ?? (card ? Money.inr(0) : "Not set")) }.foregroundStyle(.primary) } footer: { Text(card ? "Optional. What you still have to pay on the card. Using it raises this, and paying its bill lowers it." : "Optional. Kharchly keeps count from there: expenses lower it, and money in raises it.") }
                     }
                     if card {
                         Section {
-                            Button { limiting = true } label: { LabeledContent("Credit limit", value: info.limit.map(Money.inr) ?? "Not set") }.foregroundStyle(.primary)
+                            Button { hideKeyboard(); limiting = true } label: { LabeledContent("Credit limit", value: info.limit.map(Money.inr) ?? "Not set") }.foregroundStyle(.primary)
                             dayPicker("Statement comes on", $info.statementDay)
                             dayPicker("Payment due on", $info.dueDay)
                         } header: { Text("Limit and due dates") } footer: { Text("All optional. You'll find them on the card's last statement.") }
+                        Section("Theme") { CardLookPicker(chosen: info.look ?? CardLook.of(account ?? Account(id: "", name: "", kind: .credit, order: 0, archived: false), store).id) { info.look = $0 } }
                     }
                     if let account { Section { AskButton(title: card ? "Remove Card" : "Remove Account", question: "Remove \(account.name)?", words: "Expenses already linked to it keep the name.", yes: "Remove") { dismiss(); router.places.removeAll { $0 == account.id }; store.remove(account) } } }
                 }

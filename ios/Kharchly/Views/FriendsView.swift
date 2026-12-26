@@ -166,7 +166,7 @@ struct SplitSheet: View {
                         ForEach(everyone) { p in
                             if friendPaid { line(p.name, on: p.id == paidBy, amount: p.id == paidBy && amount > 0 ? amount : nil) { paidBy = p.id == paidBy ? nil : p.id } } else {
                                 let part = split.part(p.id)
-                                line(p.name, on: part != nil, amount: part != nil && amount > 0 ? shares?.first { $0.personId == p.id }?.amount ?? part?.fixed : nil, change: { fixing = p }) { if part != nil { split.people.removeAll { $0.id == p.id } } else { split.people.append(.init(id: p.id, fixed: nil)) } }
+                                line(p.name, on: part != nil, amount: part != nil && amount > 0 ? shares?.first { $0.personId == p.id }?.amount ?? part?.fixed : nil, change: { hideKeyboard(); fixing = p }) { if part != nil { split.people.removeAll { $0.id == p.id } } else { split.people.append(.init(id: p.id, fixed: nil)) } }
                             }
                         }
                         HStack(spacing: 12) {

@@ -36,7 +36,7 @@ struct KharchlyApp: App {
                 .onAppear { store.open(); gate.opened(); if store.status == .ready, store.data.settings.onboarded, store.data.settings.openToAdd, router.panel == nil, router.tab == .home { router.show(.expense(nil)) } }
                 .onChange(of: phase) {
                     gate.changed(to: phase)
-                    if phase == .active { store.refresh() }
+                    if phase == .active { Clock.forget(); store.refresh() }
                     if phase != .inactive { Task { await keeper.auto() } }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in store.refresh() }

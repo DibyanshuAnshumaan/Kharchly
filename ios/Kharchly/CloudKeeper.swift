@@ -11,12 +11,19 @@ final class CloudKeeper {
     @ObservationIgnored private let store: Store
     @ObservationIgnored private let server: CloudServer
     @ObservationIgnored private var tried = Date.distantPast
+    @ObservationIgnored private var checking = false
     @ObservationIgnored private var known: (code: String, keys: Vault.Keys)?
     init(_ store: Store, server: CloudServer = CloudServer()) { self.store = store; self.server = server }
 
     private func keys(_ code: String) -> Vault.Keys { if let known, known.code == code { return known.keys }; let k = Vault.keys(code); known = (code, k); return k }
     private static func why(_ e: Error) -> CloudServer.Trouble { e as? CloudServer.Trouble ?? .server }
 
+    /// Worked out away from the screen, so opening the app stays smooth.
+    private func unchanged(since print: String?) async -> Bool {
+        guard let print else { return false }
+        let data = store.data
+        return await Task.detached { Backup.fingerprint(data) == print }.value
+    }
     /// One job at a time. Gives nothing when it worked.
     @discardableResult private func job(_ work: () async throws -> Void) async -> CloudServer.Trouble? {
         busy = true
@@ -30,15 +37,20 @@ final class CloudKeeper {
     }
     private func send() async throws {
         guard let cloud = store.data.settings.cloud else { return }
-        let data = store.data, print = Backup.fingerprint(data)
-        let at = try await server.upload(keys(cloud.code), try Backup.forCloud(data, every: cloud.every))
+        let data = store.data
+        let (file, print) = try await Task.detached { (try Backup.forCloud(data, every: cloud.every), Backup.fingerprint(data)) }.value
+        let at = try await server.upload(keys(cloud.code), file)
         // The schedule may have changed meanwhile.
         store.commit { d in if var still = d.settings.cloud, still.code == cloud.code { still.last = at; still.print = print; d.settings.cloud = still } }
     }
 
     func auto() async {
         guard store.status == .ready, let cloud = store.data.settings.cloud, !busy, cloud.isDue(store.today), trouble == nil || abs(tried.timeIntervalSinceNow) > 600 else { return }
-        if let print = cloud.print, !cloud.isOld(store.today), Backup.fingerprint(store.data) == print { return }
+        if checking { return }
+        checking = true
+        let same = await unchanged(since: cloud.print)
+        checking = false
+        if busy || (same && !cloud.isOld(store.today)) { return }
         tried = Date()
         await job { try await send() }
     }
@@ -48,7 +60,7 @@ final class CloudKeeper {
         guard let cloud = store.data.settings.cloud, !busy else { return .same }
         var same = false
         let problem = await job {
-            if let print = cloud.print, Backup.fingerprint(store.data) == print {
+            if await unchanged(since: cloud.print) {
                 do { same = try await server.list(keys(cloud.code)).contains { $0.at == cloud.last } } catch CloudServer.Trouble.missing {}
             }
             if !same { try await send() }

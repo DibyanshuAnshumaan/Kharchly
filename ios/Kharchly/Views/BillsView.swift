@@ -290,7 +290,7 @@ struct BillForm: View {
                         HStack { Text("Amount"); TextField("Amount", text: $raw, prompt: Text("₹0")).accessibilityLabel("Amount").keyboardType(.decimalPad).multilineTextAlignment(.trailing).onChange(of: raw) { raw = Money.clean(raw) } }
                     }
                     Section {
-                        DatePicker(rule == nil ? "First due date" : "Due date", selection: $start, displayedComponents: .date)
+                        DayRow(title: rule == nil ? "First due date" : "Due date", date: $start)
                         Picker("Repeats", selection: $preset) {
                             ForEach(Self.presets, id: \.id) { Text($0.label).tag($0.id) }
                             if let rule, preset == "kept" { Text(Bills.label(rule.rhythm)).tag("kept") }
@@ -299,7 +299,7 @@ struct BillForm: View {
                         if preset == "custom" { Stepper("Every \(every) \(every == 1 ? "day" : "days")", value: $every, in: 1...365) }
                         Picker("On the due date", selection: $auto) { Text("Add it for me").tag(true); Text("Wait until I pay").tag(false) }
                     } header: { Text("Schedule") } footer: { Text(preview) }
-                    Section("Category") { CategoryPicker(chosen: category, keep: rule?.categoryId) { category = $0 }.padding(.vertical, 4) }
+                    Section("Category") { CategoryPicker(chosen: category, keep: rule?.categoryId) { category = $0 }.equatable().padding(.vertical, 4) }
                     Section { HStack { Text("Paid with"); Spacer(); PayPill(mode: $mode, account: $account) } }
                     if rule != nil {
                         Section { Toggle("Paused", isOn: $paused) } footer: { Text("Changes apply to future expenses. Ones already added stay as they are.") }
@@ -397,6 +397,6 @@ struct ReminderSection: View {
         if !r.on { return "On the day a bill is due, and earlier if you like. Credit cards with a due date are included." }
         if blocked { return "Notifications are off for Kharchly in the iPhone's Settings, so reminders can't show." }
         guard let next = Reminder.plan(store.data, today: store.today, now: Dates.clock()).first else { return "You'll be reminded when a bill is coming up." }
-        return "Next reminder: \(next.title), \(Dates.day(next.day, today: store.today)) at \(Dates.moment(next.day, next.time).formatted(date: .omitted, time: .shortened))."
+        return "Next reminder: \(next.title), \(Dates.day(next.day, today: store.today)) at \(Clock.text(next.time))."
     }
 }

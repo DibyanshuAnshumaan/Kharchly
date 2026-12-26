@@ -10,10 +10,14 @@ enum Money {
 
     /// "1234567" becomes "12,34,567"
     static func group(_ digits: String) -> String {
-        guard digits.count > 3 else { return digits }
-        var head = Array(digits.dropLast(3)), pairs: [String] = []
-        while !head.isEmpty { pairs.insert(String(head.suffix(2)), at: 0); head.removeLast(min(2, head.count)) }
-        return pairs.joined(separator: ",") + "," + digits.suffix(3)
+        let d = Array(digits.utf8), head = d.count - 3
+        guard head > 0 else { return digits }
+        var out: [UInt8] = []; out.reserveCapacity(d.count + 4)
+        for (i, c) in d.enumerated() {
+            if i > 0, i == head || (i < head && (head - i) % 2 == 0) { out.append(44) } // a comma
+            out.append(c)
+        }
+        return String(decoding: out, as: UTF8.self)
     }
 
     /// ₹1,23,456, with paise only when there are any.

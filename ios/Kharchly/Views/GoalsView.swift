@@ -187,7 +187,7 @@ struct CategoryForm: View {
             Form {
                 Group {
                     Section { TextField("Name", text: $name, prompt: Text("Name, such as Recharge")).accessibilityLabel("Name").onChange(of: name) { if name.count > 24 { name = String(name.prefix(24)) } } } footer: { if taken { Text("You already have a category called \(clean).").foregroundStyle(Look.danger) } }
-                    Section { Button { limiting = true } label: { LabeledContent("Monthly limit", value: limit.map(Money.inr) ?? "None") }.foregroundStyle(.primary) } footer: { Text("Kharchly tells you when 80% is used, and when you go over.") }
+                    Section { Button { hideKeyboard(); limiting = true } label: { LabeledContent("Monthly limit", value: limit.map(Money.inr) ?? "None") }.foregroundStyle(.primary) } footer: { Text("Kharchly tells you when 80% is used, and when you go over.") }
                     LookPicker(icon: $icon, color: $color)
                     if let category, active.count > 1 { Section { AskButton(title: "Remove Category", question: "Remove \(category.name)?", words: "Expenses already in it keep their category. You won't see it when adding new ones.", yes: "Remove") { dismiss(); store.remove(category) } } }
                 }

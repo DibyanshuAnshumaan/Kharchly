@@ -28,6 +28,8 @@ struct ExpenseView: View {
     /// Friends typed in while splitting, who aren't saved yet.
     @State private var added: [Person] = []
     @State private var splitting = false
+    /// Past expenses to offer. Looked up when the note changes, and not for every digit of the amount.
+    @State private var remembered: [Memory] = []
     @FocusState private var typing: Bool
 
     private var amount: Paise { Money.paise(raw) }
@@ -36,8 +38,7 @@ struct ExpenseView: View {
     private var shares: [Share]? { paidBy != nil || split.people.isEmpty ? [] : Friends.shares(amount, split) }
 
     var body: some View {
-        let known = Set(store.data.activeCategories.map(\.id))
-        let memories = entry == nil && bill == nil && paidBy == nil && split.people.isEmpty && store.data.settings.remember ? Memory.recall(store.data.entries, typed: note, date: store.today, time: Dates.clock(when), usable: { known.contains($0.categoryId) }) : []
+        let memories = shared ? [] : remembered
         let exact = memories.first { !note.isEmpty && $0.key == Memory.words(note) }
         let chosen = category.isEmpty ? exact?.categoryId ?? "" : category
         NavigationStack {
@@ -46,10 +47,10 @@ struct ExpenseView: View {
                 AmountText(raw: raw, fresh: fresh)
                 Spacer(minLength: 0)
                 TextField("Note", text: $note, prompt: Text("What was it for?").foregroundStyle(Look.second)).accessibilityLabel("Note").multilineTextAlignment(.center).focused($typing).submitLabel(.done).frame(minHeight: 44).contentShape(.rect).onTapGesture { typing = true }
-                    .onChange(of: note) { if note.count > 80 { note = String(note.prefix(80)) } }
+                    .onChange(of: note) { if note.count > 80 { note = String(note.prefix(80)) }; remember() }
                 linked
                 if !memories.isEmpty { suggestions(note.isEmpty ? Array(memories.prefix(3)) : memories) }
-                CategoryPicker(chosen: chosen, keep: entry?.categoryId) { category = $0 }
+                CategoryPicker(chosen: chosen, keep: entry?.categoryId) { category = $0 }.equatable()
                 pills
                 if !typing { Keypad(raw: $raw, fresh: $fresh, height: 60) }
                 MainButton(title: label(chosen)) { save(chosen) }.disabled(amount == 0 || chosen.isEmpty || shares == nil)
@@ -80,9 +81,15 @@ struct ExpenseView: View {
         }
     }
 
+    private func remember() {
+        guard entry == nil, bill == nil, store.data.settings.remember else { return }
+        let known = Set(store.data.activeCategories.map(\.id))
+        remembered = Memory.recall(store.data.entries, typed: note, date: store.today, time: Dates.clock(when), usable: { known.contains($0.categoryId) })
+    }
     private func fill() {
         guard !ready else { return }
         ready = true
+        remember()
         if let entry {
             raw = Money.raw(entry.amount); fresh = true; note = entry.note; category = entry.categoryId; mode = entry.mode; account = entry.accountId; split = Friends.split(entry.amount, entry.shares); paidBy = entry.paidBy
         } else if let bill {
@@ -136,7 +143,7 @@ struct ExpenseView: View {
                 HStack(spacing: 8) {
                     WhenPill(when: when, hasTime: hasTime, picked: $picked)
                     if paidBy == nil { PayPill(mode: $mode, account: $account) }
-                    Button { splitting = true } label: { Text(splitText).foregroundStyle(shared ? AnyShapeStyle(.primary) : AnyShapeStyle(Look.second)).modifier(Pill()) }.buttonStyle(.plain).id("split")
+                    Button { hideKeyboard(); splitting = true } label: { Text(splitText).foregroundStyle(shared ? AnyShapeStyle(.primary) : AnyShapeStyle(Look.second)).modifier(Pill()) }.buttonStyle(.plain).id("split")
                 }
             }
             .scrollIndicators(.hidden).scrollClipDisabled().defaultScrollAnchor(.center, for: .alignment).fixedSize(horizontal: false, vertical: true)

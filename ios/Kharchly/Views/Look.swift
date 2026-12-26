@@ -17,18 +17,13 @@ enum Look {
     static let page = Color(light: 0xF8F9FA, dark: 0x0B0D11)
     static let card = Color(light: 0xFFFFFF, dark: 0x14171E)
 
-    static func color(_ name: String) -> Color {
-        switch name {
-        case "orange": Color(light: 0xDF6D16, dark: 0xFB9F3C)
-        case "aqua": Color(light: 0x0B9384, dark: 0x2DD4BF)
-        case "yellow": Color(light: 0xB58005, dark: 0xFACC15)
-        case "magenta": Color(light: 0xD6337F, dark: 0xF472B6)
-        case "green": Color(light: 0x4D8B1B, dark: 0x86D95B)
-        case "violet": Color(light: 0x5F57E8, dark: 0x9A8CFA)
-        case "red": Color(light: 0xD33A2C, dark: 0xF87171)
-        default: Color(light: 0x2563EB, dark: 0x60A5FA)
-        }
-    }
+    /// Made once, so a list can see that a colour hasn't changed.
+    private static let colors: [String: Color] = [
+        "orange": Color(light: 0xDF6D16, dark: 0xFB9F3C), "aqua": Color(light: 0x0B9384, dark: 0x2DD4BF), "yellow": Color(light: 0xB58005, dark: 0xFACC15), "magenta": Color(light: 0xD6337F, dark: 0xF472B6),
+        "green": Color(light: 0x4D8B1B, dark: 0x86D95B), "violet": Color(light: 0x5F57E8, dark: 0x9A8CFA), "red": Color(light: 0xD33A2C, dark: 0xF87171),
+    ]
+    private static let blue = Color(light: 0x2563EB, dark: 0x60A5FA)
+    static func color(_ name: String) -> Color { colors[name] ?? blue }
     static func symbol(_ icon: String) -> String { symbols[icon] ?? "tag" }
     /// In the order they are offered, with what VoiceOver calls them.
     static let icons = ["restaurant", "cafe", "fastfood", "cart", "bag", "shirt", "gift", "home", "flash", "water", "wifi", "phone", "tv", "receipt", "car", "bus", "train", "bicycle", "airplane", "globe", "book", "school", "laptop", "camera", "medkit", "barbell", "heart", "leaf", "film", "game", "music", "ticket", "people", "paw", "shield", "bank", "star", "pricetag"]
@@ -67,6 +62,51 @@ struct SymbolBadge: View {
 struct Pill: ViewModifier {
     func body(content: Content) -> some View { content.font(.subheadline).lineLimit(1).padding(.horizontal, 14).frame(minHeight: 36).background(Look.fill, in: .capsule).frame(minHeight: 44).contentShape(.rect) }
 }
+/// Puts the keyboard away. Called before something opens over a page, or the keyboard comes back once that closes.
+@MainActor func hideKeyboard() { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
+
+/// "14:05" in the iPhone's own way of writing it. Kept, because writing a time out is slow and lists hold many.
+@MainActor enum Clock {
+    private static var known: [String: String] = [:]
+    static func text(_ time: String) -> String {
+        if let t = known[time] { return t }
+        let t = Dates.moment("2026-01-01", time).formatted(date: .omitted, time: .shortened); known[time] = t
+        return t
+    }
+    /// In case the iPhone was switched between 12 and 24 hours.
+    static func forget() { known = [:] }
+}
+
+/// The calendar itself. It closes once a day is tapped. The time can be changed first, and then Done closes it.
+private struct CalendarPop: View {
+    @Binding var date: Date
+    var title: String, hasTime: Bool, last: Date?
+    var close: () -> Void
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack { Text(title).font(.headline); Spacer(); Button("Done", action: close).fontWeight(.semibold).frame(minWidth: 60, minHeight: 44, alignment: .trailing).contentShape(.rect) }.padding(.horizontal, 10)
+            DatePicker(title, selection: Binding { date } set: { new in
+                // Scrolling through months keeps the day's number, so it doesn't count as a choice.
+                let day = { Calendar.current.component(.day, from: $0) }, chosen = day(new) != day(date)
+                date = new
+                if chosen { Task { try? await Task.sleep(for: .milliseconds(160)); close() } } // long enough to see what was tapped
+            }, in: Date(timeIntervalSince1970: 0)...(last ?? Date(timeIntervalSince1970: 7_258_000_000)), displayedComponents: hasTime ? [.date, .hourAndMinute] : [.date])
+                .datePickerStyle(.graphical).labelsHidden()
+        }
+        .frame(width: 320).padding(12).presentationCompactAdaptation(.popover)
+    }
+}
+/// A day in a form.
+struct DayRow: View {
+    @Environment(Store.self) private var store
+    var title: String
+    @Binding var date: Date
+    @State private var choosing = false
+    var body: some View {
+        Button { hideKeyboard(); choosing = true } label: { LabeledContent(title) { Text(Dates.day(Dates.today(date), today: store.today)).modifier(Pill()).foregroundStyle(.primary) } }.foregroundStyle(.primary)
+            .popover(isPresented: $choosing) { CalendarPop(date: $date, title: title, hasTime: false) { choosing = false } }
+    }
+}
 /// The day and time, with a calendar that opens over the page.
 struct WhenPill: View {
     @Environment(Store.self) private var store
@@ -74,13 +114,12 @@ struct WhenPill: View {
     @Binding var picked: Date?
     @State private var choosing = false
     var body: some View {
-        Button { choosing = true } label: {
-            HStack(spacing: 5) { Text(Dates.day(Dates.today(when), today: store.today)); if hasTime { Text(when.formatted(date: .omitted, time: .shortened)).foregroundStyle(Look.second) } }.modifier(Pill())
+        Button { hideKeyboard(); choosing = true } label: {
+            HStack(spacing: 5) { Text(Dates.day(Dates.today(when), today: store.today)); if hasTime { Text(Clock.text(Dates.clock(when))).foregroundStyle(Look.second) } }.modifier(Pill())
         }
         .buttonStyle(.plain).accessibilityLabel("Date and time").accessibilityValue(when.formatted(date: .long, time: hasTime ? .shortened : .omitted))
         .popover(isPresented: $choosing) {
-            DatePicker("Date and time", selection: .init(get: { when }, set: { picked = min($0, Date()) }), in: ...max(when, Date()), displayedComponents: hasTime ? [.date, .hourAndMinute] : [.date])
-                .datePickerStyle(.graphical).labelsHidden().frame(width: 320).padding(12).presentationCompactAdaptation(.popover)
+            CalendarPop(date: Binding { when } set: { picked = min($0, Date()) }, title: hasTime ? "Date and Time" : "Date", hasTime: hasTime, last: max(when, Date())) { choosing = false }
         }
     }
 }
@@ -91,7 +130,7 @@ struct PayPill: View {
     @Binding var account: String?
     var body: some View {
         Menu {
-            // A new way of paying brings the account last used with it.
+            // A new way of paying brings the account last used with it. The menu closes after each choice, and opens again for another account.
             Picker("Paid with", selection: Binding(get: { mode }, set: { mode = $0; account = store.data.usualAccount($0) })) { ForEach(Mode.allCases) { Text($0.label).tag($0) } }.pickerStyle(.inline)
             let can = store.data.accounts(for: mode)
             if !can.isEmpty {
@@ -101,11 +140,13 @@ struct PayPill: View {
                 }.pickerStyle(.inline)
             }
         } label: { Text(words).modifier(Pill()) }
-            .menuOrder(.fixed).menuActionDismissBehavior(.disabled).buttonStyle(.plain).accessibilityLabel("Paid with \(words)")
+            .menuOrder(.fixed).buttonStyle(.plain).accessibilityLabel("Paid with \(words)")
     }
     private var words: String { [mode.short, store.data.accounts.first { $0.id == account }?.name].compactMap { $0 }.joined(separator: ", ") }
 }
-struct CategoryPicker: View {
+struct CategoryPicker: View, Equatable {
+    /// Typing an amount then leaves the strip alone.
+    nonisolated static func == (a: CategoryPicker, b: CategoryPicker) -> Bool { a.chosen == b.chosen && a.keep == b.keep }
     @Environment(Store.self) private var store
     var chosen: String
     /// An old expense keeps a category that has been removed since.
@@ -126,7 +167,7 @@ struct CategoryPicker: View {
                     }
                     .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
                 }
-                Button { making = true } label: {
+                Button { hideKeyboard(); making = true } label: {
                     VStack(spacing: 5) { Image(systemName: "plus").font(.title3).frame(width: 46, height: 46).foregroundStyle(Look.second).background { Circle().strokeBorder(Look.second.opacity(0.4), style: StrokeStyle(lineWidth: 1.2, dash: [4, 3])) }; Text("New").font(.caption) }.frame(minWidth: 58)
                 }
                 .buttonStyle(.plain).accessibilityLabel("New category")
@@ -159,7 +200,7 @@ struct EntryRow: View {
     private func details(_ category: Category, _ back: Paise) -> String {
         var parts: [String] = []
         if !entry.note.isEmpty, entry.note.lowercased() != category.name.lowercased() { parts.append(category.name) }
-        if let time = entry.time { parts.append(Dates.moment(entry.date, time).formatted(date: .omitted, time: .shortened)) }
+        if let time = entry.time { parts.append(Clock.text(time)) }
         if let friend = entry.paidBy { parts.append("\(store.data.people.first { $0.id == friend }?.name ?? "A friend") paid") }
         if back > 0 { parts.append("\(Money.inr(back)) back") } else if !entry.shares.isEmpty { parts.append("Split") }
         return parts.joined(separator: " · ")
