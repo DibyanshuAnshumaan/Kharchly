@@ -186,7 +186,7 @@ final class FlowTests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'Corner Kitchen'")).firstMatch.tap(); try shown(app.navigationBars["Edit Expense"], "the expense")
         // The first one looks at it, the second takes it off.
         try tapped(app.buttons["Receipt 1"], "the picture"); try shown(app.buttons["Look at It"], "its menu"); app.buttons["Look at It"].tap(); sleep(2); write("looking")
-        let done = app.buttons["Done"].firstMatch; try shown(done, "Done"); done.tap(); try shown(app.navigationBars["Edit Expense"], "back at the expense")
+        let close = app.buttons.matching(NSPredicate(format: "label IN {'close', 'Close', 'Done'}")).firstMatch; try shown(close, "a way to close the picture"); close.tap(); try shown(app.navigationBars["Edit Expense"], "back at the expense")
         app.buttons["Receipt 1"].tap(); app.buttons["Remove"].tap(); XCTAssertTrue(app.buttons["Receipt 1"].waitForNonExistence(timeout: 5)); try tapped(app.buttons["Save ₹451"], "Save"); XCTAssertTrue(app.navigationBars["Edit Expense"].waitForNonExistence(timeout: 5))
         try says("Nothing with a receipt this month.")
         // The iPhone's own photo picker. It comes from outside the app, and the app needs no permission for it.
@@ -227,7 +227,8 @@ final class FlowTests: XCTestCase {
             edit.tap(); let new = phone.buttons["Add Widget"].firstMatch; try shown(new, "Add Widget"); new.tap()
             let find = phone.searchFields.firstMatch; if !find.waitForExistence(timeout: 10) { look("gallery"); XCTFail("no widget gallery"); throw Stop() }
             find.tap(); find.typeText("Kharchly"); sleep(2)
-            let ours = phone.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Kharchly' AND elementType != 45")).firstMatch; if !ours.waitForExistence(timeout: 8) { look("search"); XCTFail("Kharchly has no widgets"); throw Stop() }
+            let found = phone.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Kharchly'")); sleep(2)
+            guard let ours = found.allElementsBoundByIndex.first(where: { $0.elementType != .searchField && $0.isHittable }) else { look("search"); XCTFail("Kharchly has no widgets"); throw Stop() }
             ours.tap(); sleep(2); for _ in 0..<swipes { phone.swipeLeft(); sleep(1) }
             if swipes == 0 { look("gallery page") }
             let put = phone.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).firstMatch; try shown(put, "Add Widget"); put.tap(); sleep(2)

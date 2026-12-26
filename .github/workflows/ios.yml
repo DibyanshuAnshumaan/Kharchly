@@ -36,8 +36,8 @@ jobs:
           xcrun simctl status_bar $ID override --time 9:41 --batteryState charged --batteryLevel 100
           for look in light dark; do
             xcrun simctl ui $ID appearance $look
-            for screen in home add history bills money card settings insights cloud; do
-              xcrun simctl launch --terminate-running-process $ID com.dibyanshuanshumaan.kharchly -load "$PWD/tools/demo.json" -day 2026-12-25 -screen $screen
+            for screen in home add history bills money card settings insights cloud personalise layout receipts widgets; do
+              xcrun simctl launch --terminate-running-process $ID com.dibyanshuanshumaan.kharchly -load "$PWD/tools/demo.json" -day 2026-12-25 -screen $screen -receipts "$PWD/tools/receipt.jpg"
               sleep 6; xcrun simctl io $ID screenshot shots/$look-$screen.png
             done
           done
