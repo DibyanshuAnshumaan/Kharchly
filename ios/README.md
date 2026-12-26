@@ -1,11 +1,12 @@
 # Kharchly for iPhone
 
-The native app, in SwiftUI. It's an early version: Home, Quick Add, History, Bills with reminders, Money with accounts and credit cards, and backups shared with the web app. It needs iOS 26 or later.
+The native app, in SwiftUI, with the same data and rules as the web app: Home, Quick Add, History, Insights, bills with reminders, accounts, credit cards, friends and goals, App Lock, and Cloud Backup with the same recovery codes. Excel export and the Personalise page are only in the web app so far. It needs iOS 26 or later.
 
 **Run it:** open `Kharchly.xcodeproj` in Xcode, choose your team under Signing & Capabilities, choose your iPhone at the top, and press ⌘R.
 
-- `Kharchly/Core`: money, dates, budgets, balances, cards, bills, reminders, friends, suggestions, backups and storage. No screens.
+- `Kharchly/Core`: money, dates, budgets, balances, cards, bills, reminders, friends, insights, suggestions, backups, encryption and storage. No screens.
 - `Kharchly/Notifier.swift`: hands the reminders to the iPhone.
+- `Kharchly/Gate.swift`: App Lock. `Kharchly/CloudKeeper.swift`: when Cloud Backup runs. The encryption is in `Kharchly/Core/Vault.swift`, and the server in the main folder's `server`.
 - `Kharchly/Views`: the screens.
 - `KharchlyUITests`: uses the app the way a person would.
 - `Shared.xcconfig`: the version. Your signing team goes in `Team.xcconfig`, which is never uploaded.
