@@ -15,6 +15,12 @@ final class FlowTests: XCTestCase {
     }
     private func tab(_ name: String) -> XCUIElement { app.tabBars.buttons[name] }
     private func button(_ start: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch }
+    /// A button at the top of a page. From iOS 27 these aren't listed under its bar any more.
+    private func top(_ page: String, _ name: String) -> XCUIElement { let inBar = app.navigationBars[page].buttons[name].firstMatch; return inBar.exists ? inBar : app.buttons[name].firstMatch }
+    private func back() {
+        let ways = [app.navigationBars.buttons["Money"].firstMatch, app.buttons["BackButton"].firstMatch, app.buttons["Back"].firstMatch]
+        (ways.first { $0.exists } ?? ways[0]).tap()
+    }
     private func shown(_ e: XCUIElement, _ what: String, line: UInt = #line) throws {
         if !e.waitForExistence(timeout: 8) { XCTFail("\(what) isn't there", line: line); write("missing \(what)"); throw Stop() }
     }
@@ -39,7 +45,7 @@ final class FlowTests: XCTestCase {
             tab(name).tap()
             try tapped(tab("Add expense"), "+ on \(name)")
             try shown(app.navigationBars["New Expense"], "Quick Add from \(name)")
-            app.navigationBars["New Expense"].buttons["Cancel"].tap()
+            top("New Expense", "Cancel").tap()
             XCTAssertTrue(app.navigationBars["New Expense"].waitForNonExistence(timeout: 5))
             XCTAssertTrue(tab(name).isSelected, "came back to another tab than \(name)")
         }
@@ -95,11 +101,11 @@ final class FlowTests: XCTestCase {
         try shown(app.navigationBars["Log Payment"], "the payment"); try tapped(app.buttons["Save ₹799"], "Save")
         try says("Wi-Fi is marked paid, next due 30 Jan")
         // a new one
-        app.navigationBars["Bills"].buttons["Add bill"].tap(); try shown(app.navigationBars["New Bill"], "the form")
-        XCTAssertFalse(app.navigationBars["New Bill"].buttons["Save"].isEnabled)
+        top("Bills", "Add bill").tap(); try shown(app.navigationBars["New Bill"], "the form")
+        XCTAssertFalse(top("New Bill", "Save").isEnabled)
         app.textFields["Name"].tap(); app.textFields["Name"].typeText("Gym"); app.textFields["Amount"].tap(); app.textFields["Amount"].typeText("1200")
         app.swipeUp(); try shown(app.buttons["Rent"], "the categories"); app.buttons["Rent"].tap(); write("bill form")
-        app.navigationBars["New Bill"].buttons["Save"].tap(); XCTAssertTrue(app.navigationBars["New Bill"].waitForNonExistence(timeout: 5), "the form closes")
+        top("New Bill", "Save").tap(); XCTAssertTrue(app.navigationBars["New Bill"].waitForNonExistence(timeout: 5), "the form closes")
         try says("Gym")
         // an expense with its name is asked about
         tab("Add expense").tap(); try shown(app.navigationBars["New Expense"], "Quick Add")
@@ -114,15 +120,15 @@ final class FlowTests: XCTestCase {
         try tapped(app.buttons["Money In"], "Money In"); try shown(app.navigationBars["Money In"], "the form")
         for k in ["5", "0", "0"] { try tapped(app.buttons[k], "key \(k)") }; try tapped(app.buttons["Add ₹500"], "Add"); try says("Added ₹500 to Savings")
         try scrolled(to: button("Cash,"), "Cash"); button("Cash,").tap(); try shown(app.navigationBars["Cash"], "Cash"); try says("Balance"); write("cash")
-        app.navigationBars.buttons["Money"].firstMatch.tap()
+        back()
         // a card: paying its bill starts with what is due
         try scrolled(to: button("Rewards Card,"), "the card"); button("Rewards Card,").tap(); try shown(app.navigationBars["Rewards Card"], "the card's page"); try says("You owe"); write("card")
         try tapped(app.buttons["Pay Bill"], "Pay Bill"); try shown(app.navigationBars["Pay Card Bill"], "paying"); write("pay card"); try tapped(button("Pay ₹"), "Pay"); try says("to Rewards Card")
-        app.navigationBars.buttons["More"].tap(); app.buttons["Edit Card"].tap(); try shown(app.navigationBars["Edit Card"], "the card's form"); try says("Statement comes on"); app.navigationBars["Edit Card"].buttons["Cancel"].tap()
-        app.navigationBars.buttons["Money"].firstMatch.tap()
+        top("Rewards Card", "More").tap(); app.buttons["Edit Card"].tap(); try shown(app.navigationBars["Edit Card"], "the card's form"); try says("Statement comes on"); top("Edit Card", "Cancel").tap()
+        back()
         // a new account
         try scrolled(to: app.buttons["Add Account"], "Add Account"); app.buttons["Add Account"].tap(); try shown(app.navigationBars["Add Account"], "the account form")
-        app.textFields["Name"].tap(); app.textFields["Name"].typeText("Hostel fund"); app.navigationBars["Add Account"].buttons["Save"].tap(); try says("Hostel fund")
+        app.textFields["Name"].tap(); app.textFields["Name"].typeText("Hostel fund"); top("Add Account", "Save").tap(); try says("Hostel fund")
     }
     /// The real thing: the iPhone's question, a notification with the app closed, and what a tap on it opens.
     func testAReminderArrives() throws {
