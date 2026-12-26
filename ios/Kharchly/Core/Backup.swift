@@ -54,12 +54,25 @@ enum Backup {
         guard made <= version else { throw Problem(text: "This backup was made by a newer version of Kharchly. Update the app, then try again.") }
         let data: AppData
         do { data = try JSONDecoder().decode(Body.self, from: file).data } catch { throw damaged(place(error)) }
-        try check(data)
-        var d = shared(data)
+        var d = shared(clean(data))
+        try check(d)
         d.settings.onboarded = true
         return d
     }
 
+    /// Puts right what the web app also puts right: names far too long, and times that aren't times.
+    private static func clean(_ given: AppData) -> AppData {
+        var d = given
+        func cut(_ s: inout String) { if s.utf8.count > 200 { s = String(s.prefix(200)) } }
+        for i in d.entries.indices { cut(&d.entries[i].note); if d.entries[i].paidBy == "" { d.entries[i].paidBy = nil }; if d.entries[i].accountId == "" { d.entries[i].accountId = nil }; if d.entries[i].paidBy != nil { d.entries[i].shares = [] } }
+        for i in d.flows.indices { cut(&d.flows[i].note); if let t = d.flows[i].time, !Dates.isTime(t) { d.flows[i].time = nil }; if d.flows[i].from == "" { d.flows[i].from = nil }; if d.flows[i].to == "" { d.flows[i].to = nil }; if d.flows[i].personId == "" { d.flows[i].personId = nil } }
+        for i in d.categories.indices { cut(&d.categories[i].name) }
+        for i in d.accounts.indices { cut(&d.accounts[i].name) }
+        for i in d.people.indices { cut(&d.people[i].name) }
+        for i in d.goals.indices { cut(&d.goals[i].name) }
+        for i in d.recurring.indices { cut(&d.recurring[i].name) }
+        return d
+    }
     private static func damaged(_ what: String) -> Problem { Problem(text: "This backup is damaged (\(what)), so nothing was imported. Try another copy.") }
     private static func place(_ error: Error) -> String {
         guard let e = error as? DecodingError else { return "unreadable" }
@@ -91,12 +104,20 @@ enum Backup {
             for s in e.shares { try money(s.amount, what) }
             if let l = e.link { try day(l.due, what); try day(l.before.start, what); try day(l.after.start, what) }
         }
+        var coming = 0
         for (i, r) in d.recurring.enumerated() {
             let what = "recurring expense \(i + 1)"
             // A made-up file with a date far away, or a rhythm of nothing, would keep the app counting for ever.
             try money(r.amount, what); try day(r.start, what); if let p = r.processedThrough { try day(p, what) }
-            guard (1...3650).contains(r.rhythm.every) else { throw damaged(what) }
+            let most = switch r.rhythm.unit { case .days: 3650; case .week: 520; case .month: 120; case .year: 10 }
+            guard (1...most).contains(r.rhythm.every) else { throw damaged(what) }
+            if !r.paused { coming += max(0, Dates.gap(Bills.later(r.processedThrough, r.start), Dates.today())) / (r.rhythm.every * (r.rhythm.unit == .days ? 1 : r.rhythm.unit == .week ? 7 : 28)) }
         }
+        // Real bills left alone for years come to a few hundred. Millions would fill the iPhone.
+        guard coming <= 20_000 else { throw damaged("recurring expenses") }
+        // Everything together has to fit in a number, or adding it up would stop the app.
+        let whole = d.entries.reduce(0.0) { $0 + Double($1.amount) + $1.shares.reduce(0.0) { $0 + Double($1.amount) } } + d.flows.reduce(0.0) { $0 + Double($1.amount) } + d.goals.reduce(0.0) { $0 + $1.moves.reduce(0.0) { $0 + abs(Double($1.amount)) } }
+        guard whole <= 9e15 else { throw damaged("amounts") }
         for (i, g) in d.goals.enumerated() { try money(g.target, "goal \(i + 1)"); for m in g.moves { try day(m.date, "goal \(i + 1)"); guard abs(m.amount) <= 1_000_000_000_000 else { throw damaged("goal \(i + 1)") } } }
         for (i, f) in d.flows.enumerated() {
             let what = "money in \(i + 1)"

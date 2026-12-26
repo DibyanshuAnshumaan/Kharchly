@@ -83,7 +83,7 @@ enum Dates {
     static func clock(_ now: Date = Date()) -> String { let c = calendar.dateComponents([.hour, .minute], from: now); return "\(pad(c.hour!, 2)):\(pad(c.minute!, 2))" }
     /// The moment a date and time stand for on this phone, for the system's date picker.
     static func moment(_ date: ISODate, _ time: String?) -> Date {
-        let p = parts(date), t = (time ?? "12:00").split(separator: ":").map { Int($0) ?? 0 }
+        let p = parts(date), t = (time.flatMap { isTime($0) ? $0 : nil } ?? "12:00").split(separator: ":").map { Int($0) ?? 0 }
         return calendar.date(from: DateComponents(year: p.y, month: p.m, day: p.d, hour: t[0], minute: t[1])) ?? Date()
     }
 

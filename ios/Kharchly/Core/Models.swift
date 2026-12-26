@@ -204,8 +204,10 @@ struct Settings: Codable, Equatable {
     var hours: Tone.Hours { get { phone("hours")?.string.flatMap(Tone.Hours.init) ?? .auto } set { setPhone("hours", .string(newValue.rawValue)) } }
     /// A light tap on number keys.
     var buzz: Bool { get { phone("buzz")?.bool ?? true } set { setPhone("buzz", .bool(newValue)) } }
-    /// Whether widgets may show amounts while App Lock is on.
+    /// Whether widgets and reminders may show amounts while App Lock is on.
     var openWidgets: Bool { get { phone("openWidgets")?.bool ?? false } set { setPhone("openWidgets", .bool(newValue)) } }
+    /// Cloud Backup was on, but its recovery code didn't come along to this iPhone.
+    var needsCode: Bool { get { phone("needsCode")?.bool ?? false } set { if newValue || needsCode { setPhone("needsCode", .bool(newValue)) } } }
     /// Whether an expense is filled in from its picture.
     var readPictures: Bool { get { phone("readPictures")?.bool ?? true } set { setPhone("readPictures", .bool(newValue)) } }
     var accent: Accent { get { raw["accent"]?.string.flatMap(Accent.init) ?? .indigo } set { raw["accent"] = .string(newValue.rawValue) } }

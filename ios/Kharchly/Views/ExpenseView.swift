@@ -63,7 +63,7 @@ struct ExpenseView: View {
                 CategoryPicker(chosen: chosen, keep: entry?.categoryId) { category = $0 }.equatable()
                 pills
                 if !typing { Keypad(raw: $raw, fresh: $fresh, height: 60) }
-                MainButton(title: label(chosen)) { save(chosen) }.disabled(amount == 0 || chosen.isEmpty || shares == nil)
+                MainButton(title: reading ? "Reading the picture…" : label(chosen)) { save(chosen) }.disabled(reading || amount == 0 || chosen.isEmpty || shares == nil)
             }
             .padding(.horizontal, 20).padding(.bottom, 10)
             .background(Look.page)

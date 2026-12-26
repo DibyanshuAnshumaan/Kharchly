@@ -175,7 +175,18 @@ struct CloudNotice: View {
     @Environment(Router.self) private var router
     @Environment(CloudKeeper.self) private var keeper
     var body: some View {
-        if let cloud = store.data.settings.cloud, keeper.trouble != nil, !keeper.busy, cloud.isLate(store.today) {
+        if store.data.settings.cloud == nil, store.data.settings.needsCode {
+            Button { router.page = .cloud } label: {
+                HStack(spacing: 12) {
+                    SymbolBadge(symbol: "key", tint: Look.warn)
+                    VStack(alignment: .leading, spacing: 1) { Text("Cloud Backup needs your recovery code"); Text("It isn't on this iPhone yet. Tap to enter it.").font(.subheadline).foregroundStyle(Look.second) }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 12).background(Look.card, in: .rect(cornerRadius: 26)).accessibilityElement(children: .combine)
+            }
+            .buttonStyle(.plain)
+        } else if let cloud = store.data.settings.cloud, keeper.trouble != nil, !keeper.busy, cloud.isLate(store.today) {
             Button { router.page = .cloud } label: {
                 HStack(spacing: 12) {
                     SymbolBadge(symbol: "exclamationmark.icloud", tint: Look.warn)

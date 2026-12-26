@@ -27,9 +27,12 @@ final class Store {
     @ObservationIgnored var changed: [() -> Void] = []
     /// Only for tests and pictures: a day to stand still on.
     @ObservationIgnored private let fixedDay: ISODate?
+    /// Holds the recovery code, so it isn't written into the file. True once it is really in there.
+    @ObservationIgnored private let safe: Safe
+    @ObservationIgnored private var kept = false
 
     init(file: URL = URL.applicationSupportDirectory.appending(path: "kharchly.json"), day: ISODate? = nil) {
-        self.file = file; writer = Writer(file: file); fixedDay = day; receipts = Receipts(file.deletingPathExtension().appendingPathExtension("receipts"))
+        self.file = file; writer = Writer(file: file); fixedDay = day; safe = Safe(account: day == nil ? "code" : file.path); receipts = Receipts(file.deletingPathExtension().appendingPathExtension("receipts"))
         if let day { today = day }
     }
 
@@ -37,9 +40,12 @@ final class Store {
     func open() {
         guard status == .loading else { refresh(); return }
         do {
-            if FileManager.default.fileExists(atPath: file.path) { data = try JSONDecoder().decode(AppData.self, from: Data(contentsOf: file)) }
+            // A keychain outlives a deleted app. With no file there is nothing it belongs to.
+            if FileManager.default.fileExists(atPath: file.path) { data = unlocked(try JSONDecoder().decode(AppData.self, from: Data(contentsOf: file))) } else { _ = safe.keep(nil) }
             status = .ready
             refresh()
+        } catch let e as CocoaError where e.code == .fileReadNoPermission {
+            // The iPhone is still locked. This is tried again when the app comes to the front.
         } catch {
             // Never write over a file that can't be read. The person can save it first.
             status = .broken
@@ -52,8 +58,22 @@ final class Store {
             data = AppData(); status = .ready; refresh()
         } catch { failure = "Couldn't start again: \(error.localizedDescription)" }
     }
+    /// Puts the recovery code back in its place.
+    private func unlocked(_ read: AppData) -> AppData {
+        var d = read
+        guard let cloud = d.settings.cloud else { return d }
+        if cloud.code.isEmpty {
+            // On a new iPhone, set up from an iCloud backup, the file is here and the code isn't.
+            if let code = safe.read() { d.settings.cloud?.code = code; kept = true } else { d.settings.cloud = nil; d.settings.needsCode = true }
+        } else if safe.keep(cloud.code) {
+            // From before version 0.4.0, when the code was in the file.
+            kept = true; write(d)
+        }
+        return d
+    }
     /// Adds bills that came due while the app was closed. Safe to run at any time.
     func refresh() {
+        if status == .loading { open(); return }
         guard status == .ready else { return }
         let now = fixedDay ?? Dates.today()
         if now != today { today = now }
@@ -83,7 +103,15 @@ final class Store {
         var next = data
         change(&next)
         guard next != data else { return }
+        let code = next.settings.cloud?.code
+        if code != data.settings.cloud?.code { kept = safe.keep(code); if code != nil { next.settings.needsCode = false } }
         data = next
+        write(next)
+        tell()
+    }
+    private func write(_ whole: AppData) {
+        var next = whole
+        if kept, next.settings.cloud != nil { next.settings.cloud?.code = "" }
         changes += 1
         let number = changes
         saving = Task {
@@ -91,7 +119,6 @@ final class Store {
             if number < changes { return }
             do { try await writer.write(next, number: number) } catch { failure = "Your last change isn't saved yet. Check that this iPhone has free storage, then change anything to try again." }
         }
-        tell()
     }
     /// Waits until everything so far is on the phone's storage.
     func settle() async { await saving?.value }
@@ -289,8 +316,8 @@ private actor Writer {
     func write(_ data: AppData, number: Int) throws {
         guard number > last else { return }
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        // Atomic: a phone that dies halfway keeps the old file whole.
-        try JSONEncoder().encode(data).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        // Atomic: a phone that dies halfway keeps the old file whole. Protected: it can only be read while the iPhone is unlocked.
+        try JSONEncoder().encode(data).write(to: file, options: [.atomic, .completeFileProtectionUnlessOpen])
         last = number
     }
 }

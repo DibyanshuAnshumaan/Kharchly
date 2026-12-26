@@ -114,7 +114,7 @@ struct WidgetsView: View {
                 } footer: { Text("Quick Add shows what you usually buy at that time of day. One tap adds it, and Undo takes it back.") }
                 Section("On the Home Screen") { step(1, "Press and hold an empty spot on your Home Screen."); step(2, "Tap Edit, then Add Widget."); step(3, "Search for Kharchly and pick one.") }
                 Section { step(1, "Press and hold the Lock Screen, then tap Customise."); step(2, "Tap below the clock and choose Kharchly.") } header: { Text("On the Lock Screen") } footer: { Text("Control Centre and the Action button can open Quick Add too: look for Add Expense when you edit them.") }
-                if store.data.settings.lock != nil { Section { Toggle("Show amounts in widgets", isOn: store.setting(\.openWidgets)) } footer: { Text("App Lock is on, so widgets hide amounts unless you allow them here. Anyone who sees your Home Screen can read them.") } }
+                if store.data.settings.lock != nil { Section { Toggle("Show amounts outside the app", isOn: store.setting(\.openWidgets)) } footer: { Text("App Lock is on, so widgets and bill reminders leave out amounts unless you allow them here. Then anyone who sees your screen can read them.") } }
             }
             .listRowBackground(Look.card)
         }

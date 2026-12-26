@@ -13,13 +13,15 @@ struct Reminder: Equatable, Identifiable {
     static func plan(_ d: AppData, today: ISODate, now: String) -> [Reminder] {
         let choice = d.settings.reminders
         guard choice.on else { return [] }
+        // A reminder shows on the Lock Screen, which App Lock doesn't reach.
+        let hidden = d.settings.lock != nil && !d.settings.openWidgets
         var out: [Reminder] = []
         func add(_ key: String, _ name: String, _ amount: Paise?, _ due: ISODate, rule: String?, late: Bool) {
             let days = (choice.before > 0 ? [-choice.before] : []) + [0] + (late ? [1] : [])
             for n in days {
                 let day = Dates.add(due, days: n)
                 guard day > today || (day == today && choice.time > now) else { continue }
-                let what = amount.map { "\(Money.inr($0)) " } ?? ""
+                let what = hidden ? "" : amount.map { "\(Money.inr($0)) " } ?? ""
                 let body = switch n {
                 case 0: what + (what.isEmpty ? "Due today" : "due today")
                 case 1: what + (what.isEmpty ? "Was due yesterday" : "was due yesterday") + ". Mark it paid if you've paid it."

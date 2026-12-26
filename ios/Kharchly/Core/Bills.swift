@@ -14,9 +14,16 @@ enum Bills {
         case .year: return Dates.add(rule.start, months: every * 12)
         }
     }
+    /// A due date not far before `after`, so a rule that began years ago doesn't have to be counted from its start.
+    private static func close(_ rule: Recurring, _ after: ISODate?) -> Int {
+        guard let after, after > rule.start else { return 0 }
+        let every = max(1, rule.rhythm.every), days = Dates.gap(rule.start, after)
+        let step = switch rule.rhythm.unit { case .days: every; case .week: every * 7; case .month: every * 31; case .year: every * 366 }
+        return max(0, days / step - 1)
+    }
     /// Due dates later than `after` (nil = from the very first) up to and including `through`.
     static func between(_ rule: Recurring, after: ISODate?, through: ISODate) -> [ISODate] {
-        var out: [ISODate] = [], n = 0
+        var out: [ISODate] = [], n = close(rule, after)
         while true {
             let d = date(rule, n); n += 1
             if d > through { return out }
@@ -24,7 +31,7 @@ enum Bills {
         }
     }
     static func next(_ rule: Recurring, after: ISODate?) -> ISODate {
-        var n = 0
+        var n = close(rule, after)
         while true { let d = date(rule, n); n += 1; if after == nil || d > after! { return d } }
     }
     static func later(_ a: ISODate?, _ b: ISODate) -> ISODate { a.map { $0 > b ? $0 : b } ?? b }

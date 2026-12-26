@@ -21,13 +21,13 @@ jobs:
           xcodebuild -version
           # While something is being fixed, "Only: KharchlyTests ..." in the commit message runs just those tests.
           ONLY=(); for t in $(git log -1 --format=%B | sed -n 's/^Only: //p'); do ONLY+=("-only-testing:$t"); done
-          xcodebuild test -project Kharchly.xcodeproj -scheme Kharchly -destination "id=$ID" -derivedDataPath build -IDEBuildingContinueBuildingAfterErrors=YES "${ONLY[@]}" CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | grep -E "error:|warning: .*Kharchly|Test Case.*(failed|passed)|Executed|BUILD|TEST|SEEN|AUDIT|PAID" || { tail -60 build.log; exit 1; }
+          xcodebuild test -project Kharchly.xcodeproj -scheme Kharchly -destination "id=$ID" -derivedDataPath build -IDEBuildingContinueBuildingAfterErrors=YES "${ONLY[@]}" CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO AD_HOC_CODE_SIGNING_ALLOWED=YES 2>&1 | tee build.log | grep -E "error:|warning: .*Kharchly|Test Case.*(failed|passed)|Executed|BUILD|TEST|SEEN|AUDIT|PAID" || { tail -60 build.log; exit 1; }
       # Run in Xcode installs this faster build, which the tests don't use.
       - name: Fast build
         if: ${{ success() }}
         run: |
           set -o pipefail
-          xcodebuild test -project Kharchly.xcodeproj -scheme Kharchly -configuration Release -destination "id=$ID" -derivedDataPath build-release -only-testing:KharchlyTests ENABLE_TESTABILITY=YES CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|warning: .*Kharchly|Test Case.*failed|Executed|TEST|SEEN speed"
+          xcodebuild test -project Kharchly.xcodeproj -scheme Kharchly -configuration Release -destination "id=$ID" -derivedDataPath build-release -only-testing:KharchlyTests ENABLE_TESTABILITY=YES CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO AD_HOC_CODE_SIGNING_ALLOWED=YES 2>&1 | grep -E "error:|warning: .*Kharchly|Test Case.*failed|Executed|TEST|SEEN speed"
       - name: Pictures
         if: ${{ success() && !contains(github.event.head_commit.message, 'Only:') }}
         run: |

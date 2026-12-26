@@ -71,7 +71,7 @@ final class CloudKeeper {
         store.commit { $0.settings.cloud = CloudPlan(code: code, every: every, since: Store.stamp()) }
         return await job { try await send() }
     }
-    func stop() { store.commit { $0.settings.cloud = nil }; trouble = nil }
+    func stop() { store.commit { $0.settings.cloud = nil; $0.settings.needsCode = false }; trouble = nil }
     /// Deletes every copy on the server, then turns Cloud Backup off. Leaves it on when the server can't be reached.
     func erase() async -> CloudServer.Trouble? {
         await job { if let cloud = store.data.settings.cloud { try await server.removeAll(keys(cloud.code)); store.commit { $0.settings.cloud = nil } } }
