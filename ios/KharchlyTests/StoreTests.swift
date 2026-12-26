@@ -161,6 +161,7 @@ final class StoreTests: XCTestCase {
                 w.layoutIfNeeded(); CATransaction.flush(); RunLoop.main.run(until: Date()); w.layoutIfNeeded(); CATransaction.flush(); w.isHidden = true
             }
         }
+        draw("an empty page", Text("a")); draw("the graph", SpendChart(entries: s.index.pair("2026-12"), month: "2026-12", today: s.today) {}); draw("the number pad", Keypad(raw: .constant(""), fresh: .constant(false))); draw("the categories", CategoryPicker(chosen: "") { _ in }); draw("one expense", EntryRow(entry: s.data.entries[0])); draw("the menus", HStack { WhenPill(when: Date(), hasTime: true, picked: .constant(nil)); PayPill(mode: .constant(.upi), account: .constant(nil)) })
         draw("Home", HomeView()); draw("History", HistoryView()); draw("Bills", BillsView()); draw("Money", MoneyView()); draw("Insights", InsightsView()); draw("Quick Add", ExpenseView()); draw("Settings", SettingsView())
     }
     func testTheNextExpenseStartsLikeTheLast() {

@@ -215,6 +215,31 @@ final class FlowTests: XCTestCase {
         open(["-screen", "history"]); let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Lunch'")).firstMatch; try scrolled(to: row, "an expense"); row.tap(); try shown(app.navigationBars["Edit Expense"], "the expense")
         try tapped(app.buttons["Link a bill"], "Link a bill"); try shown(app.navigationBars["Recurring Payment"], "the bills"); write("link"); button("Wi-Fi").tap(); try shown(button("Wi-Fi, due"), "the chosen bill"); try tapped(button("Save ₹"), "Save"); try says("Wi-Fi is marked paid")
     }
+    /// Puts the real widgets on the simulator's Home Screen, looks at what they say, and taps one.
+    func testWidgetsOnTheHomeScreen() throws {
+        open(["-screen", "widgets"]); try shown(app.navigationBars["Widgets"], "the widgets page"); try says("Search for Kharchly and pick one."); sleep(2); write("widgets page")
+        let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func look(_ at: String) { if let all = try? phone.snapshot() { func walk(_ s: XCUIElementSnapshot) { if !s.label.isEmpty { print("SEEN \(at): \(s.elementType.rawValue) \"\(s.label.prefix(90))\"") }; for c in s.children { walk(c) } }; walk(all) } }
+        func add(_ swipes: Int) throws {
+            XCUIDevice.shared.press(.home); sleep(1); XCUIDevice.shared.press(.home); sleep(1)
+            phone.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72)).press(forDuration: 2.5)
+            let edit = phone.buttons["Edit"].firstMatch; if !edit.waitForExistence(timeout: 6) { look("home screen"); XCTFail("the Home Screen doesn't open for editing"); throw Stop() }
+            edit.tap(); let new = phone.buttons["Add Widget"].firstMatch; try shown(new, "Add Widget"); new.tap()
+            let find = phone.searchFields.firstMatch; if !find.waitForExistence(timeout: 10) { look("gallery"); XCTFail("no widget gallery"); throw Stop() }
+            find.tap(); find.typeText("Kharchly"); sleep(2)
+            let ours = phone.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Kharchly' AND elementType != 45")).firstMatch; if !ours.waitForExistence(timeout: 8) { look("search"); XCTFail("Kharchly has no widgets"); throw Stop() }
+            ours.tap(); sleep(2); for _ in 0..<swipes { phone.swipeLeft(); sleep(1) }
+            if swipes == 0 { look("gallery page") }
+            let put = phone.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).firstMatch; try shown(put, "Add Widget"); put.tap(); sleep(2)
+            for name in ["Done", "Dismiss"] where phone.buttons[name].firstMatch.exists { phone.buttons[name].firstMatch.tap(); break }
+            XCUIDevice.shared.press(.home); sleep(3)
+        }
+        try add(0); look("safe widget"); let safe = phone.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Safe today'")).firstMatch; XCTAssertTrue(safe.waitForExistence(timeout: 10), "the widget shows what's safe"); print("SEEN widget says: \(safe.label)")
+        try add(1); look("quick add widget"); let chai = phone.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add '")).firstMatch
+        if chai.waitForExistence(timeout: 8) { print("SEEN widget offers: \(chai.label)"); chai.tap(); let undo = phone.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Undo '")).firstMatch; XCTAssertTrue(undo.waitForExistence(timeout: 10), "one tap adds it"); look("after the tap") } else { XCTFail("nothing to add in the widget") }
+        // The app takes in what was tapped.
+        app.activate(); try says("Added "); write("after the widget")
+    }
     func testInsights() throws {
         open()
         try scrolled(to: app.buttons["Insights"], "Insights"); app.buttons["Insights"].tap(); try shown(app.navigationBars["Insights"], "Insights"); try says("Spent in December"); write("insights")
