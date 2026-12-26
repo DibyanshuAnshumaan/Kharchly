@@ -113,10 +113,10 @@ enum Cards {
     }
 
     struct Due: Identifiable { var account: Account, date: ISODate, state: Bill.State, billed: Paise?, left: Paise?; var id: String { "\(account.id):\(date)" } }
-    /// Card bills that fall in a month: the current one, and the dates of the ones after it.
-    static func inMonth(_ month: MonthKey, _ d: AppData, today: ISODate) -> [Due] {
+    /// `known` gives a status that was worked out before. Card bills that fall in a month: the current one, and the dates of the ones after it.
+    static func inMonth(_ month: MonthKey, _ d: AppData, today: ISODate, known: ((Account) -> Status)? = nil) -> [Due] {
         d.accounts.compactMap { a -> Due? in
-            guard !a.archived, a.isCard, let day = a.card?.dueDay, let b = status(a, d, today: today).bill else { return nil }
+            guard !a.archived, a.isCard, let day = a.card?.dueDay, let b = (known?(a) ?? status(a, d, today: today)).bill else { return nil }
             // An overdue one stays in sight until it's paid.
             if Dates.month(b.due) == month || (b.state == .overdue && month == Dates.month(today)) { return Due(account: a, date: b.due, state: b.state, billed: b.billed, left: b.left) }
             let date = Dates.dayIn(month, day)

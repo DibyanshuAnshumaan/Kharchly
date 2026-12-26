@@ -24,6 +24,8 @@ import Foundation
     /// The month of the first expense.
     private(set) lazy var first: MonthKey? = entriesByMonth.keys.min()
 
+    /// Only the expenses that belong to a bill, which is all that questions about bills need.
+    private(set) lazy var billed = data.entries.filter { $0.recurringId != nil || $0.id.hasPrefix("bill:") }
     private(set) lazy var categories = Dictionary(data.categories.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
     private(set) lazy var people = Dictionary(data.people.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
     private(set) lazy var tabs = Friends.tabs(data.entries, data.flows)

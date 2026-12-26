@@ -31,6 +31,7 @@ struct ExpenseView: View {
     @State private var pictures: [URL] = []
     @State private var looking: URL?
     @State private var reading = false
+    @State private var asked = false
     @State private var source: PictureSource?
     @State private var remark: String?
     @State private var split = Friends.Split()
@@ -76,7 +77,7 @@ struct ExpenseView: View {
         }
         .onAppear(perform: fill)
         .modifier(PictureTaker(source: $source, busy: $reading, room: Receipts.most - pictures.count, add: take))
-        .task { if scanning { try? await Task.sleep(for: .milliseconds(450)); source = .photos } } // once this sheet has arrived
+        .task { if scanning, !asked { asked = true; try? await Task.sleep(for: .milliseconds(450)); source = .photos } } // once this sheet has arrived
         .quickLookPreview($looking, in: pictures)
         .sheet(isPresented: $linking) { LinkSheet(chosen: ruleId, date: Dates.today(when), except: entry?.id) { ruleId = $0 } }
         .sheet(isPresented: $splitting) { SplitSheet(amount: amount, split: $split, paidBy: $paidBy, added: $added) }
@@ -100,19 +101,20 @@ struct ExpenseView: View {
     }
     private func words(_ rule: Recurring) -> String {
         if let link = entry?.link, link.ruleId == rule.id { return "Paid \(rule.name), due \(Dates.near(link.due, store.today))" }
-        return "\(rule.name), \(LinkSheet.words(Bills.target(rule, on: Dates.today(when), store.data.entries.filter { $0.id != entry?.id }), store.today))"
+        return "\(rule.name), \(LinkSheet.words(Bills.target(rule, on: Dates.today(when), store.index.billed.filter { $0.id != entry?.id }), store.today))"
     }
 
     // ----- receipts -----
     private var receipts: some View {
         VStack(spacing: 6) {
-            HStack(spacing: 10) {
+            ScrollView(.horizontal) { HStack(spacing: 10) {
                 ForEach(pictures, id: \.self) { url in
                     Menu { Button("Look at It", systemImage: "eye") { hideKeyboard(); looking = url }; Button("Remove", systemImage: "trash", role: .destructive) { drop(url) } } label: { Thumb(url: url).frame(width: 46, height: 46).clipShape(.rect(cornerRadius: 12)) }
                         .buttonStyle(.plain).accessibilityLabel("Receipt \((pictures.firstIndex(of: url) ?? 0) + 1)")
                 }
                 if reading { ProgressView().frame(width: 46, height: 46) }
-            }
+            } }
+            .scrollIndicators(.hidden).scrollClipDisabled().defaultScrollAnchor(.center, for: .alignment).fixedSize(horizontal: false, vertical: true)
             if let remark { Text(remark).font(.footnote).foregroundStyle(Look.second).multilineTextAlignment(.center) }
         }
         .frame(maxWidth: .infinity)
@@ -176,7 +178,7 @@ struct ExpenseView: View {
     }
     /// A new expense that looks like a bill is asked about, so the bill isn't paid or counted twice.
     private func check(_ e: Entry, quick: Bool) {
-        if let match = Bills.suggest(amount: e.amount, categoryId: e.categoryId, note: e.note, date: e.date, entries: store.data.entries, rules: store.data.recurring) { question = Question(match: match, entry: e, quick: quick) } else { finish(e, quick: quick) }
+        if let match = Bills.suggest(amount: e.amount, categoryId: e.categoryId, note: e.note, date: e.date, entries: store.index.billed, rules: store.data.recurring) { question = Question(match: match, entry: e, quick: quick) } else { finish(e, quick: quick) }
     }
     private func finish(_ e: Entry, bill: String? = nil, quick: Bool) { store.save(e, replacing: entry, bill: bill, quick: quick, friends: added, pictures: pictures); dismiss() }
 
@@ -234,7 +236,7 @@ struct LinkSheet: View {
     var chosen: String?, date: ISODate, except: String?
     var pick: (String?) -> Void
     var body: some View {
-        let entries = store.data.entries.filter { $0.id != except }
+        let entries = store.index.billed.filter { $0.id != except }
         let options = store.data.recurring.filter { !$0.paused || $0.id == chosen }.map { (rule: $0, target: Bills.target($0, on: date, entries)) }.stableSorted { $0.target.due < $1.target.due }
         NavigationStack {
             List {

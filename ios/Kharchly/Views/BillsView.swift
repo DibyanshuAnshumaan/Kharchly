@@ -13,12 +13,12 @@ struct BillItem: Identifiable {
 
     @MainActor static func all(_ month: MonthKey, _ store: Store) -> [BillItem] {
         let today = store.today
-        let bills = Bills.inMonth(month, entries: store.data.entries, rules: store.data.recurring, today: today).map { b in
+        let bills = Bills.inMonth(month, entries: store.index.billed, rules: store.data.recurring, today: today).map { b in
             let c = store.data.category(b.categoryId)
             return BillItem(id: b.id, name: b.name, symbol: Look.symbol(c.icon), color: Look.color(c.color), date: b.date, amount: b.amount, part: b.state == .paid ? .paid : b.state == .overdue ? .overdue : .upcoming, today: b.state == .today,
                             detail: b.entry.map { "Paid \(Dates.near($0.date, today))" } ?? when(b.date, today), rule: b.rule, entry: b.entry)
         }
-        let cards = Cards.inMonth(month, store.data, today: today).map { c in
+        let cards = Cards.inMonth(month, store.data, today: today) { store.index.card($0, today: today) }.map { c in
             BillItem(id: "card:\(c.id)", name: "\(c.account.name) bill", symbol: "creditcard", color: Look.second, date: c.date, amount: c.state == .paid ? c.billed : c.left, part: c.state == .paid ? .paid : c.state == .overdue ? .overdue : .upcoming, today: c.state == .today,
                      detail: c.state == .paid ? "Paid" : when(c.date, today), account: c.account)
         }
@@ -42,7 +42,7 @@ struct BillsView: View {
 
     var body: some View {
         let now = Dates.month(store.today), month = picked ?? now, items = BillItem.all(month, store)
-        let some = !store.data.recurring.isEmpty || store.data.entries.contains { $0.recurringId != nil } || store.data.accounts.contains { !$0.archived && $0.card?.dueDay != nil }
+        let some = !store.data.recurring.isEmpty || !store.index.billed.isEmpty || store.data.accounts.contains { !$0.archived && $0.card?.dueDay != nil }
         NavigationStack {
             Group {
                 if some { list(month, items) } else {
@@ -162,7 +162,7 @@ struct RuleList: View {
     @Environment(Store.self) private var store
     @Environment(Router.self) private var router
     var body: some View {
-        let rules = store.data.recurring.map { (rule: $0, status: Bills.status($0, store.data.entries, today: store.today)) }
+        let rules = store.data.recurring.map { (rule: $0, status: Bills.status($0, store.index.billed, today: store.today)) }
             .stableSorted { a, b in a.rule.paused != b.rule.paused ? b.rule.paused : a.status.due < b.status.due }
         List {
             Section {
@@ -211,7 +211,7 @@ struct BillSheet: View {
     var id: String
     var body: some View {
         if let rule = store.data.recurring.first(where: { $0.id == id }) {
-            let c = store.data.category(rule.categoryId), s = Bills.status(rule, store.data.entries, today: store.today), due = Dates.near(s.due, store.today)
+            let c = store.data.category(rule.categoryId), s = Bills.status(rule, store.index.billed, today: store.today), due = Dates.near(s.due, store.today)
             NavigationStack {
                 List {
                     Section {

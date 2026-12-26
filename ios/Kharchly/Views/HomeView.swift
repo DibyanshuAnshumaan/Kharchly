@@ -108,7 +108,7 @@ struct HomeView: View {
             let c = store.index.categories[b.rule.categoryId] ?? .unknown
             return Due(id: b.rule.id, name: b.rule.name, symbol: Look.symbol(c.icon), color: Look.color(c.color), date: b.date, amount: b.rule.amount, open: .bill(b.rule.id), place: nil)
         }
-        let cards = Cards.inMonth(Dates.month(today), store.data, today: today).filter { $0.state != .paid && Dates.gap(today, $0.date) <= 7 }.map { Due(id: "card \($0.account.id)", name: "\($0.account.name) bill", symbol: "creditcard", color: Look.second, date: $0.date, amount: $0.left, open: nil, place: $0.account.id) }
+        let cards = Cards.inMonth(Dates.month(today), store.data, today: today) { store.index.card($0, today: today) }.filter { $0.state != .paid && Dates.gap(today, $0.date) <= 7 }.map { Due(id: "card \($0.account.id)", name: "\($0.account.name) bill", symbol: "creditcard", color: Look.second, date: $0.date, amount: $0.left, open: nil, place: $0.account.id) }
         let list = (cards + bills).stableSorted { $0.date < $1.date }.prefix(3)
         if !list.isEmpty {
             Card(title: "Still due this month", action: ("See All", { router.tab = .bills })) {

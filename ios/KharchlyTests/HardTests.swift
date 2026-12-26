@@ -10,7 +10,7 @@ final class HardTests: XCTestCase {
     override func setUp() async throws { root = URL.temporaryDirectory.appending(path: UUID().uuidString) }
     override func tearDown() async throws { try? FileManager.default.removeItem(at: root) }
 
-    private static let odd: [JSONValue] = [.null, .bool(true), .int(0), .int(-1), .int(1), .int(31), .int(3650), .int(1_000_000_000_000), .int(Int.max), .int(Int.min), .number(1.5), .number(1e300), .string(""), .string("5"), .string("99:99"), .string("23:59"), .string("../../x"), .string("1970-01-01"), .string("2199-12-31"), .string("2026-12-25"), .string("0000-00-00"), .string("cash"), .string("credit"), .string("days"), .string("year"), .string("week"), .string("<b>&\"'"), .string(String(repeating: "क्ष", count: 5000)), .string("\u{0}\u{FFFE}"), .array([]), .object([:])]
+    private static let odd: [JSONValue] = [.null, .bool(true), .int(0), .int(-1), .int(1), .int(31), .int(3650), .int(1_000_000_000_000), .int(Int.max), .int(Int.min), .number(1.5), .number(1e300), .string(""), .string("5"), .string("99:99"), .string("23:59"), .string("../../x"), .string("bill:b0:l:99-99-99"), .string("bill:b0:2026-99-99"), .string("bill:b0"), .string("1970-01-01"), .string("2199-12-31"), .string("2026-12-25"), .string("0000-00-00"), .string("cash"), .string("credit"), .string("days"), .string("year"), .string("week"), .string("<b>&\"'"), .string(String(repeating: "क्ष", count: 5000)), .string("\u{0}\u{FFFE}"), .array([]), .object([:])]
     /// Changes one value somewhere in the file.
     private func bend(_ v: JSONValue, _ d: inout Dice, _ depth: Int = 0) -> JSONValue {
         switch v {
@@ -57,6 +57,11 @@ final class HardTests: XCTestCase {
         XCTAssertThrowsError(try with { $0.recurring = [rule(.year, 3650, "2020-01-01")] }); XCTAssertThrowsError(try with { $0.recurring = (0..<50).map { rule(.days, 1, "1970-01-01", "r\($0)") } }); XCTAssertNoThrow(try with { $0.recurring = [rule(.year, 10, "2020-01-01"), rule(.days, 1, "2021-01-01", "b")] })
         let big = Entry(id: "a", amount: 1_000_000_000_000, categoryId: "food", note: "", mode: .upi, date: "2026-12-25", createdAt: 1, time: "10:00")
         XCTAssertThrowsError(try with { d in d.entries = (0..<9500).map { var e = big; e.id = "e\($0)"; return e } })
+        // An expense whose name says it was added for a day that doesn't exist. Counting towards that day would never end.
+        for end in ["l:99-99-99", "zzzz-zz-zz", "9999-12-31", ""] {
+            let d = try with { d in d.recurring = [rule(.month, 1, "2026-01-31")]; var e = big; e.amount = 9; e.id = "bill:r:\(end)"; e.recurringId = "r"; d.entries = [e] }
+            XCTAssertEqual(Bills.status(d.recurring[0], d.entries, today: "2026-12-25").state, .overdue); XCTAssertEqual(Bills.target(d.recurring[0], on: "2026-12-25", d.entries).due.count, 10); for m in ["2026-12", "2027-01"] { for b in Bills.inMonth(m, entries: d.entries, rules: d.recurring, today: "2026-12-25") { _ = Dates.day(b.date, today: "2026-12-25") } }
+        }
         // What the web app puts right by itself.
         let d = try with { d in d.flows = [Flow(id: "f", amount: 5, from: nil, to: "cash", note: String(repeating: "x", count: 900), date: "2026-12-25", time: "5", createdAt: 1, personId: nil)]; var e = big; e.amount = 9; e.paidBy = "p"; e.shares = [Share(personId: "q", amount: 3)]; d.entries = [e] }
         XCTAssertNil(d.flows[0].time); XCTAssertEqual(d.flows[0].note.count, 200); XCTAssertEqual(d.entries[0].shares, [])

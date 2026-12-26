@@ -101,6 +101,8 @@ enum Bills {
     /// How many days either side of its due date a payment can still be for that bill.
     private static func reach(_ rule: Recurring) -> Int { min(20, max(3, period(rule) / 2)) }
     struct Target: Equatable { var due: ISODate; var replaces: Entry? }
+    /// The due date an expense was added for by itself. It is the end of its name, unless a made-up file says something else there.
+    private static func day(of e: Entry) -> ISODate { if e.id.hasPrefix("bill:") { let end = String(e.id.suffix(10)); if Dates.isDate(end), end < "2200" { return end } }; return e.date }
     /// What a payment made on `day` is for: the next open due date, or, when the app has just added this bill
     /// by itself, that same bill. In that case the payment takes the automatic entry's place.
     static func target(_ rule: Recurring, on day: ISODate, _ entries: [Entry]) -> Target {
@@ -109,7 +111,7 @@ enum Bills {
         let mine = "bill:\(rule.id):"
         guard let added = entries.filter({ $0.id.hasPrefix(mine) }).min(by: { abs(Dates.gap($0.date, day)) < abs(Dates.gap($1.date, day)) }) else { return Target(due: due) }
         let gap = abs(Dates.gap(added.date, day))
-        return gap <= reach(rule) && gap <= abs(Dates.gap(day, due)) ? Target(due: String(added.id.suffix(10)), replaces: added) : Target(due: due)
+        return gap <= reach(rule) && gap <= abs(Dates.gap(day, due)) ? Target(due: day(of: added), replaces: added) : Target(due: due)
     }
     struct Plan { var entry: Entry, rules: [Recurring], drop: [String] }
     /// Works out everything that changes when an expense is saved, with or without a bill linked to it.
@@ -164,7 +166,7 @@ enum Bills {
         let due = nextOpen(rule)
         var settled: ISODate?, paidOn: ISODate?
         for e in entries where e.recurringId == rule.id {
-            let at = e.link.map { countsFromPayment(rule) ? $0.after.start : $0.due } ?? (e.id.hasPrefix("bill:") ? String(e.id.suffix(10)) : e.date)
+            let at = e.link.map { countsFromPayment(rule) ? $0.after.start : $0.due } ?? day(of: e)
             if settled == nil || at > settled! { settled = at; paidOn = e.date }
         }
         let paid = settled.map { next(rule, after: $0) == due } ?? false
@@ -178,7 +180,7 @@ enum Bills {
         for e in entries {
             guard let id = e.recurringId else { continue }
             let rule = rules.first { $0.id == id }
-            let date = e.link.flatMap { rule.map(countsFromPayment) == true ? nil : $0.due } ?? (e.id.hasPrefix("bill:") ? String(e.id.suffix(10)) : e.date)
+            let date = e.link.flatMap { rule.map(countsFromPayment) == true ? nil : $0.due } ?? day(of: e)
             if Dates.month(date) == month { out.append(Item(id: e.id, rule: rule, entry: e, name: rule?.name ?? (e.note.isEmpty ? "Bill" : e.note), categoryId: e.categoryId, date: date, amount: e.amount, state: .paid)) }
         }
         let now = Dates.month(today)
