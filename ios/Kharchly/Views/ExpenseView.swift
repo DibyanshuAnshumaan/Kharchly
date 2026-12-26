@@ -1,3 +1,4 @@
+import QuickLook
 import SwiftUI
 
 /// Quick Add, and changing an expense that's already there.
@@ -9,6 +10,8 @@ struct ExpenseView: View {
     var bill: Recurring?
     /// A friend to start with, who shares this or paid for it.
     var friend: String? = nil, theyPaid = false
+    /// Opens on choosing a picture.
+    var scanning = false
 
     @State private var raw = ""
     @State private var fresh = false
@@ -21,8 +24,15 @@ struct ExpenseView: View {
     @State private var opened = Date()
     @State private var ready = false
     @State private var question: Question?
-    /// An old expense that no longer pays its bill.
-    @State private var unlinked = false
+    /// The bill this pays. For a new expense nothing is chosen yet, and one that looks like a bill is asked about when it's saved.
+    @State private var ruleId: String?
+    @State private var linking = false
+    /// Its receipts, and what was read from the last one added.
+    @State private var pictures: [URL] = []
+    @State private var looking: URL?
+    @State private var reading = false
+    @State private var source: PictureSource?
+    @State private var remark: String?
     @State private var split = Friends.Split()
     @State private var paidBy: String?
     /// Friends typed in while splitting, who aren't saved yet.
@@ -49,7 +59,7 @@ struct ExpenseView: View {
                 TextField("Note", text: $note, prompt: Text("What was it for?").foregroundStyle(Look.second)).accessibilityLabel("Note").multilineTextAlignment(.center).focused($typing).submitLabel(.done).frame(minHeight: 44).contentShape(.rect).onTapGesture { typing = true }
                     .onChange(of: note) { if note.count > 80 { note = String(note.prefix(80)) }; remember() }
                 linked
-                if !memories.isEmpty { suggestions(note.isEmpty ? Array(memories.prefix(3)) : memories) }
+                if !pictures.isEmpty || reading || remark != nil { receipts } else if !memories.isEmpty { suggestions(note.isEmpty ? Array(memories.prefix(3)) : memories) }
                 CategoryPicker(chosen: chosen, keep: entry?.categoryId) { category = $0 }.equatable()
                 pills
                 if !typing { Keypad(raw: $raw, fresh: $fresh, height: 60) }
@@ -60,10 +70,15 @@ struct ExpenseView: View {
             .navigationTitle(bill != nil ? "Log Payment" : entry == nil ? "New Expense" : "Edit Expense").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() }.tint(.primary) }
+                ToolbarItem(placement: .primaryAction) { PictureMenu(full: pictures.count >= Receipts.most, source: $source).tint(.primary).disabled(reading) }
                 if let entry { ToolbarItem(placement: .destructiveAction) { Button("Delete", systemImage: "trash", role: .destructive) { dismiss(); store.delete(entry) } } }
             }
         }
         .onAppear(perform: fill)
+        .modifier(PictureTaker(source: $source, busy: $reading, room: Receipts.most - pictures.count, add: take))
+        .task { if scanning { try? await Task.sleep(for: .milliseconds(450)); source = .photos } } // once this sheet has arrived
+        .quickLookPreview($looking, in: pictures)
+        .sheet(isPresented: $linking) { LinkSheet(chosen: ruleId, date: Dates.today(when), except: entry?.id) { ruleId = $0 } }
         .sheet(isPresented: $splitting) { SplitSheet(amount: amount, split: $split, paidBy: $paidBy, added: $added) }
         .alert("Is this for \(question?.match.rule.name ?? "a bill")?", isPresented: .init(get: { question != nil }, set: { if !$0 { question = nil } }), presenting: question) { q in
             Button("Yes, Mark It Paid") { finish(q.entry, bill: q.match.rule.id, quick: q.quick) }
@@ -74,11 +89,54 @@ struct ExpenseView: View {
             Text(t.replaces != nil ? "Kharchly already added \(Money.inr(r.amount)) for \(due). Yes replaces it with this expense, so it isn't counted twice." : "\(Money.inr(r.amount)), \(t.due < store.today ? "was due" : "due") \(t.due == store.today ? "today" : due).")
         }
     }
-    /// The bill this expense pays, and a way to say it doesn't.
+    /// The bill this expense pays. A tap chooses another one, or none.
     @ViewBuilder private var linked: some View {
-        if let link = entry?.link, !unlinked, let rule = store.data.recurring.first(where: { $0.id == link.ruleId }) {
-            Menu { Button("Not for This Bill", systemImage: "xmark") { unlinked = true } } label: { Label("Paid \(rule.name), due \(Dates.near(link.due, store.today))", systemImage: "checkmark.circle").modifier(Pill()) }.buttonStyle(.plain)
+        let rule = ruleId.flatMap { id in store.data.recurring.first { $0.id == id } }, automatic = entry?.recurringId != nil && entry?.link == nil // added by the app for its bill already
+        if let rule {
+            Button { hideKeyboard(); linking = true } label: { Label(words(rule), systemImage: "checkmark.circle").modifier(Pill()) }.buttonStyle(.plain).accessibilityHint("Chooses another bill, or none")
+        } else if entry != nil, !automatic, store.data.recurring.contains(where: { !$0.paused }) {
+            Button { hideKeyboard(); linking = true } label: { Label("Link a bill", systemImage: "link").foregroundStyle(Look.second).modifier(Pill()) }.buttonStyle(.plain)
         }
+    }
+    private func words(_ rule: Recurring) -> String {
+        if let link = entry?.link, link.ruleId == rule.id { return "Paid \(rule.name), due \(Dates.near(link.due, store.today))" }
+        return "\(rule.name), \(LinkSheet.words(Bills.target(rule, on: Dates.today(when), store.data.entries.filter { $0.id != entry?.id }), store.today))"
+    }
+
+    // ----- receipts -----
+    private var receipts: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 10) {
+                ForEach(pictures, id: \.self) { url in
+                    Menu { Button("Look at It", systemImage: "eye") { hideKeyboard(); looking = url }; Button("Remove", systemImage: "trash", role: .destructive) { drop(url) } } label: { Thumb(url: url).frame(width: 46, height: 46).clipShape(.rect(cornerRadius: 12)) }
+                        .buttonStyle(.plain).accessibilityLabel("Receipt \((pictures.firstIndex(of: url) ?? 0) + 1)")
+                }
+                if reading { ProgressView().frame(width: 46, height: 46) }
+            }
+            if let remark { Text(remark).font(.footnote).foregroundStyle(Look.second).multilineTextAlignment(.center) }
+        }
+        .frame(maxWidth: .infinity)
+    }
+    private func drop(_ url: URL) { pictures.removeAll { $0 == url }; remark = nil }
+    /// Keeps new pictures, and fills in what is still empty from the first one that says something.
+    private func take(_ new: [URL], _ found: Reader.Found) {
+        pictures = Array((pictures + new).prefix(Receipts.most)); remark = nil
+        guard entry == nil else { return }
+        switch found.trouble {
+        case .failed: remark = "This payment looks like it didn't go through, so nothing was filled in."; return
+        case .received: remark = "This looks like money you received. For that, use Money In on the Money tab."; return
+        case nil: break
+        }
+        var filled = false
+        if amount == 0, let sum = found.amount { raw = Money.raw(sum); fresh = true; filled = true }
+        if note.isEmpty, !found.name.isEmpty { note = found.name; filled = true }
+        if picked == nil, let day = found.date, day != store.today || found.time != nil {
+            // With no time on it, the middle of that day.
+            let at = Dates.moment(day, found.time)
+            if at <= Date() || day < store.today { picked = at; filled = true }
+        }
+        let same = store.data.entries.contains { e in e.amount == amount && amount > 0 && e.date == found.date && (e.time == found.time || Memory.words(e.note) == Memory.words(note)) }
+        if same { remark = "You may have added this one already. Check History before saving." } else if filled { remark = "Read from the picture. Check it before saving." } else if amount == 0, store.data.settings.readPictures { remark = "Nothing could be read from it, so enter the amount yourself." }
     }
 
     private func remember() {
@@ -90,6 +148,8 @@ struct ExpenseView: View {
         guard !ready else { return }
         ready = true
         remember()
+        ruleId = bill?.id ?? entry?.link?.ruleId
+        if let entry { pictures = store.receipts.of(entry.id) }
         if let entry {
             raw = Money.raw(entry.amount); fresh = true; note = entry.note; category = entry.categoryId; mode = entry.mode; account = entry.accountId; split = Friends.split(entry.amount, entry.shares); paidBy = entry.paidBy
         } else if let bill {
@@ -106,7 +166,7 @@ struct ExpenseView: View {
         var e = entry ?? Entry(id: Store.newId(), amount: 0, categoryId: "", note: "", mode: .upi, date: store.today, createdAt: Store.stamp(), time: Dates.clock())
         e.amount = amount; e.categoryId = category; e.note = note.trimmingCharacters(in: .whitespacesAndNewlines); e.mode = mode; e.accountId = mode == .cash ? nil : account; e.shares = shares; e.paidBy = paidBy
         if let picked { e.date = Dates.today(picked); e.time = Dates.clock(picked) }
-        if entry == nil && bill == nil { check(e, quick: false) } else { finish(e, bill: bill?.id ?? (unlinked ? nil : entry?.link?.ruleId), quick: false) }
+        if entry == nil && ruleId == nil && bill == nil { check(e, quick: false) } else { finish(e, bill: ruleId, quick: false) }
     }
     /// Adds a past expense again. A price typed first takes the place of the usual one.
     private func again(_ m: Memory) {
@@ -119,7 +179,7 @@ struct ExpenseView: View {
     private func check(_ e: Entry, quick: Bool) {
         if let match = Bills.suggest(amount: e.amount, categoryId: e.categoryId, note: e.note, date: e.date, entries: store.data.entries, rules: store.data.recurring) { question = Question(match: match, entry: e, quick: quick) } else { finish(e, quick: quick) }
     }
-    private func finish(_ e: Entry, bill: String? = nil, quick: Bool) { store.save(e, replacing: entry, bill: bill, quick: quick, friends: added); dismiss() }
+    private func finish(_ e: Entry, bill: String? = nil, quick: Bool) { store.save(e, replacing: entry, bill: bill, quick: quick, friends: added, pictures: pictures); dismiss() }
 
     private func suggestions(_ list: [Memory]) -> some View {
         ScrollView(.horizontal) {
@@ -167,3 +227,44 @@ struct ExpenseView: View {
 
 /// Which bill this looks like, and the expense waiting for the answer.
 private struct Question: Identifiable { let id = UUID(); var match: Bills.Match, entry: Entry, quick: Bool }
+
+/// Chooses which recurring expense a payment is for.
+struct LinkSheet: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    var chosen: String?, date: ISODate, except: String?
+    var pick: (String?) -> Void
+    var body: some View {
+        let entries = store.data.entries.filter { $0.id != except }
+        let options = store.data.recurring.filter { !$0.paused || $0.id == chosen }.map { (rule: $0, target: Bills.target($0, on: date, entries)) }.stableSorted { $0.target.due < $1.target.due }
+        NavigationStack {
+            List {
+                Section {
+                    Button { pick(nil); dismiss() } label: { HStack { Text("Not a recurring payment"); Spacer(); if chosen == nil { tick } }.frame(minHeight: 30).contentShape(.rect) }.buttonStyle(.plain)
+                    ForEach(options, id: \.rule.id) { o in
+                        let c = store.data.category(o.rule.categoryId)
+                        Button { pick(o.rule.id); dismiss() } label: {
+                            HStack(spacing: 12) {
+                                IconBadge(icon: c.icon, color: c.color)
+                                VStack(alignment: .leading, spacing: 1) { Text(o.rule.name).lineLimit(1); Text("\(Money.inr(o.rule.amount)), \(Self.words(o.target, store.today))").font(.subheadline).foregroundStyle(Look.second) }
+                                Spacer(minLength: 8)
+                                if o.rule.id == chosen { tick }
+                            }
+                            .contentShape(.rect).accessibilityElement(children: .combine)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } footer: { Text("The recurring expense moves on to its next date, and isn't added a second time.") }
+                .listRowBackground(Look.card)
+            }
+            .kharchlyPage().navigationTitle("Recurring Payment").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(.primary) } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+    private var tick: some View { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Look.accent).accessibilityLabel("Chosen") }
+    static func words(_ t: Bills.Target, _ today: ISODate) -> String {
+        let due = Dates.near(t.due, today)
+        return t.replaces != nil ? "replaces the one added on \(due)" : "\(t.due < today ? "was due" : "due") \(t.due == today ? "today" : due)"
+    }
+}

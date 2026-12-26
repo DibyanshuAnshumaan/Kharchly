@@ -67,4 +67,13 @@ enum Money {
         return (String(raw[..<dot]), String(raw[raw.index(after: dot)...]))
     }
     private static func two(_ n: Int) -> String { n < 10 ? "0\(n)" : String(n) }
+
+    /// ₹950, ₹13.9K, ₹1.2L, ₹3Cr. For tight spots, such as a graph or the Lock Screen.
+    static func short(_ paise: Paise) -> String {
+        let r = Double((Double(paise) / 100).rounded())
+        func cut(_ n: Double) -> String { let x = n >= 100 ? n.rounded() : (n * 10).rounded() / 10; return x == x.rounded() ? String(Int(x)) : String(x) }
+        if r >= 9_995_000 { return "₹\(cut(r / 10_000_000))Cr" }
+        if r >= 99_950 { return "₹\(cut(r / 100_000))L" }
+        return r >= 1000 ? "₹\(cut(r / 1000))K" : "₹\(Int(r))"
+    }
 }

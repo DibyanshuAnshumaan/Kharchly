@@ -30,9 +30,10 @@ struct RootView: View {
             }
         }
         .preferredColorScheme(store.data.settings.theme == "dark" ? .dark : store.data.settings.theme == "light" ? .light : nil)
-        .sheet(item: $router.panel) { panel in
+        .sheet(item: $router.panel, onDismiss: Picture.tidy) { panel in
             switch panel.what {
             case .expense(let entry): ExpenseView(entry: entry)
+            case .picture: ExpenseView(scanning: true)
             case .pay(let rule): ExpenseView(bill: rule)
             case .bill(let id): BillSheet(id: id)
             case .billForm(let rule): BillForm(rule: rule)
@@ -46,6 +47,7 @@ struct RootView: View {
             }
         }
         .alert("Not saved", isPresented: .init(get: { store.failure != nil }, set: { if !$0 { store.failure = nil } })) { Button("OK") {} } message: { Text(store.failure ?? "") }
+        .modifier(Dressed(text: store.data.settings.text))
     }
 }
 
@@ -71,6 +73,7 @@ struct Toast: View {
 
 struct WelcomeView: View {
     @Environment(Store.self) private var store
+    @Environment(Router.self) private var router
     @State private var budgeting = false
     @State private var importing = false
     @State private var restoring = false
@@ -83,6 +86,10 @@ struct WelcomeView: View {
                     Button { restoring = true } label: { Label("I have a recovery code", systemImage: "key") }
                 } header: { Text("Used Kharchly before?") } footer: { Text("In the web app, open Settings and tap Export Backup. Save the file, then choose it here. If you use Cloud Backup, its recovery code does the same.") }
                 Section { Button { budgeting = true } label: { LabeledContent("Monthly budget", value: budget.map(Money.inr) ?? "Not set") }.foregroundStyle(.primary) } header: { Text("Or start fresh") } footer: { Text("The most you want to spend in a month, including rent and bills.") }
+                Section {
+                    ForEach(store.data.activeAccounts) { a in Button { router.show(.account(a, a.kind ?? .savings)) } label: { LabeledContent(a.name, value: a.kind?.label ?? "Account") }.foregroundStyle(.primary) }
+                    Button("Add Account", systemImage: "plus") { router.show(.account(nil, .savings)) }
+                } header: { Text("Bank accounts") } footer: { Text("Use any name you like, such as the bank's. Never enter an account number. You can skip this and add them later.") }
             }
             .kharchlyPage()
             .navigationTitle("Welcome to Kharchly")

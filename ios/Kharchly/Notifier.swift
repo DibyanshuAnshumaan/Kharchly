@@ -16,7 +16,7 @@ final class Notifier: NSObject {
         center.delegate = self
         let action = UNNotificationAction(identifier: Self.paid, title: "Mark as Paid", options: [.authenticationRequired], icon: UNNotificationActionIcon(systemImageName: "checkmark.circle"))
         center.setNotificationCategories([UNNotificationCategory(identifier: Self.bill, actions: [action], intentIdentifiers: [])])
-        store.changed = { [weak self] in self?.update() }
+        store.changed.append { [weak self] in self?.update() }
     }
     /// Turns reminders on, if the iPhone allows it.
     func turnOn() async -> Bool {

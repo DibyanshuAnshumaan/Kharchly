@@ -39,12 +39,4 @@ enum Insights {
         return ids.map { id in Change(categoryId: id, now: now.first { $0.categoryId == id }?.amount ?? 0, before: before.first { $0.categoryId == id }?.amount ?? 0) }
             .filter { $0.now != $0.before }.stableSorted { abs($0.now - $0.before) > abs($1.now - $1.before) }
     }
-    /// ₹950, ₹13.9K, ₹1.2L, ₹3Cr. For the tight spots on a graph.
-    static func short(_ paise: Paise) -> String {
-        let r = Double((Double(paise) / 100).rounded())
-        func cut(_ n: Double) -> String { let x = n >= 100 ? n.rounded() : (n * 10).rounded() / 10; return x == x.rounded() ? String(Int(x)) : String(x) }
-        if r >= 9_995_000 { return "₹\(cut(r / 10_000_000))Cr" }
-        if r >= 99_950 { return "₹\(cut(r / 100_000))L" }
-        return r >= 1000 ? "₹\(cut(r / 1000))K" : "₹\(Int(r))"
-    }
 }

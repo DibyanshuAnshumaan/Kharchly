@@ -1,5 +1,6 @@
 // Writes the web app's own answers, for the iPhone app's tests to match. Run from the repository's root:
 //   npx tsx ios/tools/parity.ts
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { makeBackup, parseBackup } from '../../src/lib/backup.ts';
 import { activityOf, balanceOf } from '../../src/lib/balance.ts';
@@ -9,6 +10,7 @@ import { cardBillsIn, cardStatus } from '../../src/lib/cards.ts';
 import { isDue, isLate, isOld, keysOf, newCode, readCode, seal, showCode } from '../../src/lib/cloud.ts';
 import { addDays, addMonths, dayLabel, diffDays, nearDate, shiftMonth, shortDate } from '../../src/lib/dates.ts';
 import { newestFirst } from '../../src/lib/entries.ts';
+import { workbook } from '../../src/lib/excel.ts';
 import { byMode, changes, compare, daily, monthly, running, shortINR, slices } from '../../src/lib/insights.ts';
 import { makePin, waitAfter } from '../../src/lib/lock.ts';
 import { cleanTyped, formatINR, formatTyped, paiseToTyped, pressKey, typedToPaise, type PadKey } from '../../src/lib/money.ts';
@@ -113,6 +115,10 @@ const typed = await Promise.all([code, showCode(code), ` ${showCode(code).toLowe
 const at = (day: string) => Date.parse(`${day}T06:00:00Z`), plans = [null, '2026-12-25', '2026-12-24', '2026-12-18', '2026-12-15', '2026-12-11', '2026-12-08', '2026-06-20', '2026-12-27'].flatMap((last) => ([1, 7, 14] as const).flatMap((every) => ['2026-12-23', '2026-12-22'].map((since) => { const c = { code, every, since: at(since), last: last && at(last), print: null }; return { every, since: c.since, last: c.last || null, due: isDue(c as never, '2026-12-25'), late: isLate(c as never, '2026-12-25'), old: isOld(c as never, '2026-12-25') }; })));
 const cloud = { code, shown: showCode(code), typed, vault: cloudKeys.vault, token: cloudKeys.token, sealed: await seal(sealedText, cloudKeys), length: sealedText.length, plans };
 const pin = { pin: '4821', ...(await makePin('4821')), waits: Array.from({ length: 9 }, (_, i) => waitAfter(i)) };
-const out = { amounts, clean, keys, days, names, splits, shorts, cloud, pin, sets: sets.map((d, i) => ({ backup: JSON.parse(makeBackup(d, new Date(0))), answers: [i % 3 === 0 ? '2026-12-31' : '2026-12-25', '2026-12-01'].map((t) => answers(d, t)) })) };
+// The spreadsheets have to come out the same to the last byte. The first is here in full, to see what differs if one doesn't.
+const made = new Date(2026, 11, 25, 10, 20, 30), odd = structuredClone(sets[3]!);
+odd.entries.slice(0, 6).forEach((e, i) => { e.note = ['<b>&"\'', '=1+1', 'a\u0001b\nc', '👩‍👩‍👧 family', 'é e\u0301', ' x '][i]!; });
+const books = [...sets.slice(0, 8), odd].flatMap((d, i) => ['2026-12', '2026', '2025'].map((span) => { const file = Buffer.from(workbook(d, span, made)); return { set: i, span, size: file.length, sha: createHash('sha256').update(file).digest('hex'), ...(i === 0 && span === '2026-12' ? { file: file.toString('base64') } : {}) }; }));
+const out = { books, oddNotes: odd.entries.slice(0, 6).map((e) => e.note), amounts, clean, keys, days, names, splits, shorts, cloud, pin, sets: sets.map((d, i) => ({ backup: JSON.parse(makeBackup(d, new Date(0))), answers: [i % 3 === 0 ? '2026-12-31' : '2026-12-25', '2026-12-01'].map((t) => answers(d, t)) })) };
 writeFileSync(new URL('../KharchlyTests/parity.json', import.meta.url), JSON.stringify(out));
 console.log(`${sets.length} sets, ${JSON.stringify(out).length} characters`);

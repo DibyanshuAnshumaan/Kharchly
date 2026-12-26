@@ -9,28 +9,27 @@ struct HomeView: View {
     @State private var budgeting = false
 
     var body: some View {
-        let now = Dates.month(store.today), month = min(picked ?? now, now), current = month == now
-        let entries = store.costs.within(month), budget = Budget.amount(store.data.settings.budgets, in: month)
-        let safe = current ? budget.map { Budget.safe(budget: $0, entries: store.costs, rules: store.data.recurring, today: store.today, holdBills: store.data.settings.holdBills) } : nil
+        let now = Dates.month(store.today), month = min(picked ?? now, now), current = month == now, s = store.data.settings
+        let entries = store.index.costs(month), budget = Budget.amount(s.budgets, in: month), spent = entries.total
+        let safe = current ? budget.map { Budget.safe(budget: $0, entries: entries, rules: store.data.recurring, today: store.today, holdBills: s.holdBills) } : nil
         @Bindable var router = router
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 30) {
-                    top(month, spent: entries.total, budget: budget, safe: safe, current: current)
+                    top(month, spent: spent, budget: budget, safe: safe, current: current, hero: s.hero)
                     CloudNotice()
-                    if !entries.isEmpty { SpendChart(entries: store.costs, month: month, today: store.today) { router.page = .insights }.id(month) }
-                    if current { due }
-                    limits(entries: entries, month: month)
-                    if current { recent(month) }
+                    ForEach(s.home.filter(\.on)) { row in part(row.id, entries, month, current) }
                     if entries.isEmpty { ContentUnavailableView(current ? "No expenses this month" : "Nothing spent", systemImage: "doc.text", description: Text(current ? "Tap + to add your first one." : "There are no expenses in \(Dates.monthLabel(month)).")) }
+                    if current && !entries.isEmpty { Button { router.page = .layout } label: { Text("Edit Home").font(.subheadline).foregroundStyle(Look.second).frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect) }.buttonStyle(.plain).padding(.top, -14) }
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
+                .background(alignment: .top) { Glow(mood: budget.flatMap { mood($0, spent, safe) }) }
             }
             .background(Look.page)
             .navigationTitle(month.prefix(4) == store.today.prefix(4) ? Dates.monthName(month) : Dates.monthLabel(month))
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button("Show \(Dates.monthLabel(Dates.shift(month, -1)))", systemImage: "chevron.left") { picked = Dates.shift(month, -1) }.tint(.primary).disabled(month <= first)
+                    Button("Show \(Dates.monthLabel(Dates.shift(month, -1)))", systemImage: "chevron.left") { picked = Dates.shift(month, -1) }.tint(.primary).disabled(month <= store.index.first ?? now)
                     Button("Show \(Dates.monthLabel(Dates.shift(month, 1)))", systemImage: "chevron.right") { picked = Dates.shift(month, 1) }.tint(.primary).disabled(current)
                 }
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
@@ -41,21 +40,43 @@ struct HomeView: View {
                 case .settings: SettingsView()
                 case .insights: InsightsView()
                 case .cloud: CloudView()
+                case .layout: HomeLayoutView()
+                case .personalise: PersonaliseView()
+                case .receipts: ReceiptsView()
+                case .widgets: WidgetsView()
+                case .categories: CategoriesView()
+                case .recurring: RuleList()
                 }
             }
         }
         .sheet(isPresented: $explaining) { if let safe { MathSheet(safe: safe) } }
         .sheet(isPresented: $budgeting) { BudgetSheet() }
     }
-    private var first: MonthKey { store.data.entries.map(\.date).min().map(Dates.month) ?? Dates.month(store.today) }
+    /// Close to the end of the budget, or past it.
+    private func mood(_ budget: Paise, _ spent: Paise, _ safe: Budget.Safe?) -> Glow.Mood? {
+        if let safe { return safe.available < 0 ? .over : (safe.spent + safe.held) * 100 >= budget * 90 ? .near : nil }
+        return spent > budget ? .over : nil
+    }
+    @ViewBuilder private func part(_ id: HomePart, _ entries: [Entry], _ month: MonthKey, _ current: Bool) -> some View {
+        switch id {
+        case .graph: if !entries.isEmpty { SpendChart(entries: store.index.pair(month), month: month, today: store.today) { router.page = .insights }.id(month) }
+        case .due: if current { due }
+        case .limits: limits(entries: entries, month: month, current: current)
+        case .recent: if current { recent(month) }
+        case .accounts: if current { balances }
+        case .friends: if current { friends }
+        case .goals: if current { goals }
+        }
+    }
 
-    @ViewBuilder private func top(_ month: MonthKey, spent: Paise, budget: Paise?, safe: Budget.Safe?, current: Bool) -> some View {
+    @ViewBuilder private func top(_ month: MonthKey, spent: Paise, budget: Paise?, safe: Budget.Safe?, current: Bool, hero: Hero) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             if let safe {
-                Button { explaining = true } label: { HStack(spacing: 6) { Text("Safe to spend today"); Image(systemName: "info.circle") }.font(.subheadline.weight(.medium)).foregroundStyle(Look.second).frame(minHeight: 44) }.accessibilityHint("Shows how this is worked out").padding(.bottom, -10)
-                BigAmount(amount: safe.perDay, danger: safe.available < 0)
-                Text(line(safe)).font(.subheadline).foregroundStyle(Look.second)
-                Tube(whole: safe.budget, spent: safe.spent, held: safe.held, tint: safe.spent > safe.budget ? Look.danger : Look.accent).padding(.top, 8)
+                let (title, amount, line) = words(safe, hero, month), past = safe.budgetLeft < 0
+                Button { explaining = true } label: { HStack(spacing: 6) { Text(title); Image(systemName: "info.circle") }.font(.subheadline.weight(.medium)).foregroundStyle(Look.second).frame(minHeight: 44).contentShape(.rect) }.buttonStyle(.plain).accessibilityHint("Shows how this is worked out").padding(.bottom, -10)
+                BigAmount(amount: amount, danger: hero == .spent ? past : safe.available < 0)
+                Text(line).font(.subheadline).foregroundStyle(Look.second)
+                Tube(whole: safe.budget, spent: safe.spent, held: safe.held, tint: past ? Look.danger : Look.accent).padding(.top, 8)
             } else {
                 Text("Spent in \(Dates.monthName(month))").font(.subheadline.weight(.medium)).foregroundStyle(Look.second)
                 BigAmount(amount: spent, danger: false)
@@ -69,36 +90,50 @@ struct HomeView: View {
             }
         }
     }
-    private func line(_ s: Budget.Safe) -> String {
-        if s.available < 0 { return s.budgetLeft < 0 ? "You're \(Money.inr(-s.budgetLeft)) over your \(Money.inr(s.budget)) budget" : "Bills still due are \(Money.inr(-s.available)) more than what's left" }
-        return "\(Money.inr(s.budgetLeft)) left of \(Money.inr(s.budget)), \(s.daysLeft == 1 ? "on the last day of the month" : "with \(s.daysLeft) days to go")"
+    /// The number the person chose for the top, and one line that says the rest.
+    private func words(_ s: Budget.Safe, _ hero: Hero, _ month: MonthKey) -> (String, Paise, String) {
+        let past = s.budgetLeft < 0, over = s.available < 0, after = s.daysLeft == 1 ? "on the last day of the month" : "with \(s.daysLeft) days to go"
+        let left = "\(Money.inr(s.budgetLeft)) left of \(Money.inr(s.budget)), \(after)", tooMuch = "You're \(Money.inr(-s.budgetLeft)) over your \(Money.inr(s.budget)) budget"
+        switch hero {
+        case .spent: return ("Spent in \(Dates.monthName(month))", s.spent, past ? tooMuch : left)
+        case .left: return (past ? "Over budget" : "Left this month", abs(s.budgetLeft), past ? "You planned \(Money.inr(s.budget)) and spent \(Money.inr(s.spent))" : over ? "Bills still due are \(Money.inr(-s.available)) more than this" : "\(Money.inr(s.perDay)) a day, \(after)")
+        case .safe: return ("Safe to spend today", s.perDay, over ? (past ? tooMuch : "Bills still due are \(Money.inr(-s.available)) more than what's left") : left)
+        }
     }
 
+    /// Only what needs a look: late first, then the soonest. A card's bill joins a week ahead.
+    private struct Due: Identifiable { var id: String, name: String, symbol: String, color: Color, date: ISODate, amount: Paise?, open: Panel.What?, place: String? }
     @ViewBuilder private var due: some View {
-        let bills = Bills.soonest(store.data.recurring, today: store.today, through: Dates.endOfMonth(store.today)).prefix(3)
-        if !bills.isEmpty {
+        let today = store.today
+        let bills = Bills.soonest(store.data.recurring, today: today, through: Dates.endOfMonth(today)).map { b in
+            let c = store.index.categories[b.rule.categoryId] ?? .unknown
+            return Due(id: b.rule.id, name: b.rule.name, symbol: Look.symbol(c.icon), color: Look.color(c.color), date: b.date, amount: b.rule.amount, open: .bill(b.rule.id), place: nil)
+        }
+        let cards = Cards.inMonth(Dates.month(today), store.data, today: today).filter { $0.state != .paid && Dates.gap(today, $0.date) <= 7 }.map { Due(id: "card \($0.account.id)", name: "\($0.account.name) bill", symbol: "creditcard", color: Look.second, date: $0.date, amount: $0.left, open: nil, place: $0.account.id) }
+        let list = (cards + bills).stableSorted { $0.date < $1.date }.prefix(3)
+        if !list.isEmpty {
             Card(title: "Still due this month", action: ("See All", { router.tab = .bills })) {
-                ForEach(bills, id: \.rule.id) { b in
-                    let c = store.data.category(b.rule.categoryId), late = b.date < store.today
-                    Button { router.show(.bill(b.rule.id)) } label: { HStack(spacing: 12) {
-                        IconBadge(icon: c.icon, color: c.color)
+                ForEach(list) { b in
+                    let late = b.date < today
+                    Button { if let what = b.open { router.show(what) } else if let place = b.place { router.places = [place]; router.tab = .money } } label: { HStack(spacing: 12) {
+                        SymbolBadge(symbol: b.symbol, tint: b.color)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(b.rule.name).lineLimit(1)
-                            Text(late ? "Overdue since \(Dates.short(b.date, today: store.today))" : b.date == store.today ? "Due today" : "Due \(Dates.short(b.date, today: store.today))").font(.subheadline).foregroundStyle(late ? AnyShapeStyle(Look.danger) : AnyShapeStyle(Look.second))
+                            Text(b.name).lineLimit(1)
+                            Text(late ? "Overdue since \(Dates.short(b.date, today: today))" : b.date == today ? "Due today" : "Due \(Dates.short(b.date, today: today))").font(.subheadline).foregroundStyle(late ? AnyShapeStyle(Look.danger) : AnyShapeStyle(Look.second))
                         }
                         Spacer(minLength: 8)
-                        Text(Money.inr(b.rule.amount))
+                        if let amount = b.amount { Text(Money.inr(amount)) }
                     }
                     .padding(.vertical, 9).contentShape(.rect).accessibilityElement(children: .combine) }.buttonStyle(.plain)
-                    if b.rule.id != bills.last?.rule.id { Divider().padding(.leading, 50) }
+                    if b.id != list.last?.id { Divider().padding(.leading, 50) }
                 }
             }
         }
     }
-    @ViewBuilder private func limits(entries: [Entry], month: MonthKey) -> some View {
+    @ViewBuilder private func limits(entries: [Entry], month: MonthKey, current: Bool) -> some View {
         let list = Budget.limits(store.data.categories, entries, in: month).filter { $0.state != .fine }
         if !list.isEmpty {
-            Card(title: "Limits") {
+            Card(title: "Limits", action: current ? ("Manage", { router.page = .categories }) : nil) {
                 ForEach(list) { l in
                     Button { router.month = month; router.category = l.id; router.tab = .history } label: {
                         VStack(alignment: .leading, spacing: 7) {
@@ -114,7 +149,7 @@ struct HomeView: View {
         }
     }
     @ViewBuilder private func recent(_ month: MonthKey) -> some View {
-        let list = store.data.entries.within(month).newestFirst.prefix(4)
+        let list = store.index.entries(month).prefix(4)
         if !list.isEmpty {
             Card(title: "Recent", action: ("See All", { router.month = nil; router.category = nil; router.tab = .history })) {
                 ForEach(list) { e in
@@ -123,6 +158,59 @@ struct HomeView: View {
                 }
             }
         }
+    }
+    private func open(_ place: String) { router.places = [place]; router.tab = .money }
+    @ViewBuilder private var balances: some View {
+        let places = (store.data.activeAccounts.map { (id: $0.id, name: $0.name, card: $0.isCard) } + [(id: Balance.cash, name: "Cash", card: false)]).filter { store.index.balance($0.id) != nil }
+        Card(title: "Balances", action: ("See All", { router.places = []; router.tab = .money })) {
+            if places.isEmpty { Button { router.places = []; router.tab = .money } label: { VStack(alignment: .leading, spacing: 1) { Text("No balances yet"); Text("Enter what an account holds, in Money").font(.subheadline).foregroundStyle(Look.second) }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 11).contentShape(.rect) }.buttonStyle(.plain) }
+            ForEach(places, id: \.id) { p in
+                let balance = store.index.balance(p.id) ?? 0
+                Button { open(p.id) } label: {
+                    HStack(spacing: 12) {
+                        SymbolBadge(symbol: p.id == Balance.cash ? "banknote" : p.card ? "creditcard" : "building.columns", tint: Look.color(p.id == Balance.cash ? "aqua" : p.card ? "magenta" : "violet"))
+                        VStack(alignment: .leading, spacing: 1) { Text(p.name).lineLimit(1); if p.card { Text("Owed").font(.subheadline).foregroundStyle(Look.second) } }
+                        Spacer(minLength: 8)
+                        Text(Money.inr(p.card ? -balance : balance)).foregroundStyle(!p.card && balance < 0 ? AnyShapeStyle(Look.danger) : AnyShapeStyle(.primary))
+                    }
+                    .padding(.vertical, 9).contentShape(.rect).accessibilityElement(children: .combine)
+                }
+                .buttonStyle(.plain)
+                if p.id != places.last?.id { Divider().padding(.leading, 50) }
+            }
+        }
+    }
+    @ViewBuilder private var friends: some View {
+        let list = FriendRow.all(store).filter { $0.net != 0 }
+        if !list.isEmpty {
+            Card(title: "Friends") {
+                ForEach(list, id: \.person.id) { f in
+                    Button { open("friend:\(f.person.id)") } label: { FriendRow(person: f.person, net: f.net).padding(.vertical, 9).contentShape(.rect) }.buttonStyle(.plain)
+                    if f.person.id != list.last?.person.id { Divider().padding(.leading, 50) }
+                }
+            }
+        }
+    }
+    @ViewBuilder private var goals: some View {
+        let list = store.data.goals.stableSorted { $0.createdAt < $1.createdAt }
+        if !list.isEmpty {
+            Card(title: "Goals", action: ("New Goal", { router.show(.goalForm(nil)) })) {
+                ForEach(list) { g in
+                    Button { router.show(.goal(g.id)) } label: { GoalRow(goal: g).padding(.vertical, 10) }.buttonStyle(.plain)
+                    if g.id != list.last?.id { Divider().padding(.leading, 50) }
+                }
+            }
+        }
+    }
+}
+
+/// The soft light behind the top of Home. Calm, close to the end of the budget, or past it.
+private struct Glow: View {
+    enum Mood { case near, over }
+    var mood: Mood?
+    var body: some View {
+        let tint = mood == .over ? Look.danger : mood == .near ? Look.amber : Look.accent
+        RadialGradient(colors: [tint.opacity(0.19), tint.opacity(0)], center: UnitPoint(x: 0.24, y: 0.5), startRadius: 0, endRadius: 230).frame(height: 460).offset(y: -170).allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 
@@ -195,12 +283,13 @@ struct SpendChart: View {
 struct MathSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(Store.self) private var store
+    @State private var budgeting = false
     var safe: Budget.Safe
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    LabeledContent("Monthly budget", value: Money.inr(safe.budget))
+                    Button { budgeting = true } label: { LabeledContent("Monthly budget") { Text(Money.inr(safe.budget)); Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }.contentShape(.rect) }.buttonStyle(.plain)
                     LabeledContent("Spent so far", value: Money.inr(-safe.spent))
                     if safe.held > 0 { LabeledContent("Bills still due this month", value: Money.inr(-safe.held)) }
                     LabeledContent("Left to spend", value: Money.inr(safe.available)).bold()
@@ -214,7 +303,7 @@ struct MathSheet: View {
             .navigationTitle("Safe to Spend").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() } } }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium, .large]).sheet(isPresented: $budgeting) { BudgetSheet() }
     }
 }
 

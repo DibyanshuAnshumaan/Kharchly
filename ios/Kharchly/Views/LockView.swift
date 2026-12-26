@@ -132,6 +132,7 @@ struct LockSettings: View {
                 }
                 if let lock {
                     Section { Picker("Lock", selection: Binding { lock.after } set: { v in change { $0.after = v } }) { ForEach(Self.after, id: \.0) { Text($0.1).tag($0.0) } } } footer: { Text("How long Kharchly can be left before it locks. It always locks when it's closed and opened again.") }
+                    Section { Toggle("Show amounts in widgets", isOn: store.setting(\.openWidgets)) } footer: { Text("Widgets are outside the lock, so they hide amounts unless you allow them here.") }
                 }
                 Section { Text("The lock keeps people who pick up your phone out of Kharchly, and hides it in the app switcher. If you forget the PIN, the only way back in is to erase Kharchly and restore a backup. So keep your recovery code or an exported backup outside the app first.").font(.footnote).foregroundStyle(Look.second) }
             }

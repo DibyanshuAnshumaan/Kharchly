@@ -39,7 +39,7 @@ final class Gate {
     private func cover() {
         guard window == nil, let scene else { return }
         let made = UIWindow(windowScene: scene)
-        made.rootViewController = UIHostingController(rootView: LockView().environment(store).environment(self).tint(Look.accent))
+        made.rootViewController = UIHostingController(rootView: LockView().environment(store).environment(self).modifier(Dressed(text: store.data.settings.text)))
         made.windowLevel = .alert + 1
         made.overrideUserInterfaceStyle = store.data.settings.theme == "dark" ? .dark : store.data.settings.theme == "light" ? .light : .unspecified
         made.isHidden = false

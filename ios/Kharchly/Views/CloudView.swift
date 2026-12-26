@@ -64,7 +64,7 @@ struct CloudView: View {
         }
     }
     /// "Today, 14:05"
-    static func moment(_ at: Int, _ today: ISODate) -> String { let d = Date(timeIntervalSince1970: Double(at) / 1000); return "\(Dates.day(Dates.today(d), today: today)), \(d.formatted(date: .omitted, time: .shortened))" }
+    @MainActor static func moment(_ at: Int, _ today: ISODate) -> String { let d = Date(timeIntervalSince1970: Double(at) / 1000); return "\(Dates.day(Dates.today(d), today: today)), \(Clock.text(Dates.clock(d)))" }
 }
 
 /// Shows a code to keep. A new one turns nothing on until the person says they've saved it.
@@ -195,6 +195,8 @@ struct PrivacyView: View {
         Form {
             Group {
                 part("On your iPhone", ["Everything you enter is kept on this iPhone. Kharchly has no accounts, ads, trackers or analytics.", "If you use Apple's iCloud Backup, its copy of your iPhone includes Kharchly.", "Backup files you export aren't encrypted. Keep them somewhere private."])
+                part("Receipts and payment screenshots", ["Pictures you add stay on this iPhone, and can only be read while it's unlocked. They are never sent anywhere, and are left out of Cloud Backup, exported files and iCloud Backup.", "Kharchly reads the amount, shop and date with the iPhone's own text recognition, without the internet. It keeps the picture and what fills the form, and nothing else it read. Where and when a photo was taken is removed.", "Kharchly only sees the pictures you choose, not the rest of your photos."])
+                part("Widgets", ["Widgets show a few numbers that Kharchly keeps for them on this iPhone. With App Lock on, they hide amounts unless you allow them."])
                 part("Cloud Backup, if you turn it on", ["Your data is encrypted on this iPhone, with a key made from your recovery code. Kharchly sends only the encrypted copy, and never the code or the key.", "Nobody else can read a backup, including the maker of Kharchly and Cloudflare, the company whose servers store it. That also means nobody can help if you lose the code.", "The code that does all this is public on GitHub, so anyone can check it."])
                 part("What the server can see", ["A random-looking name for your backups, when each one was made, and its size. It isn't told your name, email or phone number.", "Your internet address reaches Cloudflare, as it does with any website. To stop misuse, the server keeps a scrambled mark of that address for up to two days. The mark isn't linked to your backups."])
                 part("How long it's kept", ["Your last five backups are kept. Backups that haven't been added to for two years are deleted.", "Delete My Cloud Backups, on the Cloud Backup page, removes them all at once. Encrypted traces can stay in Cloudflare's own safety copies for up to 30 days."])

@@ -13,20 +13,23 @@ final class Store {
     /// Expenses at what they cost the person, after what friends have paid back.
     private(set) var costs: [Entry] = []
     private(set) var paidBack: [String: Paise] = [:]
+    private(set) var index = Index()
     var notice: Notice?
     var failure: String?
 
     let file: URL
+    /// Pictures of receipts, apart from everything else.
+    let receipts: Receipts
     @ObservationIgnored private let writer: Writer
     @ObservationIgnored private var changes = 0
     @ObservationIgnored private var saving: Task<Void, Never>?
     /// Called after every change and every new day, to bring the reminders up to date.
-    @ObservationIgnored var changed: (() -> Void)?
+    @ObservationIgnored var changed: [() -> Void] = []
     /// Only for tests and pictures: a day to stand still on.
     @ObservationIgnored private let fixedDay: ISODate?
 
     init(file: URL = URL.applicationSupportDirectory.appending(path: "kharchly.json"), day: ISODate? = nil) {
-        self.file = file; writer = Writer(file: file); fixedDay = day
+        self.file = file; writer = Writer(file: file); fixedDay = day; receipts = Receipts(file.deletingPathExtension().appendingPathExtension("receipts"))
         if let day { today = day }
     }
 
@@ -55,7 +58,7 @@ final class Store {
         let now = fixedDay ?? Dates.today()
         if now != today { today = now }
         let caught = Bills.catchUp(data.recurring, today: today, now: Self.stamp())
-        guard !caught.rules.isEmpty else { changed?(); return }
+        guard !caught.rules.isEmpty else { tell(); return }
         commit { d in
             let known = Set(d.entries.map(\.id))
             d.entries += caught.entries.filter { !known.contains($0.id) }
@@ -66,7 +69,13 @@ final class Store {
             notice = Notice(text: caught.entries.count == 1 ? "Added \(one.note), \(sum)" : "Added \(caught.entries.count) recurring expenses, \(sum)")
         }
     }
-    private func recount() { paidBack = Friends.paidBack(data.entries, data.flows); costs = Friends.costs(data.entries, paidBack) }
+    private func recount() {
+        paidBack = Friends.paidBack(data.entries, data.flows); costs = Friends.costs(data.entries, paidBack); index = Index(data, costs)
+        let tone = Tone.shared, s = data.settings
+        if tone.accent != s.accent { tone.accent = s.accent }
+        if tone.hours != s.hours { tone.hours = s.hours; Clock.forget() }
+    }
+    private func tell() { for c in changed { c() } }
 
     // ----- changing -----
     /// Updates the screen at once and saves right behind it.
@@ -80,7 +89,7 @@ final class Store {
         saving = Task {
             do { try await writer.write(next, number: number) } catch { failure = "Your last change isn't saved yet. Check that this iPhone has free storage, then change anything to try again." }
         }
-        changed?()
+        tell()
     }
     /// Waits until everything so far is on the phone's storage.
     func settle() async { await saving?.value }
@@ -88,7 +97,8 @@ final class Store {
     // ----- expenses -----
     /// `bill` is the recurring expense this pays. A new expense also becomes the starting point for the next one.
     /// `quick` is for one saved with a single tap: it offers to take it back.
-    func save(_ draft: Entry, replacing old: Entry?, bill: String? = nil, quick: Bool = false, friends: [Person] = []) {
+    /// `pictures` are its receipts, where the person looked at them.
+    func save(_ draft: Entry, replacing old: Entry?, bill: String? = nil, quick: Bool = false, friends: [Person] = [], pictures: [URL]? = nil) {
         let before = costs, month = Dates.month(today)
         let plan = Bills.plan(draft, old: old, ruleId: bill, entries: data.entries, rules: data.recurring), entry = plan.entry
         commit { d in
@@ -102,6 +112,8 @@ final class Store {
                 if entry.mode != .cash { d.settings.setLastAccount(entry.mode, entry.accountId) }
             }
         }
+        if let pictures { receipts.set(pictures, for: entry.id) }
+        for id in plan.drop { receipts.hand(from: id, to: entry.id) }
         let rule = entry.link.flatMap { l in l.ruleId == old?.link?.ruleId ? nil : plan.rules.first { $0.id == l.ruleId } }
         if !plan.rules.isEmpty { refresh() } // a recharge logged for an old date may already be due again
         var parts: [String] = []
@@ -130,8 +142,10 @@ final class Store {
             d.entries.removeAll { $0.id == entry.id }
             if reopened, let back { d.put(back) }
         }
+        receipts.hide(entry.id)
         if quietly { notice = Notice(text: "Not added"); return }
         notice = Notice(text: reopened ? "Expense deleted. \(back!.name) is due \(Dates.near(Bills.nextOpen(back!), today)) again" : "Expense deleted") { [weak self] in
+            self?.receipts.bring(entry.id)
             self?.commit { d in
                 d.put(entry)
                 guard reopened, let rule, var now = d.recurring.first(where: { $0.id == rule.id }) else { return }
@@ -204,7 +218,7 @@ final class Store {
 
     // ----- friends -----
     /// Above zero they owe you, below zero you owe them.
-    func standing(with id: String) -> Paise { Friends.tabs(data.entries, data.flows)[id]?.net ?? 0 }
+    func standing(with id: String) -> Paise { index.tabs[id]?.net ?? 0 }
     func save(_ person: Person) { commit { d in if let i = d.people.firstIndex(where: { $0.id == person.id }) { d.people[i] = person } else { d.people.append(person) } } }
     /// One who shares an expense is hidden rather than erased, so the expense keeps the name.
     func remove(_ person: Person) {
@@ -243,7 +257,7 @@ final class Store {
     func order(_ categories: [Category]) { commit { d in for (n, c) in categories.enumerated() { if let i = d.categories.firstIndex(where: { $0.id == c.id }) { d.categories[i].order = n } } } }
 
     /// Back to an empty app. For a forgotten PIN.
-    func eraseAll() { commit { $0 = AppData() }; notice = nil }
+    func eraseAll() { commit { $0 = AppData() }; receipts.removeAll(); notice = nil }
 
     func setBudget(_ amount: Paise) { commit { $0.settings.budgets = Budget.setting($0.settings.budgets, from: Dates.month(today), to: amount) } }
     /// Replaces everything with what a backup holds.

@@ -148,7 +148,7 @@ final class ParityTests: XCTestCase {
             XCTAssertEqual(shares, s.shares, "\(s.amount) \(s.split)")
             if let shares, let back = s.back { XCTAssertEqual(Friends.split(s.amount, shares), back.mine) }
         }
-        for s in f.shorts { XCTAssertEqual(Insights.short(s.paise), s.text) }
+        for s in f.shorts { XCTAssertEqual(Money.short(s.paise), s.text) }
     }
     /// One recovery code has to work in both apps.
     func testCloudBackupMatchesTheWebApp() throws {

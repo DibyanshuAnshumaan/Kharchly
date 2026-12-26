@@ -158,7 +158,7 @@ private struct MonthGrid: View {
 }
 
 /// Every recurring expense, paused ones last.
-private struct RuleList: View {
+struct RuleList: View {
     @Environment(Store.self) private var store
     @Environment(Router.self) private var router
     var body: some View {

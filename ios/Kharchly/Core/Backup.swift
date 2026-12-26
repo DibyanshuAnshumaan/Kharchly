@@ -33,6 +33,19 @@ enum Backup {
         return d
     }
 
+    /// Reads a chosen file, unless it is far bigger than any backup.
+    static func load(_ url: URL) throws -> Data {
+        if let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 60_000_000 { throw Problem(text: "This file is too big to be a Kharchly backup.") }
+        return try Data(contentsOf: url)
+    }
+    /// When a backup was made, if it says so.
+    static func made(_ file: Data) -> Date? {
+        struct Stamp: Decodable { var exportedAt: String? }
+        guard let text = (try? JSONDecoder().decode(Stamp.self, from: file))?.exportedAt else { return nil }
+        let plain = ISO8601DateFormatter(), fine = ISO8601DateFormatter(); fine.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return plain.date(from: text) ?? fine.date(from: text)
+    }
+
     /// Checks every record before anything on the phone is touched. One bad record rejects the whole file.
     static func read(_ file: Data) throws -> AppData {
         guard let header = try? JSONDecoder().decode(Header.self, from: file), header.app == "kharchly", let made = header.version else {

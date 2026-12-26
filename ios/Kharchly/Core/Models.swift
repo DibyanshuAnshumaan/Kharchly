@@ -197,6 +197,29 @@ struct Settings: Codable, Equatable {
         }
         set { raw["cloud"] = newValue.map { .object(["code": .string($0.code), "every": .int($0.every), "since": .int($0.since), "last": $0.last.map(JSONValue.int) ?? .null, "print": $0.print.map(JSONValue.string) ?? .null]) } ?? .null }
     }
+    /// One thing under "phone", which holds what suits only this iPhone.
+    private func phone(_ key: String) -> JSONValue? { raw["phone"]?.object?[key] }
+    private mutating func setPhone(_ key: String, _ value: JSONValue) { var o = raw["phone"]?.object ?? [:]; o[key] = value; raw["phone"] = .object(o) }
+    var text: TextSize { get { phone("text")?.string.flatMap(TextSize.init) ?? .auto } set { setPhone("text", .string(newValue.rawValue)) } }
+    var hours: Tone.Hours { get { phone("hours")?.string.flatMap(Tone.Hours.init) ?? .auto } set { setPhone("hours", .string(newValue.rawValue)) } }
+    /// A light tap on number keys.
+    var buzz: Bool { get { phone("buzz")?.bool ?? true } set { setPhone("buzz", .bool(newValue)) } }
+    /// Whether widgets may show amounts while App Lock is on.
+    var openWidgets: Bool { get { phone("openWidgets")?.bool ?? false } set { setPhone("openWidgets", .bool(newValue)) } }
+    /// Whether an expense is filled in from its picture.
+    var readPictures: Bool { get { phone("readPictures")?.bool ?? true } set { setPhone("readPictures", .bool(newValue)) } }
+    var accent: Accent { get { raw["accent"]?.string.flatMap(Accent.init) ?? .indigo } set { raw["accent"] = .string(newValue.rawValue) } }
+    var hero: Hero { get { raw["hero"]?.string.flatMap(Hero.init) ?? .safe } set { raw["hero"] = .string(newValue.rawValue) } }
+    /// Keeps the person's order and choices. Drops what this version doesn't know, and adds what a later version brought.
+    var home: [HomeRow] {
+        get {
+            var rows: [HomeRow] = []
+            for x in raw["home"]?.array ?? [] { if let part = x.object?["id"]?.string.flatMap(HomePart.init), !rows.contains(where: { $0.id == part }) { rows.append(HomeRow(id: part, on: x.object?["on"]?.bool == true)) } }
+            return rows + HomeRow.standard.filter { s in !rows.contains { $0.id == s.id } }
+        }
+        set { raw["home"] = .array(newValue.map { .object(["id": .string($0.id.rawValue), "on": .bool($0.on)]) }) }
+    }
+    var lastBackup: Int? { get { raw["lastBackupAt"]?.int } set { raw["lastBackupAt"] = newValue.map(JSONValue.int) ?? .null } }
     var holdBills: Bool { get { raw["holdBills"]?.bool ?? true } set { raw["holdBills"] = .bool(newValue) } }
     var openToAdd: Bool { get { raw["openToAdd"]?.bool ?? false } set { raw["openToAdd"] = .bool(newValue) } }
     var remember: Bool { get { raw["remember"]?.bool ?? true } set { raw["remember"] = .bool(newValue) } }
@@ -211,6 +234,25 @@ struct Settings: Codable, Equatable {
         raw["lastAccount"] = .object(all)
     }
 }
+
+/// What Home shows, and in which order. The names are the web app's, so the choice moves with a backup.
+enum HomePart: String, CaseIterable, Identifiable {
+    case graph, due, limits, recent, accounts, friends, goals
+    var id: String { rawValue }
+    var label: String { switch self { case .graph: "Spending graph"; case .due: "Bills due"; case .limits: "Category limits"; case .recent: "Recent expenses"; case .accounts: "Balances"; case .friends: "Friends"; case .goals: "Goals" } }
+}
+struct HomeRow: Equatable, Identifiable {
+    var id: HomePart, on: Bool
+    static let standard = HomePart.allCases.map { HomeRow(id: $0, on: [.graph, .due, .limits, .recent].contains($0)) }
+}
+/// The number at the top of Home.
+enum Hero: String, CaseIterable, Identifiable {
+    case safe, left, spent
+    var id: String { rawValue }
+    var label: String { switch self { case .safe: "Safe today"; case .left: "Left"; case .spent: "Spent" } }
+    var about: String { switch self { case .safe: "What you can spend today and stay within your budget."; case .left: "What's left of this month's budget."; case .spent: "What you have spent this month." } }
+}
+enum TextSize: String, CaseIterable, Identifiable { case auto, small, standard, large, larger; var id: String { rawValue }; var label: String { self == .auto ? "Automatic" : rawValue.capitalized } }
 
 /// Reminders before bills are due. `before` is how many days ahead, besides the day itself. `asked` hides the offer on Bills.
 struct ReminderChoice: Equatable { var on = false, before = 1, time = "09:00", asked = false }

@@ -1,48 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// The web app's colours, and Apple's own symbols in place of its icons.
-enum Look {
-    static let accent = Color(light: 0x5D60EF, dark: 0x818CF8)
-    /// Text on the accent colour. White is too faint on the lighter purple of dark mode.
-    static let onAccent = Color(light: 0xFFFFFF, dark: 0x0B0D11)
-    /// Quieter text. A little stronger than the system's own grey, which is faint on these backgrounds.
-    static let second = Color(light: 0x5F6772, dark: 0x98A2AF)
-    static let amber = Color(light: 0xF9AE16, dark: 0xFBBF24)
-    static let danger = Color(light: 0xC2321A, dark: 0xF87171)
-    static let warn = Color(light: 0xB45309, dark: 0xFBBF24)
-    static let good = Color(light: 0x047857, dark: 0x34D399)
-    /// A plain colour, because the system's own fill comes out darker inside a menu's label on iOS 27.
-    static let fill = Color(uiColor: .tertiarySystemFill)
-    static let page = Color(light: 0xF8F9FA, dark: 0x0B0D11)
-    static let card = Color(light: 0xFFFFFF, dark: 0x14171E)
-
-    /// Made once, so a list can see that a colour hasn't changed.
-    private static let colors: [String: Color] = [
-        "orange": Color(light: 0xDF6D16, dark: 0xFB9F3C), "aqua": Color(light: 0x0B9384, dark: 0x2DD4BF), "yellow": Color(light: 0xB58005, dark: 0xFACC15), "magenta": Color(light: 0xD6337F, dark: 0xF472B6),
-        "green": Color(light: 0x4D8B1B, dark: 0x86D95B), "violet": Color(light: 0x5F57E8, dark: 0x9A8CFA), "red": Color(light: 0xD33A2C, dark: 0xF87171),
-    ]
-    private static let blue = Color(light: 0x2563EB, dark: 0x60A5FA)
-    static func color(_ name: String) -> Color { colors[name] ?? blue }
-    static func symbol(_ icon: String) -> String { symbols[icon] ?? "tag" }
-    /// In the order they are offered, with what VoiceOver calls them.
-    static let icons = ["restaurant", "cafe", "fastfood", "cart", "bag", "shirt", "gift", "home", "flash", "water", "wifi", "phone", "tv", "receipt", "car", "bus", "train", "bicycle", "airplane", "globe", "book", "school", "laptop", "camera", "medkit", "barbell", "heart", "leaf", "film", "game", "music", "ticket", "people", "paw", "shield", "bank", "star", "pricetag"]
-    static let names: [String: String] = ["restaurant": "Fork and knife", "cafe": "Cup", "fastfood": "Fast food", "cart": "Cart", "bag": "Bag", "shirt": "Shirt", "gift": "Gift", "home": "House", "flash": "Electricity", "water": "Water", "wifi": "Wi-Fi", "phone": "Phone", "tv": "TV", "receipt": "Receipt", "car": "Car", "bus": "Bus", "train": "Train", "bicycle": "Bicycle", "airplane": "Aeroplane", "globe": "Globe", "book": "Book", "school": "Graduation cap", "laptop": "Laptop", "camera": "Camera", "medkit": "Medical", "barbell": "Fitness", "heart": "Heart", "leaf": "Leaf", "film": "Film", "game": "Games", "music": "Music", "ticket": "Ticket", "people": "People", "paw": "Pets", "shield": "Insurance", "bank": "Building", "star": "Star", "pricetag": "Tag"]
-    static let symbols: [String: String] = [
-        "restaurant": "fork.knife", "cafe": "cup.and.saucer", "fastfood": "takeoutbag.and.cup.and.straw", "cart": "cart", "bag": "bag", "shirt": "tshirt", "gift": "gift", "home": "house",
-        "flash": "bolt", "water": "drop", "wifi": "wifi", "phone": "iphone", "tv": "tv", "receipt": "doc.text", "car": "car", "bus": "bus", "train": "tram", "bicycle": "bicycle", "airplane": "airplane",
-        "globe": "globe", "book": "book", "school": "graduationcap", "laptop": "laptopcomputer", "camera": "camera", "medkit": "cross.case", "barbell": "dumbbell", "heart": "heart", "leaf": "leaf",
-        "film": "film", "game": "gamecontroller", "music": "music.note", "ticket": "ticket", "people": "person.2", "paw": "pawprint", "shield": "shield", "bank": "building.columns", "star": "star", "pricetag": "tag",
-    ]
-}
-
-extension Color {
-    init(light: UInt32, dark: UInt32) {
-        func make(_ hex: UInt32) -> UIColor { UIColor(red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1) }
-        self.init(uiColor: UIColor { $0.userInterfaceStyle == .dark ? make(dark) : make(light) })
-    }
-}
-
 /// An icon in its colour, on a plain round.
 struct IconBadge: View {
     var icon: String, color: String
@@ -65,16 +23,36 @@ struct Pill: ViewModifier {
 /// Puts the keyboard away. Called before something opens over a page, or the keyboard comes back once that closes.
 @MainActor func hideKeyboard() { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
 
-/// "14:05" in the iPhone's own way of writing it. Kept, because writing a time out is slow and lists hold many.
+/// "14:05" the way the person likes it, or in the iPhone's own way of writing it.
 @MainActor enum Clock {
     private static var known: [String: String] = [:]
     static func text(_ time: String) -> String {
-        if let t = known[time] { return t }
-        let t = Dates.moment("2026-01-01", time).formatted(date: .omitted, time: .shortened); known[time] = t
-        return t
+        switch Tone.shared.hours {
+        case .h24: return time
+        case .h12: let h = Int(time.prefix(2)) ?? 0; return "\(h % 12 == 0 ? 12 : h % 12)\(time.dropFirst(2)) \(h < 12 ? "am" : "pm")"
+        case .auto:
+            // Kept, because writing a time out is slow and lists hold many.
+            if let t = known[time] { return t }
+            let t = Dates.moment("2026-01-01", time).formatted(date: .omitted, time: .shortened); known[time] = t
+            return t
+        }
     }
     /// In case the iPhone was switched between 12 and 24 hours.
     static func forget() { known = [:] }
+    /// For the iPhone's own calendars and clocks.
+    static var locale: Locale {
+        let hours = Tone.shared.hours
+        if hours == .auto { return .autoupdatingCurrent }
+        var parts = Locale.Components(locale: .current); parts.hourCycle = hours == .h24 ? .zeroToTwentyThree : .oneToTwelve
+        return Locale(components: parts)
+    }
+}
+/// The person's own look: colour, text size and clock. For the app, and for the cover over it.
+struct Dressed: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var phone
+    var text: TextSize
+    func body(content: Content) -> some View { content.tint(Look.accent).environment(\.locale, Clock.locale).dynamicTypeSize(size ?? phone) }
+    private var size: DynamicTypeSize? { switch text { case .auto: nil; case .small: .small; case .standard: .large; case .large: .xLarge; case .larger: .xxxLarge } }
 }
 
 /// The calendar itself. It closes once a day is tapped. The time can be changed first, and then Done closes it.
@@ -182,16 +160,19 @@ struct CategoryPicker: View, Equatable {
 struct EntryRow: View {
     @Environment(Store.self) private var store
     var entry: Entry
+    /// Says the day too, where it isn't in a heading above.
+    var dated = false, icon = true
     var body: some View {
-        let category = store.data.category(entry.categoryId), back = store.paidBack[entry.id] ?? 0
+        let category = store.index.categories[entry.categoryId] ?? .unknown, back = store.paidBack[entry.id] ?? 0
         HStack(spacing: 12) {
-            IconBadge(icon: category.icon, color: category.color)
+            if icon { IconBadge(icon: category.icon, color: category.color) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(entry.note.isEmpty ? category.name : entry.note).lineLimit(1)
                 let detail = details(category, back)
                 if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(Look.second).lineLimit(1) }
             }
             Spacer(minLength: 8)
+            if icon, !store.receipts.of(entry.id).isEmpty { Image(systemName: "paperclip").font(.footnote).foregroundStyle(Look.second).accessibilityLabel("Has a receipt") }
             Text(Money.inr(entry.amount - back))
         }
         .contentShape(.rect)
@@ -200,8 +181,8 @@ struct EntryRow: View {
     private func details(_ category: Category, _ back: Paise) -> String {
         var parts: [String] = []
         if !entry.note.isEmpty, entry.note.lowercased() != category.name.lowercased() { parts.append(category.name) }
-        if let time = entry.time { parts.append(Clock.text(time)) }
-        if let friend = entry.paidBy { parts.append("\(store.data.people.first { $0.id == friend }?.name ?? "A friend") paid") }
+        if dated { parts.append(Dates.day(entry.date, today: store.today)) } else if let time = entry.time { parts.append(Clock.text(time)) }
+        if let friend = entry.paidBy { parts.append("\(store.index.people[friend] ?? "A friend") paid") }
         if back > 0 { parts.append("\(Money.inr(back)) back") } else if !entry.shares.isEmpty { parts.append("Split") }
         return parts.joined(separator: " · ")
     }
@@ -267,6 +248,7 @@ struct Tube: View {
 
 /// The app's number pad. Reacts as the finger lands, so fast typing never drops a digit.
 struct Keypad: View {
+    @Environment(Store.self) private var store
     @Binding var raw: String
     /// An amount that was there before is replaced by the first digit.
     @Binding var fresh: Bool
@@ -279,7 +261,7 @@ struct Keypad: View {
             GridRow { key(.digit(7)); key(.digit(8)); key(.digit(9)) }
             GridRow { key(.dot); key(.digit(0)); key(.back) }
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: taps)
+        .sensoryFeedback(.impact(weight: .light), trigger: taps) { _, _ in store.data.settings.buzz }
     }
     private func key(_ k: PadKey) -> some View {
         Button { raw = Money.press(fresh && k != .back ? "" : raw, k); fresh = false; taps += 1 } label: {
