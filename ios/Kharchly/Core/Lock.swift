@@ -4,7 +4,7 @@ import Foundation
 /// Only a salted hash is kept, never the PIN.
 struct PinHash: Equatable { var salt: String, hash: String, rounds: Int }
 /// Hides the app until the person unlocks it. `after` is how many seconds it can be away before it locks.
-struct LockChoice: Equatable { var face = false, pin: PinHash?, after = 0 }
+struct LockChoice: Equatable { var face = false, pin: PinHash? = nil, after = 0 }
 
 /// The lock keeps people who pick up the phone out of the app. It doesn't encrypt what is stored.
 enum Pin {

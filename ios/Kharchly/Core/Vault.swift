@@ -5,7 +5,7 @@ import Foundation
 struct CloudPlan: Equatable {
     var code: String, every: Int
     /// When it was turned on, and when the newest backup was made. In milliseconds, like everything the web app stores.
-    var since: Int, last: Int?
+    var since: Int, last: Int? = nil
     /// Fingerprint of what that backup held, to see whether anything has changed.
     var print: String?
 

@@ -169,7 +169,7 @@ struct PlaceView: View {
             AmountSheet(title: card ? "Amount Owed" : balance == nil ? "Set Balance" : "Correct Balance", hint: card ? "What you owe on \(name) right now." : place == Balance.cash ? "The cash you have right now." : "What \(name) holds right now.",
                         start: max(0, (card ? -1 : 1) * (balance ?? 0)), allowZero: true) { "Set to \(Money.inr($0))" } save: { store.setBalance(place, card ? -$0 : $0) }
         }
-        .confirmationDialog("Stop keeping count?", isPresented: $stopping, titleVisibility: .visible) { Button("Stop", role: .destructive) { store.setBalance(place, nil) } } message: { Text("\(name) won't show a balance. Its expenses and money in stay.") }
+        .alert("Stop keeping count?", isPresented: $stopping) { Button("Stop", role: .destructive) { store.setBalance(place, nil) }; Button("Cancel", role: .cancel) {} } message: { Text("\(name) won't show a balance. Its expenses and money in stay.") }
     }
     /// The moment a balance was entered keeps its place, even between two expenses of one day.
     private func days(_ list: [Balance.Activity]) -> [(date: ISODate, items: [Balance.Activity])] {
@@ -283,7 +283,6 @@ struct AccountForm: View {
     @State private var info = CardInfo()
     @State private var asking = false
     @State private var limiting = false
-    @State private var removing = false
 
     var body: some View {
         let card = type == .credit, clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -306,7 +305,7 @@ struct AccountForm: View {
                             dayPicker("Payment due on", $info.dueDay)
                         } header: { Text("Limit and due dates") } footer: { Text("All optional. You'll find them on the card's last statement.") }
                     }
-                    if account != nil { Section { Button(card ? "Remove Card" : "Remove Account", role: .destructive) { removing = true } } }
+                    if let account { Section { AskButton(title: card ? "Remove Card" : "Remove Account", question: "Remove \(account.name)?", words: "Expenses already linked to it keep the name.", yes: "Remove") { dismiss(); router.places.removeAll { $0 == account.id }; store.remove(account) } } }
                 }
                 .listRowBackground(Look.card)
             }
@@ -318,7 +317,6 @@ struct AccountForm: View {
             }
             .sheet(isPresented: $asking) { AmountSheet(title: card ? "Owed Now" : "Balance Now", hint: card ? "What you owe on the card right now." : "What the account holds right now.", start: balance ?? 0, allowZero: true) { "Set to \(Money.inr($0))" } save: { balance = $0 } }
             .sheet(isPresented: $limiting) { AmountSheet(title: "Credit Limit", hint: "The most you can owe on the card.", start: info.limit ?? 0, allowZero: info.limit != nil) { $0 > 0 ? "Set \(Money.inr($0))" : info.limit != nil ? "Remove Limit" : "Enter an amount" } save: { info.limit = $0 > 0 ? $0 : nil } }
-            .confirmationDialog("Remove \(account?.name ?? "this account")?", isPresented: $removing, titleVisibility: .visible) { Button("Remove", role: .destructive) { if let account { dismiss(); router.places.removeAll { $0 == account.id }; store.remove(account) } } } message: { Text("Expenses already linked to it keep the name.") }
         }
         .onAppear { if !ready { ready = true; name = account?.name ?? ""; type = account?.kind ?? kind; info = account?.card ?? CardInfo() } }
     }

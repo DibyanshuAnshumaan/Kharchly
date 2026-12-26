@@ -3,6 +3,8 @@ import SwiftUI
 struct RootView: View {
     @Environment(Store.self) private var store
     @Environment(Router.self) private var router
+    @Environment(\.accessibilityVoiceOverEnabled) private var spoken
+    @Environment(\.accessibilitySwitchControlEnabled) private var switched
     var body: some View {
         @Bindable var store = store
         @Bindable var router = router
@@ -20,7 +22,8 @@ struct RootView: View {
                         // Apart from the others, as its own round button.
                         Tab("Add expense", systemImage: "plus", value: Router.Page.add, role: .apart) { Look.page.ignoresSafeArea() }.accessibilityLabel("Add expense")
                     }
-                    .tabBarMinimizeBehavior(.onScrollDown)
+                    // On iOS 27 a shrunken bar hides the + from VoiceOver and Switch Control, so with those it stays whole.
+                    .tabBarMinimizeBehavior(spoken || switched ? .never : .onScrollDown)
                     .onChange(of: router.tab) { old, new in if new == .add { router.tab = old == .add ? .home : old; router.show(.expense(nil)) } }
                     .overlay(alignment: .bottom) { Toast().padding(.horizontal, 18).padding(.bottom, 74) }
                 } else { WelcomeView() }

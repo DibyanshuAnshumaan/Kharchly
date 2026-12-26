@@ -1,3 +1,4 @@
+import notify
 import XCTest
 
 /// Uses the app the way a person would, on a made-up backup.
@@ -132,16 +133,18 @@ final class FlowTests: XCTestCase {
         try scrolled(to: app.buttons["Add Account"], "Add Account"); app.buttons["Add Account"].tap(); try shown(app.navigationBars["Add Account"], "the account form")
         app.textFields["Name"].tap(); app.textFields["Name"].typeText("Hostel fund"); top("Add Account", "Save").tap(); try says("Hostel fund")
     }
+    /// Two number pads can be open, one behind the other. This uses the one in front.
+    private func keys(_ list: [String]) { for k in list { let all = app.buttons.matching(identifier: k).allElementsBoundByIndex; (all.first { $0.isHittable } ?? all[0]).tap() } }
     func testFriends() throws {
         open(["-screen", "money"])
         try scrolled(to: button("Riya,"), "Riya"); button("Riya,").tap(); try shown(app.navigationBars["Riya"], "Riya's page"); try says("Riya owes you"); write("friend")
         try tapped(app.buttons["Got Money Back"], "Got Money Back"); try shown(app.navigationBars["Got Money Back"], "the form"); try tapped(app.buttons["Save ₹300"], "Save"); try says("You and Riya are settled up"); try says("All settled up")
         // sharing a new expense, with someone new
         try tapped(app.buttons["I Paid"], "I Paid"); try shown(app.navigationBars["New Expense"], "Quick Add")
-        for k in ["5", "0", "1"] { app.buttons[k].tap() }
+        keys(["5", "0", "1"])
         try tapped(app.buttons["Riya owes ₹250.50"], "Split"); try shown(app.navigationBars["Split"], "the split"); write("split")
         app.textFields["Add a friend"].tap(); app.textFields["Add a friend"].typeText("Meera\n"); try shown(button("Meera pays ₹167"), "Meera's share")
-        button("Riya pays ₹167").tap(); try shown(app.navigationBars["Riya's Share"], "her share"); for k in ["1", "0", "0"] { app.buttons[k].tap() }; try tapped(app.buttons["Set ₹100"], "Set"); try shown(button("Meera pays ₹200.50"), "Meera's new share")
+        button("Riya pays ₹167").tap(); try shown(app.navigationBars["Riya's Share"], "her share"); keys(["1", "0", "0"]); try tapped(app.buttons["Set ₹100"], "Set"); try shown(button("Meera pays ₹200.50"), "Meera's new share")
         top("Split", "Done").tap(); try shown(app.buttons["2 friends owe ₹300.50"], "the split in words"); write("shared expense")
         app.scrollViews.buttons["Food"].tap(); try tapped(app.buttons["Save ₹501"], "Save"); try says("You paid ₹501"); try says("Riya owes you")
         // one they paid
@@ -151,15 +154,15 @@ final class FlowTests: XCTestCase {
     func testGoalsAndCategories() throws {
         open(["-screen", "money"])
         try scrolled(to: button("Trip home,"), "the goal"); button("Trip home,").tap(); try shown(app.navigationBars["Trip home"], "the goal's page")
-        try tapped(app.buttons["Add Money"], "Add Money"); for k in ["5", "0", "0"] { app.buttons[k].tap() }; try tapped(app.buttons["Add ₹500"], "Add"); try says("₹2,600"); write("goal")
+        try tapped(app.buttons["Add Money"], "Add Money"); keys(["5", "0", "0"]); try tapped(app.buttons["Add ₹500"], "Add"); try says("₹2,600"); write("goal")
         app.buttons["Edit"].firstMatch.tap(); try shown(app.navigationBars["Edit Goal"], "its form"); try scrolled(to: app.buttons["Delete Goal"], "Delete Goal"); app.buttons["Delete Goal"].tap(); app.buttons["Delete"].firstMatch.tap(); try says("Trip home deleted")
         try scrolled(to: app.buttons["New Goal"], "New Goal"); app.buttons["New Goal"].tap(); try shown(app.navigationBars["New Goal"], "a new one")
         app.textFields["Name"].tap(); app.textFields["Name"].typeText("Guitar"); app.textFields["Target"].tap(); app.textFields["Target"].typeText("8000"); top("New Goal", "Save").tap(); try says("Guitar")
         // a category, with a limit
-        if !tab("Home").exists { app.swipeDown() }; tab("Home").tap(); app.buttons["Settings"].tap(); try tapped(button("Categories and limits"), "Categories"); try shown(app.navigationBars["Categories"], "the categories"); write("categories")
+        if !tab("Home").exists { app.swipeDown() }; tab("Home").tap(); app.buttons["Settings"].tap(); try tapped(button("Categories and Limits"), "Categories"); try shown(app.navigationBars["Categories"], "the categories"); write("categories")
         try scrolled(to: app.buttons["New Category"], "New Category"); app.buttons["New Category"].tap(); try shown(app.navigationBars["New Category"], "the form")
         app.textFields["Name"].tap(); app.textFields["Name"].typeText("Food"); XCTAssertFalse(top("New Category", "Save").isEnabled, "the name is taken"); app.textFields["Name"].typeText(" court")
-        button("Monthly limit").tap(); for k in ["2", "0", "0"] { app.buttons[k].tap() }; try tapped(app.buttons["Set ₹200"], "Set"); write("category form"); top("New Category", "Save").tap(); try says("₹0 of ₹200")
+        button("Monthly limit").tap(); keys(["2", "0", "0"]); try tapped(app.buttons["Set ₹200"], "Set"); write("category form"); top("New Category", "Save").tap(); try says("₹0 of ₹200")
     }
     func testInsights() throws {
         open()
@@ -178,6 +181,28 @@ final class FlowTests: XCTestCase {
         try says("Kharchly is locked"); try says("Enter your PIN"); write("locked"); XCTAssertFalse(app.switches["PIN"].exists && app.switches["PIN"].isHittable, "covered")
         type("1111"); try says("Wrong PIN"); type("2580"); XCTAssertTrue(app.staticTexts["Kharchly is locked"].waitForNonExistence(timeout: 5), "opens"); try shown(app.navigationBars["App Lock"], "where it was left")
     }
+    /// The simulator's own face: set up, then shown the right one or a wrong one.
+    private func face(_ name: String, _ state: UInt64? = nil) {
+        if let state { var token: Int32 = 0; notify_register_check(name, &token); notify_set_state(token, state) }
+        notify_post(name)
+    }
+    func testFaceIDOpensTheApp() throws {
+        face("com.apple.BiometricKit.enrollmentChanged", 1); defer { face("com.apple.BiometricKit.enrollmentChanged", 0) }
+        open(["-screen", "settings"])
+        let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard"), right = "com.apple.BiometricKit_Sim.pearl.match", wrong = "com.apple.BiometricKit_Sim.pearl.nomatch"
+        try scrolled(to: button("App Lock"), "App Lock"); button("App Lock").tap(); let toggle = app.switches["Face ID"]; try shown(toggle, "Face ID")
+        toggle.switches.firstMatch.tap()
+        for name in ["Allow", "OK"] where phone.buttons[name].firstMatch.waitForExistence(timeout: 3) { phone.buttons[name].firstMatch.tap(); break }
+        sleep(1); face(right); try shown(button("Lock,"), "the lock is on"); XCTAssertEqual(toggle.value as? String, "1"); write("face lock")
+        button("Lock,").tap(); app.buttons["Immediately"].tap()
+        XCUIDevice.shared.press(.home); sleep(2); app.activate(); sleep(2)
+        try says("Kharchly is locked"); XCTAssertFalse(toggle.exists && toggle.isHittable, "covered while Face ID asks")
+        face(wrong); sleep(2); try says("Kharchly is locked")
+        for name in ["Try Face ID Again", "Try Again"] where phone.buttons[name].firstMatch.exists { phone.buttons[name].firstMatch.tap(); break }
+        sleep(1); face(right)
+        if !app.staticTexts["Kharchly is locked"].waitForNonExistence(timeout: 5) { write("still locked"); for e in phone.descendants(matching: .any).allElementsBoundByIndex.prefix(40) where !e.label.isEmpty { print("SEEN phone: \(e.elementType.rawValue) \(e.label.prefix(80))") }; XCTFail("the right face didn't open it") }
+        try shown(toggle, "where it was left")
+    }
     /// The real thing: the iPhone's question, a notification with the app closed, and what a tap on it opens.
     func testAReminderArrives() throws {
         open(["-screen", "bills", "-soon", "8"])
@@ -192,8 +217,13 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10)); XCTAssertTrue(tab("Bills").waitForExistence(timeout: 5) && tab("Bills").isSelected, "the reminder opens Bills")
         tab("Home").tap(); app.buttons["Settings"].tap(); try shown(app.navigationBars["Settings"], "Settings"); try scrolled(to: app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Early reminder'")).firstMatch, "the choices"); try says("Next reminder:"); write("reminder settings")
     }
+    /// Writes down what is on the screen and where, from one look at it.
     private func write(_ at: String) {
-        for e in app.descendants(matching: .any).allElementsBoundByIndex.prefix(160) where !e.label.isEmpty { let f = e.frame; print("SEEN \(at): \(e.elementType.rawValue) \"\(e.label.prefix(60))\" x\(Int(f.minX))-\(Int(f.maxX)) y\(Int(f.minY))-\(Int(f.maxY))") }
+        func walk(_ s: XCUIElementSnapshot) {
+            if !s.label.isEmpty { let f = s.frame; print("SEEN \(at): \(s.elementType.rawValue) \"\(s.label.prefix(60))\" x\(Int(f.minX))-\(Int(f.maxX)) y\(Int(f.minY))-\(Int(f.maxY))") }
+            for c in s.children { walk(c) }
+        }
+        if let all = try? app.snapshot() { walk(all) }
     }
     /// Writes down where everything is, and what Apple's own check says about faint text and cut-off words.
     func testLookAtEveryScreen() throws {

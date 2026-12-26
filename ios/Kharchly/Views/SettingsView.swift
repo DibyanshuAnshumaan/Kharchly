@@ -14,9 +14,9 @@ struct SettingsView: View {
             Group {
             Section("Budget") {
                 Button { budgeting = true } label: { LabeledContent("Monthly budget", value: budget.map(Money.inr) ?? "Not set") }.foregroundStyle(.primary)
+                NavigationLink("Categories and Limits") { CategoriesView() }
                 Toggle(isOn: setting(\.holdBills)) { Text("Hold back upcoming bills"); Text("Bills still due this month don't count as safe to spend") }
             }
-            Section { NavigationLink { CategoriesView() } label: { LabeledContent("Categories and limits", value: "\(store.data.activeCategories.count)") } }
             Section("Quick Add") {
                 Toggle("Open with Quick Add", isOn: setting(\.openToAdd))
                 Toggle("Suggest past expenses", isOn: setting(\.remember))

@@ -265,7 +265,6 @@ struct BillForm: View {
     @State private var every = 30
     @State private var auto = true
     @State private var paused = false
-    @State private var deleting = false
 
     private static let presets: [(id: String, label: String, rhythm: Repeat)] = [
         ("month", "Monthly", Repeat(unit: .month, every: 1)), ("week", "Weekly", Repeat(unit: .week, every: 1)), ("year", "Yearly", Repeat(unit: .year, every: 1)),
@@ -304,7 +303,7 @@ struct BillForm: View {
                     Section { HStack { Text("Paid with"); Spacer(); PayPill(mode: $mode, account: $account) } }
                     if rule != nil {
                         Section { Toggle("Paused", isOn: $paused) } footer: { Text("Changes apply to future expenses. Ones already added stay as they are.") }
-                        Section { Button("Delete Recurring Expense", role: .destructive) { deleting = true } }
+                        Section { AskButton(title: "Delete Recurring Expense", question: "Delete \(rule?.name ?? "this bill")?", words: "No more will be added. Expenses it already added stay in History.", yes: "Delete") { dismiss(); if let rule { store.delete(rule) } } }
                     }
                 }
                 .listRowBackground(Look.card)
@@ -315,7 +314,6 @@ struct BillForm: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() }.tint(.primary) }
                 ToolbarItem(placement: .confirmationAction) { Button("Save", systemImage: "checkmark") { store.save(made); dismiss() }.disabled(!valid) }
             }
-            .confirmationDialog("Delete \(rule?.name ?? "this bill")?", isPresented: $deleting, titleVisibility: .visible) { Button("Delete", role: .destructive) { dismiss(); if let rule { store.delete(rule) } } } message: { Text("No more will be added. Expenses it already added stay in History.") }
         }
         .onAppear(perform: fill)
     }

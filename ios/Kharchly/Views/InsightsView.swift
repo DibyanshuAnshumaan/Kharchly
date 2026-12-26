@@ -120,8 +120,8 @@ private struct DayBars: View {
     var body: some View {
         let at = day.map { max(1, min(through, $0)) }
         VStack(alignment: .leading, spacing: 8) {
-            Text(at.map { "\($0) \(Dates.monthName(month).prefix(3)): \(Money.inr(days[$0 - 1]))" } ?? "\(Money.inr(days.prefix(through).reduce(0, +) / max(1, through))) a day on average").font(.subheadline).foregroundStyle(at == nil ? AnyShapeStyle(Look.second) : AnyShapeStyle(.primary))
-            Chart(days.indices, id: \.self) { i in BarMark(x: .value("Day", i + 1), y: .value("Spent", days[i]), width: .ratio(0.62)).cornerRadius(3).foregroundStyle(at == nil || at == i + 1 ? Look.accent : Look.accent.opacity(0.28)) }
+            Text(at.map { "\($0) \(Dates.monthName(month).prefix(3)): \(Money.inr(days[$0 - 1]))" } ?? "\(Money.inr(days.prefix(through).reduce(0, +) / max(1, through) / 100 * 100)) a day on average").font(.subheadline).foregroundStyle(at == nil ? AnyShapeStyle(Look.second) : AnyShapeStyle(.primary))
+            Chart(days.indices, id: \.self) { i in BarMark(x: .value("Day", i + 1), y: .value("Spent", days[i]), width: .fixed(6.5)).cornerRadius(3).foregroundStyle(at == nil || at == i + 1 ? Look.accent : Look.accent.opacity(0.28)) }
                 .chartXScale(domain: 0...(days.count + 1)).chartYAxis(.hidden).chartXSelection(value: $day)
                 .chartXAxis { AxisMarks(values: [1, 8, 15, 22, 29]) { AxisValueLabel() } }
                 .frame(height: 120).accessibilityLabel("Spending on each day")

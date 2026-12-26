@@ -9,7 +9,7 @@ enum Insights {
         for e in entries { if let i = at[e.categoryId] { sums[i].amount += e.amount } else { at[e.categoryId] = sums.count; sums.append(Part(categoryId: e.categoryId, amount: e.amount)) } }
         return sums.filter { $0.amount > 0 }.stableSorted { $0.amount > $1.amount }
     }
-    struct Slice: Equatable, Identifiable { var categoryId: String?, amount: Paise; var id: String { categoryId ?? "" } }
+    struct Slice: Equatable, Identifiable { var categoryId: String?; var amount: Paise; var id: String { categoryId ?? "" } }
     /// The parts of a ring: the biggest categories, and everything else together.
     static func slices(_ entries: [Entry], most: Int = 6) -> [Slice] {
         let rows = byCategory(entries), top = rows.count > most ? Array(rows.prefix(most - 1)) : rows
@@ -22,7 +22,7 @@ enum Insights {
         for e in entries { sums[Dates.month(e.date), default: 0] += e.amount }
         return (0..<count).map { i in let m = Dates.shift(last, i - count + 1); return Month(month: m, amount: sums[m] ?? 0) }
     }
-    struct Way: Equatable, Identifiable { var mode: Mode?, amount: Paise; var id: String { mode?.rawValue ?? "" } }
+    struct Way: Equatable, Identifiable { var mode: Mode?; var amount: Paise; var id: String { mode?.rawValue ?? "" } }
     /// Spending by payment mode. An empty mode stands for what friends paid.
     static func byMode(_ entries: [Entry]) -> [Way] {
         (Mode.allCases.map { Optional($0) } + [nil]).map { mode in Way(mode: mode, amount: entries.filter { ($0.paidBy != nil ? nil : $0.mode) == mode }.total) }.filter { $0.amount > 0 }.stableSorted { $0.amount > $1.amount }

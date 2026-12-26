@@ -8,7 +8,7 @@ struct ExpenseView: View {
     /// The bill this is the payment for.
     var bill: Recurring?
     /// A friend to start with, who shares this or paid for it.
-    var friend: String?, theyPaid = false
+    var friend: String? = nil, theyPaid = false
 
     @State private var raw = ""
     @State private var fresh = false
@@ -131,15 +131,21 @@ struct ExpenseView: View {
         .scrollIndicators(.hidden).scrollClipDisabled().fixedSize(horizontal: false, vertical: true)
     }
     private var pills: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                WhenPill(when: when, hasTime: hasTime, picked: $picked)
-                if paidBy == nil { PayPill(mode: $mode, account: $account) }
-                Button { splitting = true } label: { Text(splitText).foregroundStyle(paidBy == nil && split.people.isEmpty ? AnyShapeStyle(Look.second) : AnyShapeStyle(.primary)).modifier(Pill()) }.buttonStyle(.plain)
+        ScrollViewReader { bar in
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    WhenPill(when: when, hasTime: hasTime, picked: $picked)
+                    if paidBy == nil { PayPill(mode: $mode, account: $account) }
+                    Button { splitting = true } label: { Text(splitText).foregroundStyle(shared ? AnyShapeStyle(.primary) : AnyShapeStyle(Look.second)).modifier(Pill()) }.buttonStyle(.plain).id("split")
+                }
             }
+            .scrollIndicators(.hidden).scrollClipDisabled().defaultScrollAnchor(.center, for: .alignment).fixedSize(horizontal: false, vertical: true)
+            // Three long ones don't fit side by side. Who shares it matters most then.
+            .onAppear { if shared { bar.scrollTo("split", anchor: .trailing) } }
+            .onChange(of: splitText) { if shared { withAnimation { bar.scrollTo("split", anchor: .trailing) } } }
         }
-        .scrollIndicators(.hidden).scrollClipDisabled().defaultScrollAnchor(.center, for: .alignment).fixedSize(horizontal: false, vertical: true)
     }
+    private var shared: Bool { paidBy != nil || !split.people.isEmpty }
     private func name(_ id: String) -> String { (store.data.people + added).first { $0.id == id }?.name ?? "A friend" }
     private var splitText: String {
         if let paidBy { return "\(name(paidBy)) paid" }

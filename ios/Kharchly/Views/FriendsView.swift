@@ -108,7 +108,6 @@ struct PersonForm: View {
     var person: Person?
     @State private var name = ""
     @State private var ready = false
-    @State private var removing = false
     var body: some View {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines), net = person.map { store.standing(with: $0.id) } ?? 0
         let taken = store.data.people.contains { !$0.archived && $0.id != person?.id && $0.name.lowercased() == clean.lowercased() }
@@ -118,7 +117,9 @@ struct PersonForm: View {
                     Section { TextField("Name", text: $name).textInputAutocapitalization(.words).onChange(of: name) { if name.count > 24 { name = String(name.prefix(24)) } } } footer: {
                         if taken { Text("You already have a friend called \(clean).").foregroundStyle(Look.danger) } else if person == nil { Text("Only a name, and it stays on this iPhone. Nobody gets a message.") }
                     }
-                    if person != nil { Section { Button("Remove Friend", role: .destructive) { removing = true } } }
+                    if let person {
+                        Section { AskButton(title: "Remove Friend", question: "Remove \(person.name)?", words: net == 0 ? "Expenses you shared stay as they are." : "\(net > 0 ? "\(person.name) still owes you" : "You still owe \(person.name)") \(Money.inr(abs(net))). Kharchly will stop showing it. The expenses stay.", yes: "Remove") { dismiss(); router.places.removeAll { $0 == "friend:\(person.id)" }; store.remove(person) } }
+                    }
                 }
                 .listRowBackground(Look.card)
             }
@@ -127,9 +128,6 @@ struct PersonForm: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() }.tint(.primary) }
                 ToolbarItem(placement: .confirmationAction) { Button("Save", systemImage: "checkmark") { var p = person ?? Person(id: Store.newId(), name: "", createdAt: Store.stamp(), archived: false); p.name = clean; store.save(p); dismiss() }.disabled(clean.isEmpty || taken) }
-            }
-            .confirmationDialog("Remove \(person?.name ?? "this friend")?", isPresented: $removing, titleVisibility: .visible) { Button("Remove", role: .destructive) { if let person { dismiss(); router.places.removeAll { $0 == "friend:\(person.id)" }; store.remove(person) } } } message: {
-                Text(net == 0 ? "Expenses you shared stay as they are." : "\(net > 0 ? "\(person?.name ?? "") still owes you" : "You still owe \(person?.name ?? "")") \(Money.inr(abs(net))). Kharchly will stop showing it. The expenses stay.")
             }
         }
         .onAppear { if !ready { ready = true; name = person?.name ?? "" } }

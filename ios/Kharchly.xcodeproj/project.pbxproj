@@ -1,158 +1,273 @@
 // !$*UTF8*$!
 {
 	archiveVersion = 1;
-	classes = {};
+	classes = {
+	};
 	objectVersion = 77;
 	objects = {
-		4B484152434800000000001B = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Shared.xcconfig; sourceTree = "<group>"; };
-		4B484152434800000000001C = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = KharchlyUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		4B484152434800000000001D = {isa = PBXFileSystemSynchronizedRootGroup; path = KharchlyUITests; sourceTree = "<group>"; };
-		4B484152434800000000001E = {isa = PBXContainerItemProxy; containerPortal = 4B4841524348000000000002; proxyType = 1; remoteGlobalIDString = 4B4841524348000000000003; remoteInfo = Kharchly; };
-		4B484152434800000000001F = {isa = PBXTargetDependency; target = 4B4841524348000000000003; targetProxy = 4B484152434800000000001E; };
-		4B4841524348000000000020 = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = ();
-			runOnlyForDeploymentPostprocessing = 0;
+
+/* Begin PBXContainerItemProxy section */
+		4B4841524348000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4B4841524348000000000002 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4B4841524348000000000003;
+			remoteInfo = Kharchly;
 		};
-		4B4841524348000000000021 = {
+		4B484152434800000000001E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4B4841524348000000000002 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4B4841524348000000000003;
+			remoteInfo = Kharchly;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		4B4841524348000000000004 /* Kharchly.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Kharchly.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		4B4841524348000000000005 /* KharchlyTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = KharchlyTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		4B484152434800000000001B /* Shared.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Shared.xcconfig; sourceTree = "<group>"; };
+		4B484152434800000000001C /* KharchlyUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = KharchlyUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		4B4841524348000000000006 /* Kharchly */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Kharchly;
+			sourceTree = "<group>";
+		};
+		4B4841524348000000000007 /* KharchlyTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = KharchlyTests;
+			sourceTree = "<group>";
+		};
+		4B484152434800000000001D /* KharchlyUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = KharchlyUITests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		4B484152434800000000000C /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
-			files = ();
+			files = (
+			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		4B4841524348000000000022 = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = ();
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		4B4841524348000000000026 /* KharchlyUITests */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = 4B4841524348000000000023;
-			buildPhases = (4B4841524348000000000020, 4B4841524348000000000021, 4B4841524348000000000022);
-			buildRules = ();
-			dependencies = (4B484152434800000000001F);
-			fileSystemSynchronizedGroups = (4B484152434800000000001D);
-			name = KharchlyUITests;
-			productName = KharchlyUITests;
-			productReference = 4B484152434800000000001C;
-			productType = "com.apple.product-type.bundle.ui-testing";
-		};
-		4B4841524348000000000024 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_STYLE = Automatic;
-				GENERATE_INFOPLIST_FILE = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = com.dibyanshuanshumaan.kharchly.uitests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				TEST_TARGET_NAME = Kharchly;
-			};
-			name = Debug;
-		};
-		4B4841524348000000000025 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_STYLE = Automatic;
-				GENERATE_INFOPLIST_FILE = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = com.dibyanshuanshumaan.kharchly.uitests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				TEST_TARGET_NAME = Kharchly;
-			};
-			name = Release;
-		};
-		4B4841524348000000000023 = {
-			isa = XCConfigurationList;
-			buildConfigurations = (4B4841524348000000000024, 4B4841524348000000000025);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		4B4841524348000000000001 = {isa = PBXContainerItemProxy; containerPortal = 4B4841524348000000000002; proxyType = 1; remoteGlobalIDString = 4B4841524348000000000003; remoteInfo = Kharchly; };
-		4B4841524348000000000004 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Kharchly.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		4B4841524348000000000005 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = KharchlyTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		4B4841524348000000000006 = {isa = PBXFileSystemSynchronizedRootGroup; path = Kharchly; sourceTree = "<group>"; };
-		4B4841524348000000000007 = {isa = PBXFileSystemSynchronizedRootGroup; path = KharchlyTests; sourceTree = "<group>"; };
-		4B4841524348000000000008 = {isa = PBXGroup; children = (4B484152434800000000001B, 4B484152434800000000001D, 4B4841524348000000000006, 4B4841524348000000000007, 4B4841524348000000000009); sourceTree = "<group>"; };
-		4B4841524348000000000009 = {isa = PBXGroup; children = (4B484152434800000000001C, 4B4841524348000000000004, 4B4841524348000000000005); name = Products; sourceTree = "<group>"; };
-		4B484152434800000000000A = {isa = PBXTargetDependency; target = 4B4841524348000000000003; targetProxy = 4B4841524348000000000001; };
-		4B484152434800000000000B = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = ();
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		4B484152434800000000000C = {
+		4B484152434800000000000F /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
-			files = ();
+			files = (
+			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		4B484152434800000000000D = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = ();
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		4B484152434800000000000E = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = ();
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		4B484152434800000000000F = {
+		4B4841524348000000000021 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
-			files = ();
+			files = (
+			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		4B4841524348000000000010 = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = ();
-			runOnlyForDeploymentPostprocessing = 0;
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		4B4841524348000000000008 = {
+			isa = PBXGroup;
+			children = (
+				4B484152434800000000001B /* Shared.xcconfig */,
+				4B484152434800000000001D /* KharchlyUITests */,
+				4B4841524348000000000006 /* Kharchly */,
+				4B4841524348000000000007 /* KharchlyTests */,
+				4B4841524348000000000009 /* Products */,
+			);
+			sourceTree = "<group>";
 		};
+		4B4841524348000000000009 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				4B484152434800000000001C /* KharchlyUITests.xctest */,
+				4B4841524348000000000004 /* Kharchly.app */,
+				4B4841524348000000000005 /* KharchlyTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
 		4B4841524348000000000003 /* Kharchly */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 4B4841524348000000000011;
-			buildPhases = (4B484152434800000000000B, 4B484152434800000000000C, 4B484152434800000000000D);
-			buildRules = ();
-			dependencies = ();
-			fileSystemSynchronizedGroups = (4B4841524348000000000006);
+			buildConfigurationList = 4B4841524348000000000011 /* Build configuration list for PBXNativeTarget "Kharchly" */;
+			buildPhases = (
+				4B484152434800000000000B /* Sources */,
+				4B484152434800000000000C /* Frameworks */,
+				4B484152434800000000000D /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				4B4841524348000000000006 /* Kharchly */,
+			);
 			name = Kharchly;
 			productName = Kharchly;
-			productReference = 4B4841524348000000000004;
+			productReference = 4B4841524348000000000004 /* Kharchly.app */;
 			productType = "com.apple.product-type.application";
 		};
 		4B4841524348000000000012 /* KharchlyTests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 4B4841524348000000000013;
-			buildPhases = (4B484152434800000000000E, 4B484152434800000000000F, 4B4841524348000000000010);
-			buildRules = ();
-			dependencies = (4B484152434800000000000A);
-			fileSystemSynchronizedGroups = (4B4841524348000000000007);
+			buildConfigurationList = 4B4841524348000000000013 /* Build configuration list for PBXNativeTarget "KharchlyTests" */;
+			buildPhases = (
+				4B484152434800000000000E /* Sources */,
+				4B484152434800000000000F /* Frameworks */,
+				4B4841524348000000000010 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				4B484152434800000000000A /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				4B4841524348000000000007 /* KharchlyTests */,
+			);
 			name = KharchlyTests;
 			productName = KharchlyTests;
-			productReference = 4B4841524348000000000005;
+			productReference = 4B4841524348000000000005 /* KharchlyTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
-		4B4841524348000000000002 = {
+		4B4841524348000000000026 /* KharchlyUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4B4841524348000000000023 /* Build configuration list for PBXNativeTarget "KharchlyUITests" */;
+			buildPhases = (
+				4B4841524348000000000020 /* Sources */,
+				4B4841524348000000000021 /* Frameworks */,
+				4B4841524348000000000022 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				4B484152434800000000001F /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				4B484152434800000000001D /* KharchlyUITests */,
+			);
+			name = KharchlyUITests;
+			productName = KharchlyUITests;
+			productReference = 4B484152434800000000001C /* KharchlyUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		4B4841524348000000000002 /* Project object */ = {
 			isa = PBXProject;
-			attributes = {BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2600; LastUpgradeCheck = 2600; TargetAttributes = {4B4841524348000000000026 = {CreatedOnToolsVersion = 26.0; TestTargetID = 4B4841524348000000000003; }; 4B4841524348000000000003 = {CreatedOnToolsVersion = 26.0; }; 4B4841524348000000000012 = {CreatedOnToolsVersion = 26.0; TestTargetID = 4B4841524348000000000003; }; }; };
-			buildConfigurationList = 4B4841524348000000000014;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2600;
+				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					4B4841524348000000000003 = {
+						CreatedOnToolsVersion = 26.0;
+					};
+					4B4841524348000000000012 = {
+						CreatedOnToolsVersion = 26.0;
+						TestTargetID = 4B4841524348000000000003;
+					};
+					4B4841524348000000000026 = {
+						CreatedOnToolsVersion = 26.0;
+						TestTargetID = 4B4841524348000000000003;
+					};
+				};
+			};
+			buildConfigurationList = 4B4841524348000000000014 /* Build configuration list for PBXProject "Kharchly" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
-			knownRegions = (en, Base);
+			knownRegions = (
+				en,
+				Base,
+			);
 			mainGroup = 4B4841524348000000000008;
 			minimizedProjectReferenceProxies = 1;
 			preferredProjectObjectVersion = 77;
-			productRefGroup = 4B4841524348000000000009;
+			productRefGroup = 4B4841524348000000000009 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
-			targets = (4B4841524348000000000003, 4B4841524348000000000012, 4B4841524348000000000026);
+			targets = (
+				4B4841524348000000000003 /* Kharchly */,
+				4B4841524348000000000012 /* KharchlyTests */,
+				4B4841524348000000000026 /* KharchlyUITests */,
+			);
 		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		4B484152434800000000000D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4B4841524348000000000010 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4B4841524348000000000022 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		4B484152434800000000000B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4B484152434800000000000E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4B4841524348000000000020 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		4B484152434800000000000A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4B4841524348000000000003 /* Kharchly */;
+			targetProxy = 4B4841524348000000000001 /* PBXContainerItemProxy */;
+		};
+		4B484152434800000000001F /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4B4841524348000000000003 /* Kharchly */;
+			targetProxy = 4B484152434800000000001E /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
 		4B4841524348000000000015 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 4B484152434800000000001B;
+			baseConfigurationReference = 4B484152434800000000001B /* Shared.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ENABLE_MODULES = YES;
@@ -176,7 +291,7 @@
 		};
 		4B4841524348000000000016 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 4B484152434800000000001B;
+			baseConfigurationReference = 4B484152434800000000001B /* Shared.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ENABLE_MODULES = YES;
@@ -208,7 +323,10 @@
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.dibyanshuanshumaan.kharchly;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -228,7 +346,10 @@
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.dibyanshuanshumaan.kharchly;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -259,24 +380,68 @@
 			};
 			name = Release;
 		};
-		4B4841524348000000000014 = {
+		4B4841524348000000000024 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dibyanshuanshumaan.kharchly.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = Kharchly;
+			};
+			name = Debug;
+		};
+		4B4841524348000000000025 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dibyanshuanshumaan.kharchly.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = Kharchly;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		4B4841524348000000000011 /* Build configuration list for PBXNativeTarget "Kharchly" */ = {
 			isa = XCConfigurationList;
-			buildConfigurations = (4B4841524348000000000015, 4B4841524348000000000016);
+			buildConfigurations = (
+				4B4841524348000000000017 /* Debug */,
+				4B4841524348000000000018 /* Release */,
+			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		4B4841524348000000000011 = {
+		4B4841524348000000000013 /* Build configuration list for PBXNativeTarget "KharchlyTests" */ = {
 			isa = XCConfigurationList;
-			buildConfigurations = (4B4841524348000000000017, 4B4841524348000000000018);
+			buildConfigurations = (
+				4B4841524348000000000019 /* Debug */,
+				4B484152434800000000001A /* Release */,
+			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		4B4841524348000000000013 = {
+		4B4841524348000000000014 /* Build configuration list for PBXProject "Kharchly" */ = {
 			isa = XCConfigurationList;
-			buildConfigurations = (4B4841524348000000000019, 4B484152434800000000001A);
+			buildConfigurations = (
+				4B4841524348000000000015 /* Debug */,
+				4B4841524348000000000016 /* Release */,
+			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		4B4841524348000000000023 /* Build configuration list for PBXNativeTarget "KharchlyUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4B4841524348000000000024 /* Debug */,
+				4B4841524348000000000025 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
 	};
-	rootObject = 4B4841524348000000000002;
+	rootObject = 4B4841524348000000000002 /* Project object */;
 }

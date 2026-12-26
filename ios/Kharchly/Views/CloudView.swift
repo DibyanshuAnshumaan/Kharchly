@@ -8,8 +8,6 @@ struct CloudView: View {
     private struct Problem { var title: String, text: String }
     @State private var every = 7
     @State private var open: Page?
-    @State private var stopping = false
-    @State private var erasing = false
     @State private var problem: Problem?
 
     var body: some View {
@@ -25,10 +23,6 @@ struct CloudView: View {
             case .restore: RestoreSheet(own: cloud?.code)
             }
         }
-        .confirmationDialog("Turn off Cloud Backup?", isPresented: $stopping, titleVisibility: .visible) { Button("Turn Off", role: .destructive) { keeper.stop(); store.notice = .init(text: "Cloud Backup is off") } } message: { Text("The backups you already have stay online. Save your recovery code first, because this iPhone will forget it.") }
-        .confirmationDialog("Delete your cloud backups?", isPresented: $erasing, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) { Task { if let t = await keeper.erase() { problem = Problem(title: "Couldn't delete them", text: "Nothing was deleted. \(CloudKeeper.words(t))") } else { store.notice = .init(text: "Cloud backups deleted") } } }
-        } message: { Text("This deletes every online copy and turns Cloud Backup off. What you have on this iPhone stays.") }
         .alert(problem?.title ?? "", isPresented: .init(get: { problem != nil }, set: { if !$0 { problem = nil } }), presenting: problem) { _ in Button("OK") {} } message: { Text($0.text) }
     }
     @ViewBuilder private var off: some View {
@@ -47,7 +41,11 @@ struct CloudView: View {
         } footer: { if let t = keeper.trouble, !keeper.busy { Text("The last try didn't work. \(CloudKeeper.words(t)) Kharchly keeps trying when you open it.") } }
         Section { rhythm(Binding { cloud.every } set: { v in store.commit { $0.settings.cloud?.every = v } }) } header: { Text("How often") } footer: { Text("Kharchly backs up when you open or leave it, if it's time and something has changed. The last five backups are kept.") }
         Section { Button("Show Recovery Code") { open = .code }; Button("Restore an Earlier Backup") { open = .restore } } footer: { Text("Your recovery code brings your data back on another phone.") }
-        Section { Button("Turn Off Cloud Backup") { stopping = true }; Button("Delete My Cloud Backups", role: .destructive) { erasing = true } }.disabled(keeper.busy)
+        Section {
+            AskButton(title: "Turn Off Cloud Backup", red: false, question: "Turn off Cloud Backup?", words: "The backups you already have stay online. Save your recovery code first, because this iPhone will forget it.", yes: "Turn Off") { keeper.stop(); store.notice = .init(text: "Cloud Backup is off") }
+            AskButton(title: "Delete My Cloud Backups", question: "Delete your cloud backups?", words: "This deletes every online copy and turns Cloud Backup off. What you have on this iPhone stays.", yes: "Delete", action: erase)
+        }
+        .disabled(keeper.busy)
     }
     private func rhythm(_ value: Binding<Int>) -> some View { Picker("How often", selection: value) { Text("Daily").tag(1); Text("Weekly").tag(7); Text("14 days").tag(14) }.pickerStyle(.segmented).labelsHidden() }
     private func point(_ symbol: String, _ title: String, _ text: String) -> some View { HStack(alignment: .top, spacing: 12) { SymbolBadge(symbol: symbol, tint: Look.accent); VStack(alignment: .leading, spacing: 2) { Text(title); Text(text).font(.subheadline).foregroundStyle(Look.second) } }.accessibilityElement(children: .combine) }
@@ -55,6 +53,7 @@ struct CloudView: View {
     private func start(_ code: String) {
         Task { if let t = await keeper.start(code, every: every) { problem = Problem(title: "Cloud Backup is on", text: "The first backup didn't work, so Kharchly will try again. \(CloudKeeper.words(t))") } else { store.notice = .init(text: "Cloud Backup is on and up to date") } }
     }
+    private func erase() { Task { if let t = await keeper.erase() { problem = Problem(title: "Couldn't delete them", text: "Nothing was deleted. \(CloudKeeper.words(t))") } else { store.notice = .init(text: "Cloud backups deleted") } } }
     private func now() {
         Task {
             switch await keeper.now() {
@@ -201,7 +200,7 @@ struct PrivacyView: View {
                 part("How long it's kept", ["Your last five backups are kept. Backups that haven't been added to for two years are deleted.", "Delete My Cloud Backups, on the Cloud Backup page, removes them all at once. Encrypted traces can stay in Cloudflare's own safety copies for up to 30 days."])
                 Section("Questions") {
                     Text("Kharchly is made by Dibyanshu Anshumaan. Anything you ask on GitHub is public, so never post your recovery code or your expenses there.")
-                    Link("Ask on GitHub", destination: URL(string: "https://github.com/DibyanshuAnshumaan/Kharchly/issues")!)
+                    SwiftUI.Link("Ask on GitHub", destination: URL(string: "https://github.com/DibyanshuAnshumaan/Kharchly/issues")!)
                 }
             }
             .listRowBackground(Look.card)

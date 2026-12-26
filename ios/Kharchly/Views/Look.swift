@@ -182,6 +182,17 @@ struct TextButton: View {
     var body: some View { Button(action: action) { Text(title).foregroundStyle(Look.accent).frame(minHeight: 46).padding(.horizontal, 8).contentShape(.rect) }.buttonStyle(.plain).padding(.horizontal, -8) }
 }
 
+/// A button for something that asks first. The question opens beside it.
+struct AskButton: View {
+    var title: String, red = true, question: String, words: String, yes: String
+    var action: () -> Void
+    @State private var asking = false
+    var body: some View {
+        Button(title, role: red ? .destructive : nil) { asking = true }
+            .confirmationDialog(question, isPresented: $asking, titleVisibility: .visible) { Button(yes, role: .destructive, action: action) } message: { Text(words) }
+    }
+}
+
 /// The one button that finishes a screen.
 struct MainButton: View {
     @Environment(\.isEnabled) private var enabled

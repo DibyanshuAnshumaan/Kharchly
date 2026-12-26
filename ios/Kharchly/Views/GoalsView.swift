@@ -69,7 +69,6 @@ struct GoalForm: View {
     @State private var already = ""
     @State private var icon = "star"
     @State private var color = "blue"
-    @State private var deleting = false
     var body: some View {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
         NavigationStack {
@@ -81,7 +80,7 @@ struct GoalForm: View {
                         if goal == nil { AmountField(title: "Already saved", raw: $already) }
                     }
                     LookPicker(icon: $icon, color: $color)
-                    if goal != nil { Section { Button("Delete Goal", role: .destructive) { deleting = true } } }
+                    if let goal { Section { AskButton(title: "Delete Goal", question: "Delete \(goal.name)?", words: "Its progress and activity go with it.", yes: "Delete") { dismiss(); store.delete(goal) } } }
                 }
                 .listRowBackground(Look.card)
             }
@@ -91,7 +90,6 @@ struct GoalForm: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() }.tint(.primary) }
                 ToolbarItem(placement: .confirmationAction) { Button("Save", systemImage: "checkmark") { save(clean) }.disabled(clean.isEmpty || Money.paise(target) <= 0) }
             }
-            .confirmationDialog("Delete \(goal?.name ?? "this goal")?", isPresented: $deleting, titleVisibility: .visible) { Button("Delete", role: .destructive) { if let goal { dismiss(); store.delete(goal) } } } message: { Text("Its progress and activity go with it.") }
         }
         .onAppear { if !ready { ready = true; if let goal { name = goal.name; target = Money.raw(goal.target); icon = goal.icon; color = goal.color } } }
     }
@@ -182,7 +180,6 @@ struct CategoryForm: View {
     @State private var color = "blue"
     @State private var limit: Paise?
     @State private var limiting = false
-    @State private var removing = false
     var body: some View {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines), month = Dates.month(store.today), active = store.data.activeCategories
         let taken = active.contains { $0.id != category?.id && $0.name.lowercased() == clean.lowercased() }
@@ -192,7 +189,7 @@ struct CategoryForm: View {
                     Section { TextField("Name", text: $name, prompt: Text("Name, such as Recharge")).accessibilityLabel("Name").onChange(of: name) { if name.count > 24 { name = String(name.prefix(24)) } } } footer: { if taken { Text("You already have a category called \(clean).").foregroundStyle(Look.danger) } }
                     Section { Button { limiting = true } label: { LabeledContent("Monthly limit", value: limit.map(Money.inr) ?? "None") }.foregroundStyle(.primary) } footer: { Text("Kharchly tells you when 80% is used, and when you go over.") }
                     LookPicker(icon: $icon, color: $color)
-                    if category != nil && active.count > 1 { Section { Button("Remove Category", role: .destructive) { removing = true } } }
+                    if let category, active.count > 1 { Section { AskButton(title: "Remove Category", question: "Remove \(category.name)?", words: "Expenses already in it keep their category. You won't see it when adding new ones.", yes: "Remove") { dismiss(); store.remove(category) } } }
                 }
                 .listRowBackground(Look.card)
             }
@@ -203,7 +200,6 @@ struct CategoryForm: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Save", systemImage: "checkmark") { save(clean, month) }.disabled(clean.isEmpty || taken) }
             }
             .sheet(isPresented: $limiting) { AmountSheet(title: "Monthly Limit", hint: "Applies from \(Dates.monthName(month)) and repeats every month until you change it.", start: limit ?? 0, allowZero: limit != nil) { $0 > 0 ? "Set \(Money.inr($0))" : limit != nil ? "Remove Limit" : "Enter an amount" } save: { limit = $0 > 0 ? $0 : nil } }
-            .confirmationDialog("Remove \(category?.name ?? "this category")?", isPresented: $removing, titleVisibility: .visible) { Button("Remove", role: .destructive) { if let category { dismiss(); store.remove(category) } } } message: { Text("Expenses already in it keep their category. You won't see it when adding new ones.") }
         }
         .onAppear {
             guard !ready else { return }
