@@ -205,10 +205,11 @@ final class FlowTests: XCTestCase {
     }
     /// The real thing: the iPhone's question, a notification with the app closed, and what a tap on it opens.
     func testAReminderArrives() throws {
-        open(["-screen", "bills", "-soon", "8"])
+        open(["-screen", "bills", "-soon", "14"])
         let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         try scrolled(to: app.buttons["Turn On"], "the offer"); try tapped(app.buttons["Turn On"], "Turn On")
-        if phone.buttons["Allow"].waitForExistence(timeout: 8) { phone.buttons["Allow"].tap() }
+        // Asked only the first time on each iPhone.
+        if phone.buttons["Allow"].waitForExistence(timeout: 5) { phone.buttons["Allow"].tap() }
         XCTAssertTrue(app.buttons["Turn On"].waitForNonExistence(timeout: 5), "the offer goes")
         tab("Money").tap(); XCUIDevice.shared.press(.home)
         let banner = phone.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'NotificationShortLookView' OR (label CONTAINS 'due' AND label CONTAINS[c] 'Kharchly,')")).firstMatch
