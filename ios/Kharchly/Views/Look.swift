@@ -12,6 +12,8 @@ enum Look {
     static let danger = Color(light: 0xC2321A, dark: 0xF87171)
     static let warn = Color(light: 0xB45309, dark: 0xFBBF24)
     static let good = Color(light: 0x047857, dark: 0x34D399)
+    /// A plain colour, because the system's own fill comes out darker inside a menu's label on iOS 27.
+    static let fill = Color(uiColor: .tertiarySystemFill)
     static let page = Color(light: 0xF8F9FA, dark: 0x0B0D11)
     static let card = Color(light: 0xFFFFFF, dark: 0x14171E)
 
@@ -60,7 +62,7 @@ struct SymbolBadge: View {
 }
 
 struct Pill: ViewModifier {
-    func body(content: Content) -> some View { content.font(.subheadline).lineLimit(1).padding(.horizontal, 14).frame(minHeight: 36).background(.fill.tertiary, in: .capsule).frame(minHeight: 44).contentShape(.rect) }
+    func body(content: Content) -> some View { content.font(.subheadline).lineLimit(1).padding(.horizontal, 14).frame(minHeight: 36).background(Look.fill, in: .capsule).frame(minHeight: 44).contentShape(.rect) }
 }
 /// The day and time, with a calendar that opens over the page.
 struct WhenPill: View {
