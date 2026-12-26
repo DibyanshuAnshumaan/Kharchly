@@ -80,7 +80,7 @@ struct Pill: ViewModifier {
 /// The calendar itself. It closes once a day is tapped. The time can be changed first, and then Done closes it.
 private struct CalendarPop: View {
     @Binding var date: Date
-    var title: String, hasTime: Bool, last: Date?
+    var title: String, hasTime: Bool, last: Date? = nil
     var close: () -> Void
     var body: some View {
         VStack(spacing: 0) {
