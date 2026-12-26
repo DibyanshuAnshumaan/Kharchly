@@ -93,7 +93,7 @@ struct UsualFace: View {
             HStack(spacing: 6) {
                 Text("Add again").font(.footnote.weight(.semibold)).foregroundStyle(Look.second)
                 Spacer(minLength: 0)
-                Link(destination: URL(string: "kharchly://add")!) { Image(systemName: "plus").font(.footnote.weight(.bold)).foregroundStyle(Look.onAccent).frame(width: 28, height: 28).background(Look.accent, in: .circle) }.accessibilityLabel("Add expense")
+                SwiftUI.Link(destination: URL(string: "kharchly://add")!) { Image(systemName: "plus").font(.footnote.weight(.bold)).foregroundStyle(Look.onAccent).frame(width: 28, height: 28).background(Look.accent, in: .circle) }.accessibilityLabel("Add expense")
             }
             let some = Array(list.prefix(wide ? 4 : 2))
             if some.isEmpty { Text("Expenses you add often show up here, ready to add with one tap.").font(.footnote).foregroundStyle(Look.second); Spacer(minLength: 0) } else {

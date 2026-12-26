@@ -21,7 +21,7 @@ struct FriendRow: View {
     }
     /// Everyone who isn't hidden, the biggest amounts first.
     @MainActor static func all(_ store: Store) -> [(person: Person, net: Paise)] {
-        let tabs = Friends.tabs(store.data.entries, store.data.flows)
+        let tabs = store.index.tabs
         return store.data.people.filter { !$0.archived }.map { (person: $0, net: tabs[$0.id]?.net ?? 0) }
             .stableSorted { a, b in abs(a.net) != abs(b.net) ? abs(a.net) > abs(b.net) : a.person.createdAt < b.person.createdAt }
     }
@@ -40,7 +40,7 @@ struct FriendView: View {
         if let person = store.data.people.first(where: { $0.id == id && !$0.archived }) { page(person) } else { Look.page.ignoresSafeArea().onAppear { router.places.removeAll { $0 == "friend:\(id)" } } }
     }
     private func page(_ person: Person) -> some View {
-        let tab = Friends.tabs(store.data.entries, store.data.flows)[id] ?? Friends.Tab(), net = tab.net, name = person.name
+        let tab = store.index.tabs[id] ?? Friends.Tab(), net = tab.net, name = person.name
         let bank = store.data.activeAccounts.first { !$0.isCard }?.id ?? Balance.cash
         return List {
             PlainSection {

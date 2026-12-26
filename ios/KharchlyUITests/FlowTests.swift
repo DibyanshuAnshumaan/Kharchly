@@ -174,6 +174,47 @@ final class FlowTests: XCTestCase {
         app.textFields["Name"].tap(); app.textFields["Name"].typeText("Food"); XCTAssertFalse(top("New Category", "Save").isEnabled, "the name is taken"); app.textFields["Name"].typeText(" court")
         button("Monthly limit").tap(); keys(["2", "0", "0"]); try tapped(app.buttons["Set ₹200"], "Set"); write("category form"); top("New Category", "Save").tap(); try says("₹0 of ₹200")
     }
+    private static let receipt = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "tools/receipt.jpg").path
+    /// A receipt fills in a new expense, stays with it, and goes when it's taken off.
+    func testReceipts() throws {
+        open(["-screen", "add", "-scan", Self.receipt])
+        try shown(app.navigationBars["New Expense"], "Quick Add"); try says("Read from the picture. Check it before saving."); write("read")
+        XCTAssertEqual(app.textFields["Note"].value as? String, "Corner Kitchen"); XCTAssertTrue((app.buttons["Date and time"].value as? String ?? "").contains("24"), "the day on the receipt")
+        app.scrollViews.buttons["Food"].tap(); try tapped(app.buttons["Save ₹451"], "Save"); try says("Added ₹451")
+        // History shows it has one, and can show only those
+        tab("History").tap(); try tapped(button("Receipts"), "the filter"); try says("Corner Kitchen"); write("history receipts")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Corner Kitchen'")).firstMatch.tap(); try shown(app.navigationBars["Edit Expense"], "the expense")
+        // The first one looks at it, the second takes it off.
+        try tapped(app.buttons["Receipt 1"], "the picture"); try shown(app.buttons["Look at It"], "its menu"); app.buttons["Look at It"].tap(); sleep(2); write("looking")
+        let done = app.buttons["Done"].firstMatch; try shown(done, "Done"); done.tap(); try shown(app.navigationBars["Edit Expense"], "back at the expense")
+        app.buttons["Receipt 1"].tap(); app.buttons["Remove"].tap(); XCTAssertTrue(app.buttons["Receipt 1"].waitForNonExistence(timeout: 5)); try tapped(app.buttons["Save ₹451"], "Save"); XCTAssertTrue(app.navigationBars["Edit Expense"].waitForNonExistence(timeout: 5))
+        try says("Nothing with a receipt this month.")
+        // The iPhone's own photo picker. It comes from outside the app, and the app needs no permission for it.
+        tab("Add expense").tap(); try shown(app.navigationBars["New Expense"], "Quick Add"); top("New Expense", "Add a receipt").tap(); try shown(app.buttons["Choose Photo or Screenshot"], "the menu"); write("picture menu"); app.buttons["Choose Photo or Screenshot"].tap()
+        let photo = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'")).firstMatch
+        if photo.waitForExistence(timeout: 15) { sleep(1); photo.tap(); let add = app.buttons["Add"].firstMatch; if add.waitForExistence(timeout: 5) { add.tap() }; try shown(app.buttons["Receipt 1"], "the chosen photo"); write("photo chosen") } else { write("photo picker"); XCTFail("no photos to choose from") }
+    }
+    func testPersonalise() throws {
+        open(["-screen", "personalise"])
+        try shown(app.navigationBars["Personalise"], "Personalise"); write("personalise")
+        try tapped(app.buttons["Teal"], "Teal"); XCTAssertTrue(app.buttons["Teal"].isSelected)
+        button("Text size").tap(); try shown(app.buttons["Larger"], "the sizes"); app.buttons["Larger"].tap(); try shown(app.navigationBars["Personalise"], "still here")
+        try scrolled(to: app.buttons["8:30 pm"], "the clock"); app.buttons["8:30 pm"].tap(); write("personalised")
+        for _ in 0..<3 { app.swipeDown() }; try scrolled(to: button("Home Screen"), "Home Screen"); button("Home Screen").tap(); try shown(app.navigationBars["Home Screen"], "its page")
+        app.buttons["Left"].tap(); try says("What's left of this month's budget."); for name in ["Balances", "Friends"] { let s = app.switches[name]; try scrolled(to: s, name); s.switches.firstMatch.tap(); XCTAssertEqual(s.value as? String, "1", name) }; write("home layout")
+        // Balances goes to the top.
+        let grips = app.images.matching(NSPredicate(format: "label CONTAINS 'eorder'")); print("SEEN grips: \(grips.count) \(app.buttons.matching(NSPredicate(format: "label CONTAINS 'eorder'")).count)")
+        app.navigationBars.buttons.firstMatch.tap(); sleep(1); app.navigationBars.buttons.firstMatch.tap(); try shown(app.buttons["Settings"], "Home"); try says("Left this month"); try scrolled(to: app.staticTexts["Balances"], "Balances"); write("home changed"); try scrolled(to: app.buttons["Edit Home"], "Edit Home"); app.buttons["Edit Home"].tap(); try shown(app.navigationBars["Home Screen"], "its page"); try scrolled(to: app.buttons["Back to Standard"], "Back to Standard"); app.buttons["Back to Standard"].tap(); XCTAssertTrue(app.buttons["Back to Standard"].waitForNonExistence(timeout: 5))
+    }
+    func testExcelAndLinkingABill() throws {
+        open(["-screen", "settings"])
+        try scrolled(to: button("Export to Excel"), "Export to Excel"); button("Export to Excel").tap(); try shown(app.navigationBars["Export to Excel"], "its page"); try says("December 2026"); write("excel")
+        app.buttons["Earlier"].tap(); try says("November 2026"); app.buttons["Whole year"].tap(); try says("expenses"); try tapped(app.buttons["Export"], "Export")
+        let share = app.otherElements["ActivityListView"].firstMatch; if !share.waitForExistence(timeout: 12) { write("sharing"); XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Kharchly 2026'")).firstMatch.exists, "the share sheet") }; write("share sheet")
+        // An old expense is tied to a bill by hand.
+        open(["-screen", "history"]); let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Lunch'")).firstMatch; try scrolled(to: row, "an expense"); row.tap(); try shown(app.navigationBars["Edit Expense"], "the expense")
+        try tapped(app.buttons["Link a bill"], "Link a bill"); try shown(app.navigationBars["Recurring Payment"], "the bills"); write("link"); button("Wi-Fi").tap(); try shown(button("Wi-Fi, due"), "the chosen bill"); try tapped(button("Save ₹"), "Save"); try says("Wi-Fi is marked paid")
+    }
     func testInsights() throws {
         open()
         try scrolled(to: app.buttons["Insights"], "Insights"); app.buttons["Insights"].tap(); try shown(app.navigationBars["Insights"], "Insights"); try says("Spent in December"); write("insights")
@@ -240,8 +281,8 @@ final class FlowTests: XCTestCase {
     func testLookAtEveryScreen() throws {
         for (text, look) in [(nil, "dark"), ("UICTContentSizeCategoryXXXL", "light")] as [(String?, String)] {
             XCUIDevice.shared.appearance = look == "dark" ? .dark : .light
-            for screen in ["home", "history", "bills", "money", "card", "settings", "add", "insights", "place", "cloud"] {
-                open(["-screen", screen, "-place", "friend:p3"], text: text)
+            for screen in ["home", "history", "bills", "money", "card", "settings", "add", "insights", "place", "cloud", "personalise", "layout", "receipts", "widgets"] {
+                open(["-screen", screen, "-place", "friend:p3", "-receipts", Self.receipt], text: text)
                 XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10)); _ = app.staticTexts.firstMatch.waitForExistence(timeout: 8); sleep(1)
                 let at = "\(screen) \(look) \(text == nil ? "standard" : "large")"
                 write(at)

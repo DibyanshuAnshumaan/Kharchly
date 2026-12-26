@@ -1,3 +1,4 @@
+import SwiftUI
 import UserNotifications
 import XCTest
 @testable import Kharchly
@@ -133,6 +134,34 @@ final class StoreTests: XCTestCase {
         took("300 times written out") { for e in many.prefix(300) { _ = Clock.text(e.time!) } }
         took("3000 dates read") { for e in many { _ = Dates.parts(e.date) } }
         took("a month for Insights") { _ = Insights.changes(many, "2026-12", today: "2026-12-25"); _ = Insights.monthly(many, last: "2026-12") }
+    }
+    /// Five years of use: how long opening, saving and drawing take. Read in the Release build, which is what the iPhone gets.
+    func testSpeedWithFiveYearsOfUse() async throws {
+        let demo = try Backup.read(Data(contentsOf: URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "tools/demo.json"))), s = make()
+        var big = demo; let notes = demo.entries.map(\.note), cats = demo.categories.map(\.id)
+        big.entries += (0..<5000).map { i in Entry(id: "e\(i)", amount: 1000 + i * 37 % 90000, categoryId: cats[i % cats.count], note: notes[i % notes.count], mode: i % 9 == 0 ? .credit : .upi, accountId: i % 9 == 0 ? "c1" : nil, date: Dates.add("2026-12-24", days: -(i * 365 / 1000)), createdAt: i, time: "\(10 + i % 13):\(10 + i % 50)", shares: i % 40 == 0 ? [Share(personId: demo.people[0].id, amount: 300)] : []) }
+        s.restore(big); await s.settle()
+        func took(_ what: String, _ times: Int = 5, _ work: () -> Void) { var best = Double.infinity, first = 0.0; for n in 0..<times { let t = CFAbsoluteTimeGetCurrent(); work(); let ms = (CFAbsoluteTimeGetCurrent() - t) * 1000; best = min(best, ms); if n == 0 { first = ms } }; print("SEEN speed: \(what) first \((first * 100).rounded() / 100) ms, then \((best * 100).rounded() / 100) ms") }
+        let file = file!; print("SEEN speed: \(s.data.entries.count) expenses, \(Receipts.size([file]) / 1024) KB")
+        took("opening the app's file") { let x = Store(file: file, day: "2026-12-25"); x.open() }
+        var n = 0; took("adding an expense") { n += 1; s.save(self.expense(100 + n, "new"), replacing: nil) }
+        took("changing a setting") { s.commit { $0.settings.holdBills.toggle() } }
+        took("everything for the widgets", 3) { _ = Glance.make(s.data, today: s.today) }
+        took("the file written out", 3) { _ = try? JSONEncoder().encode(s.data) }
+        took("reminders") { _ = Reminder.plan(s.data, today: s.today, now: "10:00") }
+        took("a year in Excel", 2) { _ = Excel.workbook(s.data, "2026", made: DateComponents()) }
+        took("the first search") { s.commit { $0.settings.holdBills.toggle() }; _ = s.index.search("chai") }
+        took("the next letter") { _ = s.index.search("chai m") }
+        await s.settle()
+        // Whole screens, laid out and drawn in a window.
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first), router = Router(), gate = Gate(s), keeper = CloudKeeper(s)
+        func draw(_ what: String, _ view: some View) {
+            took(what, 4) { s.commit { $0.settings.holdBills.toggle() }
+                let w = UIWindow(windowScene: scene); w.frame = CGRect(x: 0, y: 0, width: 402, height: 874); w.rootViewController = UIHostingController(rootView: view.environment(s).environment(router).environment(gate).environment(keeper)); w.isHidden = false
+                w.layoutIfNeeded(); CATransaction.flush(); RunLoop.main.run(until: Date()); w.layoutIfNeeded(); CATransaction.flush(); w.isHidden = true
+            }
+        }
+        draw("Home", HomeView()); draw("History", HistoryView()); draw("Bills", BillsView()); draw("Money", MoneyView()); draw("Insights", InsightsView()); draw("Quick Add", ExpenseView()); draw("Settings", SettingsView())
     }
     func testTheNextExpenseStartsLikeTheLast() {
         let s = make(); var e = expense(100, "a"); e.mode = .card; e.accountId = "b1"

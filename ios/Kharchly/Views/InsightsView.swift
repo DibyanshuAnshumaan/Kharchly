@@ -1,4 +1,3 @@
-import Charts
 import SwiftUI
 
 struct InsightsView: View {
@@ -34,10 +33,8 @@ struct InsightsView: View {
 
     private func ring(_ entries: [Entry], _ pair: [Entry], _ spent: Paise, _ title: String, _ month: MonthKey) -> some View {
         VStack(spacing: 12) {
-            Chart(Insights.slices(entries)) { s in
-                SectorMark(angle: .value("Spent", s.amount), innerRadius: .ratio(0.74), angularInset: 1.5).cornerRadius(5).foregroundStyle(s.categoryId.map { Look.color(store.data.category($0).color) } ?? Look.second.opacity(0.5))
-            }
-            .chartLegend(.hidden).frame(height: 230)
+            Ring(parts: Insights.slices(entries).map { s in (s.categoryId.map { Look.color((store.index.categories[$0] ?? .unknown).color) } ?? Look.second.opacity(0.5), s.amount) })
+            .frame(height: 230)
             .overlay { VStack(spacing: 2) { Text("Spent in \(title)").font(.subheadline).foregroundStyle(Look.second); Text(Money.inr(spent)).font(.title.weight(.semibold)).minimumScaleFactor(0.5).lineLimit(1) }.padding(.horizontal, 60) }
             .accessibilityElement(children: .ignore).accessibilityLabel("Spent in \(title)").accessibilityValue(Money.inr(spent))
             if let a = Budget.compare(pair, month, today: store.today) {
@@ -110,21 +107,5 @@ private struct MonthBars: View {
             }
         }
         .frame(height: 170, alignment: .bottom)
-    }
-}
-
-/// Spending on each day. Drag along it to read one.
-private struct DayBars: View {
-    var days: [Paise], month: MonthKey, through: Int
-    @State private var day: Int?
-    var body: some View {
-        let at = day.map { max(1, min(through, $0)) }
-        VStack(alignment: .leading, spacing: 8) {
-            Text(at.map { "\($0) \(Dates.monthName(month).prefix(3)): \(Money.inr(days[$0 - 1]))" } ?? "\(Money.inr(days.prefix(through).reduce(0, +) / max(1, through) / 100 * 100)) a day on average").font(.subheadline).foregroundStyle(at == nil ? AnyShapeStyle(Look.second) : AnyShapeStyle(.primary))
-            Chart(days.indices, id: \.self) { i in BarMark(x: .value("Day", i + 1), y: .value("Spent", days[i]), width: .fixed(6.5)).cornerRadius(3).foregroundStyle(at == nil || at == i + 1 ? Look.accent : Look.accent.opacity(0.28)) }
-                .chartXScale(domain: 0...(days.count + 1)).chartYAxis(.hidden).chartXSelection(value: $day)
-                .chartXAxis { AxisMarks(values: [1, 8, 15, 22, 29]) { AxisValueLabel() } }
-                .frame(height: 120).accessibilityLabel("Spending on each day")
-        }
     }
 }

@@ -1,4 +1,3 @@
-import Charts
 import SwiftUI
 
 struct HomeView: View {
@@ -236,46 +235,6 @@ struct Card<Content: View>: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack { Text(title).font(.headline).accessibilityAddTraits(.isHeader); Spacer(); if let action { TextButton(title: action.0, action: action.1) } }.frame(minHeight: 44)
             VStack(alignment: .leading, spacing: 0) { content }.padding(.horizontal, 16).background(Look.card, in: .rect(cornerRadius: 26))
-        }
-    }
-}
-
-/// This month's spending as it adds up, beside the month before. Drag along it to read a day.
-struct SpendChart: View {
-    var entries: [Entry], month: MonthKey, today: ISODate
-    /// Opens Insights.
-    var more: () -> Void
-    @State private var day: Int?
-    var body: some View {
-        let through = month == Dates.month(today) ? Dates.parts(today).d : Dates.length(month), previous = Dates.shift(month, -1)
-        let now = Array(Budget.running(entries, month).prefix(through)), old = Budget.running(entries, previous), against = Budget.compare(entries, month, today: today)
-        let at = day.map { max(1, min(through, $0)) }
-        VStack(alignment: .leading, spacing: 10) {
-            HStack { Text("Spending").font(.headline).accessibilityAddTraits(.isHeader); Spacer(); TextButton(title: "Insights", action: more) }.padding(.bottom, -14)
-            ViewThatFits(in: .horizontal) { HStack { head(at, now, old, against, previous) }; VStack(alignment: .leading) { head(at, now, old, against, previous) } }.font(.subheadline)
-            Chart {
-                if against != nil { ForEach(old.indices, id: \.self) { i in LineMark(x: .value("Day", i + 1), y: .value("Spent", old[i]), series: .value("Month", "before")).foregroundStyle(Look.second).lineStyle(StrokeStyle(lineWidth: 1.2, dash: [2, 4])) } }
-                ForEach(now.indices, id: \.self) { i in
-                    AreaMark(x: .value("Day", i + 1), y: .value("Spent", now[i])).foregroundStyle(LinearGradient(colors: [Look.accent.opacity(0.28), Look.accent.opacity(0.02)], startPoint: .top, endPoint: .bottom))
-                    LineMark(x: .value("Day", i + 1), y: .value("Spent", now[i]), series: .value("Month", "now")).foregroundStyle(Look.accent).lineStyle(StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
-                }
-                PointMark(x: .value("Day", at ?? through), y: .value("Spent", now[(at ?? through) - 1])).foregroundStyle(Look.accent).symbolSize(70)
-            }
-            .chartXScale(domain: 1...max(31, through)).chartYAxis(.hidden)
-            .chartXAxis { AxisMarks(values: [1, Dates.length(month)]) { v in AxisValueLabel(anchor: v.index == 0 ? .topLeading : .topTrailing) { if let d = v.as(Int.self) { Text(d == 1 ? "1 \(Dates.monthName(month).prefix(3))" : "\(d)") } } } }
-            .chartXSelection(value: $day)
-            .frame(height: 130)
-            .accessibilityElement(children: .ignore).accessibilityLabel("Spending so far").accessibilityValue("\(Money.inr(now.last ?? 0)) by day \(through)")
-        }
-    }
-    @ViewBuilder private func head(_ at: Int?, _ now: [Paise], _ old: [Paise], _ against: Budget.Comparison?, _ previous: MonthKey) -> some View {
-        let name = Dates.monthName(previous)
-        if let at {
-            Text("\(at) \(Dates.monthName(month).prefix(3))").fontWeight(.semibold)
-            Spacer(minLength: 0)
-            HStack(spacing: 4) { Text(Money.inr(now[at - 1])).fontWeight(.semibold); if against != nil { Text("· \(name.prefix(3)) \(Money.inr(old[min(at, old.count) - 1]))").foregroundStyle(Look.second) } }
-        } else {
-            if let a = against { Text(a.now == a.before ? "Same as \(name)" : "\(Money.inr(abs(a.now - a.before))) \(a.now > a.before ? "more" : "less") than \(name)").foregroundStyle(Look.second) }
         }
     }
 }

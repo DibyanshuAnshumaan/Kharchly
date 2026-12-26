@@ -6,7 +6,7 @@ struct MoneyView: View {
     var body: some View {
         @Bindable var router = router
         let d = store.data, banks = d.activeAccounts.filter { !$0.isCard }, cards = d.activeAccounts.filter(\.isCard)
-        let held = (banks.map(\.id) + [Balance.cash]).compactMap { Balance.of($0, d) }, owed = cards.reduce(0) { $0 - (Balance.of($1.id, d) ?? 0) }
+        let held = (banks.map(\.id) + [Balance.cash]).compactMap { store.index.balance($0) }, owed = cards.reduce(0) { $0 - (store.index.balance($1.id) ?? 0) }
         NavigationStack(path: $router.places) {
             List {
                 PlainSection {
@@ -55,7 +55,7 @@ struct MoneyView: View {
         }
     }
     private func place(_ id: String, _ name: String, _ detail: String, _ symbol: String) -> some View {
-        let balance = Balance.of(id, store.data)
+        let balance = store.index.balance(id)
         return NavigationLink(value: id) {
             HStack(spacing: 12) {
                 SymbolBadge(symbol: symbol, tint: id == Balance.cash ? Look.color("aqua") : Look.color("violet"))
@@ -84,7 +84,7 @@ private struct CardRow: View {
     @Environment(Store.self) private var store
     var account: Account
     var body: some View {
-        let s = Cards.status(account, store.data, today: store.today)
+        let s = store.index.card(account, today: store.today)
         HStack(spacing: 12) {
             MiniCard(look: .of(account, store))
             VStack(alignment: .leading, spacing: 5) {
@@ -116,7 +116,7 @@ struct PlaceView: View {
         if place == Balance.cash || account?.archived == false { page(account, name) } else { Look.page.ignoresSafeArea().onAppear { router.places.removeAll { $0 == place } } }
     }
     private func page(_ account: Account?, _ name: String) -> some View {
-        let d = store.data, card = account?.isCard == true, balance = Balance.of(place, d), activity = Balance.activity(place, d)
+        let d = store.data, card = account?.isCard == true, balance = store.index.balance(place), activity = store.index.activity(place)
         let bank = d.activeAccounts.first { !$0.isCard && $0.id != place }?.id ?? Balance.cash
         return List {
             PlainSection {
@@ -217,7 +217,7 @@ private struct CardFace: View {
     @Environment(Store.self) private var store
     var account: Account
     var body: some View {
-        let s = Cards.status(account, store.data, today: store.today)
+        let s = store.index.card(account, today: store.today)
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) { Text(account.name).fontWeight(.medium).lineLimit(1); Spacer(minLength: 8); if let b = s.bill { Text(CardRow.due(b)).font(.subheadline).foregroundStyle(.white.opacity(0.8)) } }
             Spacer(minLength: 24)
@@ -239,7 +239,7 @@ private struct CardDetails: View {
     @Environment(Router.self) private var router
     var account: Account
     var body: some View {
-        let s = Cards.status(account, store.data, today: store.today), today = store.today
+        let s = store.index.card(account, today: store.today), today = store.today
         let loose = store.data.entries.filter { $0.mode == .credit && $0.accountId == nil && $0.paidBy == nil }
         if !loose.isEmpty {
             // With no card chosen they can't raise what is owed on one.

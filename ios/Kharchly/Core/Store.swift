@@ -87,6 +87,8 @@ final class Store {
         changes += 1
         let number = changes
         saving = Task {
+            // A newer change holds this one too, so only the last of a quick run is written.
+            if number < changes { return }
             do { try await writer.write(next, number: number) } catch { failure = "Your last change isn't saved yet. Check that this iPhone has free storage, then change anything to try again." }
         }
         tell()
