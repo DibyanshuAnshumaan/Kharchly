@@ -13,7 +13,8 @@ final class FlowTests: XCTestCase {
         app.launchArguments = ["-load", demo, "-day", "2026-12-25"] + extra + (text.map { ["-UIPreferredContentSizeCategoryName", $0] } ?? [])
         app.launch()
     }
-    private func tab(_ name: String) -> XCUIElement { app.tabBars.buttons[name] }
+    /// After scrolling the bar shrinks, and from iOS 27 the + is then listed on its own.
+    private func tab(_ name: String) -> XCUIElement { let inBar = app.tabBars.buttons[name].firstMatch; return inBar.exists || name != "Add expense" ? inBar : app.buttons[name].firstMatch }
     private func button(_ start: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch }
     /// A button at the top of a page. From iOS 27 these aren't listed under its bar any more.
     private func top(_ page: String, _ name: String) -> XCUIElement { let inBar = app.navigationBars[page].buttons[name].firstMatch; return inBar.exists ? inBar : app.buttons[name].firstMatch }
@@ -66,7 +67,7 @@ final class FlowTests: XCTestCase {
         app.navigationBars["New Expense"].tap() // closes the menu
         try shown(app.buttons["Paid with Credit, Travel Card"], "the chosen card")
         // the date
-        app.buttons["Date and time"].tap(); try shown(app.datePickers.firstMatch, "the calendar"); app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        app.buttons["Date and time"].tap(); try shown(app.datePickers.firstMatch, "the calendar"); app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72)).tap()
         XCTAssertTrue(app.datePickers.firstMatch.waitForNonExistence(timeout: 5), "the calendar closes")
         let note = app.textFields["Note"]; try shown(note, "Note"); XCTAssertTrue(note.isHittable)
         // The space round the text counts too.
