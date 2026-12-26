@@ -17,8 +17,8 @@ struct RootView: View {
                         Tab("History", systemImage: "clock", value: Router.Page.history) { HistoryView() }
                         Tab("Bills", systemImage: "calendar", value: Router.Page.bills) { BillsView() }
                         Tab("Money", systemImage: "wallet.bifold", value: Router.Page.money) { MoneyView() }
-                        // iOS keeps a tab with this role apart from the others, as its own round button: just the place for +.
-                        Tab("Add expense", systemImage: "plus", value: Router.Page.add, role: .search) { Look.page.ignoresSafeArea() }
+                        // Apart from the others, as its own round button.
+                        Tab("Add expense", systemImage: "plus", value: Router.Page.add, role: .apart) { Look.page.ignoresSafeArea() }
                     }
                     .tabBarMinimizeBehavior(.onScrollDown)
                     .onChange(of: router.tab) { old, new in if new == .add { router.tab = old == .add ? .home : old; router.show(.expense(nil)) } }
@@ -96,5 +96,15 @@ struct BrokenView: View {
             Button("Start Again") { asking = true }
         }
         .confirmationDialog("Start with an empty app?", isPresented: $asking, titleVisibility: .visible) { Button("Start Again", role: .destructive) { store.startAgain() } } message: { Text("The old file stays on this iPhone, under another name.") }
+    }
+}
+
+private extension TabRole {
+    /// The tab that stands apart. Up to iOS 26 that is the search one, and from iOS 27 there is a role for it.
+    static var apart: TabRole {
+        #if compiler(>=6.4)
+        if #available(iOS 27, *) { return .prominent }
+        #endif
+        return .search
     }
 }

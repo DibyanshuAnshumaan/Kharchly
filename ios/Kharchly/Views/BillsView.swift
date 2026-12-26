@@ -68,7 +68,7 @@ struct BillsView: View {
 
     private func list(_ month: MonthKey, _ items: [BillItem]) -> some View {
         List {
-            Section { MonthGrid(month: month, today: store.today, items: items, day: $day).listRowBackground(Color.clear).listRowInsets(EdgeInsets()).listRowSeparator(.hidden) }
+            PlainSection { MonthGrid(month: month, today: store.today, items: items, day: $day) }
             let choice = store.data.settings.reminders, offering = !choice.on && !choice.asked
             if let day {
                 Section { ForEach(items.filter { $0.date == day }) { row($0) } } header: { HStack { Text(Dates.day(day, today: store.today)).foregroundStyle(Look.second); Spacer(); TextButton(title: "Show All") { self.day = nil }.font(.subheadline) } }

@@ -9,7 +9,7 @@ struct MoneyView: View {
         let held = (banks.map(\.id) + [Balance.cash]).compactMap { Balance.of($0, d) }, owed = cards.reduce(0) { $0 - (Balance.of($1.id, d) ?? 0) }
         NavigationStack(path: $router.places) {
             List {
-                Section {
+                PlainSection {
                     VStack(alignment: .leading, spacing: 6) {
                         if held.isEmpty {
                             Text("See what's in each account").font(.title3.bold())
@@ -27,7 +27,6 @@ struct MoneyView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .plainRow()
                 Section {
                     ForEach(banks) { a in place(a.id, a.name, a.kind?.label ?? "Account", "building.columns") }
                     place(Balance.cash, "Cash", "In your wallet", "banknote")
@@ -59,10 +58,6 @@ struct MoneyView: View {
     }
 }
 
-extension View {
-    /// Sits on the page itself, without a card behind it.
-    func plainRow() -> some View { listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0)).listRowSeparator(.hidden) }
-}
 
 private struct WideButton: View {
     var title: String, symbol: String
@@ -114,7 +109,7 @@ struct PlaceView: View {
         let d = store.data, card = account?.isCard == true, balance = Balance.of(place, d), activity = Balance.activity(place, d)
         let bank = d.activeAccounts.first { !$0.isCard && $0.id != place }?.id ?? Balance.cash
         return List {
-            Section {
+            PlainSection {
                 VStack(alignment: .leading, spacing: 6) {
                     if card, let account { CardFace(account: account) }
                     if let balance {
@@ -141,7 +136,6 @@ struct PlaceView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .plainRow()
             if card, let account { CardDetails(account: account) }
             ForEach(days(activity), id: \.date) { day in
                 Section { ForEach(day.items) { row($0, card: card, last: $0.id == activity.last?.id) } } header: { Text(Dates.day(day.date, today: store.today)).foregroundStyle(Look.second) }

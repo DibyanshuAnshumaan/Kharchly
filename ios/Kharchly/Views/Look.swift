@@ -155,6 +155,15 @@ struct EntryRow: View {
     }
 }
 
+/// Part of a list that sits on the page itself, without a card. A list cuts its rows to a rounded shape, which took
+/// the corner off headlines, so this is the section's header instead: nothing cuts that.
+struct PlainSection<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        Section {} header: { content.font(.body).fontWeight(.regular).foregroundStyle(.primary).textCase(nil).frame(maxWidth: .infinity, alignment: .leading).listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0)) }
+    }
+}
+
 /// Words that act as a button, with room round them for a finger.
 struct TextButton: View {
     var title: String
