@@ -1,12 +1,16 @@
 // The version shown in Settings.
-MARKETING_VERSION = 0.4.0
-CURRENT_PROJECT_VERSION = 7
+MARKETING_VERSION = 0.4.1
+CURRENT_PROJECT_VERSION = 8
 
 // Shown the first time Face ID is used.
 INFOPLIST_KEY_NSFaceIDUsageDescription = Opens Kharchly when App Lock is on.
 
 // Shown the first time a paper receipt is scanned.
 INFOPLIST_KEY_NSCameraUsageDescription = Scans paper receipts. The pictures stay on this iPhone.
+
+// What Xcode has no setting for: the app's own movements may use all of a 120 Hz screen.
+INFOPLIST_FILE = $(INFO_OF_$(TARGET_NAME))
+INFO_OF_Kharchly = Kharchly-Info.plist
 
 // Your own signing team, kept in a file that is never uploaded, so updates don't undo it.
 #include? "Team.xcconfig"

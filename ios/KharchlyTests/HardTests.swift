@@ -161,6 +161,7 @@ final class HardTests: XCTestCase {
         s.eraseAll(); await s.settle()
         XCTAssertEqual(left(), []); XCTAssertFalse(files.fileExists(atPath: sheet.path)); XCTAssertEqual(Shelf.taps(), []); XCTAssertNil(Shelf.justAdded(Date()))
     }
+    func testMovementsMayUseTheWholeScreenRate() { XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "CADisableMinimumFrameDurationOnPhone") as? Bool, true) }
     func testApplesPrivacyListIsInTheApp() throws {
         let list = try XCTUnwrap(Bundle.main.url(forResource: "PrivacyInfo", withExtension: "xcprivacy")), d = try XCTUnwrap(NSDictionary(contentsOf: list))
         XCTAssertEqual(d["NSPrivacyTracking"] as? Bool, false); XCTAssertEqual((d["NSPrivacyAccessedAPITypes"] as? [Any])?.count, 1)

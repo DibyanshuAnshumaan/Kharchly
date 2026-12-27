@@ -40,18 +40,18 @@ private struct Tabs: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var spoken
     @Environment(\.accessibilitySwitchControlEnabled) private var switched
     var body: some View {
-        @Bindable var router = router
-        TabView(selection: $router.tab) {
+        // The + isn't a place to go to, so its page is never opened. Going there and back would lay out two pages for nothing.
+        TabView(selection: Binding { router.tab } set: { if $0 == .add { router.show(.expense(nil)) } else { router.tab = $0 } }) {
             Tab("Home", systemImage: "house", value: Router.Page.home) { HomeView() }
             Tab("History", systemImage: "clock", value: Router.Page.history) { HistoryView() }
             Tab("Bills", systemImage: "calendar", value: Router.Page.bills) { BillsView() }
             Tab("Money", systemImage: "wallet.bifold", value: Router.Page.money) { MoneyView() }
             // Apart from the others, as its own round button.
-            Tab("Add expense", systemImage: "plus", value: Router.Page.add, role: .apart) { Look.page.ignoresSafeArea() }.accessibilityLabel("Add expense")
+            Tab("Add expense", systemImage: "plus", value: Router.Page.add, role: .apart) { Look.page.ignoresSafeArea().onAppear { router.tab = .add } }.accessibilityLabel("Add expense")
         }
         // On iOS 27 a shrunken bar hides the + from VoiceOver and Switch Control, so with those it stays whole. Changing its shape during a scroll also takes the most work.
         .tabBarMinimizeBehavior(spoken || switched || Tone.shared.light ? .never : .onScrollDown)
-        .onChange(of: router.tab) { old, new in if new == .add { router.tab = old == .add ? .home : old; router.show(.expense(nil)) } }
+        .onChange(of: router.tab) { old, new in if new == .add { router.tab = old == .add ? .home : old; if router.panel == nil { router.show(.expense(nil)) } } } // should the bar go there after all
     }
 }
 

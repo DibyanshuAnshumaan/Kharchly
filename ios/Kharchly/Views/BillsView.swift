@@ -57,9 +57,9 @@ struct BillsView: View {
                     ToolbarItemGroup(placement: .topBarTrailing) {
                         Button("Show \(Dates.monthLabel(Dates.shift(month, -1)))", systemImage: "chevron.left") { go(Dates.shift(month, -1)) }.tint(.primary)
                         Button("Show \(Dates.monthLabel(Dates.shift(month, 1)))", systemImage: "chevron.right") { go(Dates.shift(month, 1)) }.tint(.primary)
-                    }
+                    }.lighter()
                     ToolbarSpacer(.fixed, placement: .topBarTrailing)
-                    ToolbarItem(placement: .topBarTrailing) { Button("Add") { router.show(.billForm(nil)) }.tint(.primary).accessibilityLabel("Add bill") }
+                    ToolbarItem(placement: .topBarTrailing) { Button("Add") { router.show(.billForm(nil)) }.tint(.primary).accessibilityLabel("Add bill") }.lighter()
                 }
             }
         }

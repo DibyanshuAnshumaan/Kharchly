@@ -38,7 +38,7 @@ struct HistoryView: View {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button("Show \(Dates.monthLabel(Dates.shift(month, -1)))", systemImage: "chevron.left") { step(month, -1, now) }.tint(.primary).disabled(month <= first(now))
                     Button("Show \(Dates.monthLabel(Dates.shift(month, 1)))", systemImage: "chevron.right") { step(month, 1, now) }.tint(.primary).disabled(month >= now)
-                }
+                }.lighter()
             }
         }
     }

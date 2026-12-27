@@ -21,6 +21,7 @@ struct ExpenseView: View {
     @State private var picked: Date?
     @State private var opened = Date()
     @State private var ready = false
+    @State private var arrived = false
     @State private var question: Question?
     /// The bill this pays. For a new expense nothing is chosen yet, and one that looks like a bill is asked about when it's saved.
     @State private var ruleId: String?
@@ -69,14 +70,18 @@ struct ExpenseView: View {
             .background(Look.page)
             .navigationTitle(bill != nil ? "Log Payment" : entry == nil ? "New Expense" : "Edit Expense").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() }.tint(.primary) }
-                ToolbarItem(placement: .primaryAction) { PictureMenu(full: pictures.count >= Receipts.most, source: $source).tint(.primary).disabled(reading) }
-                if let entry { ToolbarItem(placement: .destructiveAction) { Button("Delete", systemImage: "trash", role: .destructive) { dismiss(); store.delete(entry) } } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() }.tint(.primary) }.lighter()
+                ToolbarItem(placement: .primaryAction) { PictureMenu(full: pictures.count >= Receipts.most, source: $source).tint(.primary).disabled(reading) }.lighter()
+                if let entry { ToolbarItem(placement: .destructiveAction) { Button("Delete", systemImage: "trash", role: .destructive) { dismiss(); store.delete(entry) } }.lighter() }
             }
         }
         .onAppear(perform: fill)
-        .modifier(PictureTaker(source: $source, busy: $reading, room: Receipts.most - pictures.count, add: take))
-        .task { if scanning, !asked { asked = true; try? await Task.sleep(for: .milliseconds(450)); source = .photos } } // once this sheet has arrived
+        // Photos, the camera and Files are only loaded once this sheet has arrived, so that it opens sooner.
+        .background { if arrived { Color.clear.modifier(PictureTaker(source: $source, busy: $reading, room: Receipts.most - pictures.count, add: take)) } }
+        .task {
+            try? await Task.sleep(for: .milliseconds(450)); arrived = true
+            if scanning, !asked { asked = true; try? await Task.sleep(for: .milliseconds(50)); source = .photos }
+        }
         .fullScreenCover(isPresented: .init(get: { looking != nil }, set: { if !$0 { looking = nil } })) { PictureViewer(urls: pictures, at: looking ?? pictures.first) { drop($0) } }
         .sheet(isPresented: $linking) { LinkSheet(chosen: ruleId, date: Dates.today(when), except: entry?.id) { ruleId = $0 } }
         .sheet(isPresented: $splitting) { SplitSheet(amount: amount, split: $split, paidBy: $paidBy, added: $added) }

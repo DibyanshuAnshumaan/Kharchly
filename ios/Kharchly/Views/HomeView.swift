@@ -51,9 +51,9 @@ private struct HomePage: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("Show \(Dates.monthLabel(Dates.shift(month, -1)))", systemImage: "chevron.left") { picked = Dates.shift(month, -1) }.tint(.primary).disabled(month <= store.index.first ?? now)
                 Button("Show \(Dates.monthLabel(Dates.shift(month, 1)))", systemImage: "chevron.right") { picked = Dates.shift(month, 1) }.tint(.primary).disabled(current)
-            }
+            }.lighter()
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
-            ToolbarItem(placement: .topBarTrailing) { Button("Settings", systemImage: "gearshape") { router.page = .settings }.tint(.primary) }
+            ToolbarItem(placement: .topBarTrailing) { Button("Settings", systemImage: "gearshape") { router.page = .settings }.tint(.primary) }.lighter()
         }
         .sheet(isPresented: $explaining) { if let safe { MathSheet(safe: safe) } }
         .sheet(isPresented: $budgeting) { BudgetSheet() }

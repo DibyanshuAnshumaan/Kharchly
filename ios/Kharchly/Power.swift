@@ -23,6 +23,10 @@ private struct Edges: ViewModifier {
             .background { if light { Color.clear.toolbarBackground(Look.page, for: .navigationBar).toolbarBackgroundVisibility(.visible, for: .navigationBar) } }
     }
 }
+extension ToolbarContent {
+    /// Buttons at the top of a page. Their glass is drawn again for every frame of a scroll, so with light effects they go without.
+    func lighter() -> some ToolbarContent { sharedBackgroundVisibility(Tone.shared.light ? .hidden : .automatic) }
+}
 extension View {
     /// For everything that scrolls.
     func edges() -> some View { modifier(Edges()) }
