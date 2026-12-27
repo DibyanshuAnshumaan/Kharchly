@@ -129,7 +129,7 @@ final class Store {
     /// `pictures` are its receipts, where the person looked at them.
     func save(_ draft: Entry, replacing old: Entry?, bill: String? = nil, quick: Bool = false, friends: [Person] = [], pictures: [URL]? = nil) {
         let before = costs, month = Dates.month(today)
-        let plan = Bills.plan(draft, old: old, ruleId: bill, entries: data.entries, rules: data.recurring), entry = plan.entry
+        let plan = Bills.plan(draft, old: old, ruleId: bill, entries: data.entries, rules: data.recurring), entry = plan.entry, whole = data.entries
         commit { d in
             d.entries.removeAll { plan.drop.contains($0.id) }
             d.put(entry)
@@ -141,6 +141,7 @@ final class Store {
                 if entry.mode != .cash { d.settings.setLastAccount(entry.mode, entry.accountId) }
             }
         }
+        let replaced = whole.filter { plan.drop.contains($0.id) }
         if let pictures { receipts.set(pictures, for: entry.id) }
         for id in plan.drop { receipts.hand(from: id, to: entry.id) }
         let rule = entry.link.flatMap { l in l.ruleId == old?.link?.ruleId ? nil : plan.rules.first { $0.id == l.ruleId } }
@@ -157,7 +158,14 @@ final class Store {
         }
         guard !parts.isEmpty else { return }
         var done = Notice(text: parts.joined(separator: ". "))
-        if quick { done.undo = { [weak self] in self?.delete(entry, quietly: true) } } else if let rule, rule.amount != entry.amount {
+        if quick {
+            done.undo = { [weak self] in
+                // An expense that a bill had added by itself, and that this payment took the place of, comes back with its receipts.
+                for old in replaced { self?.receipts.hand(from: entry.id, to: old.id) }
+                self?.delete(entry, quietly: true)
+                if !replaced.isEmpty { self?.commit { d in for old in replaced { d.put(old) } } }
+            }
+        } else if let rule, rule.amount != entry.amount {
             done.button = "Set bill to \(Money.inr(entry.amount))"
             done.undo = { [weak self] in self?.commit { d in if var r = d.recurring.first(where: { $0.id == rule.id }) { r.amount = entry.amount; d.put(r) } } }
         }

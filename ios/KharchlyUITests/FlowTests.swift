@@ -184,13 +184,10 @@ final class FlowTests: XCTestCase {
         // History shows it has one, and can show only those
         tab("History").tap(); try tapped(button("Receipts"), "the filter"); try says("Corner Kitchen"); write("history receipts")
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'Corner Kitchen'")).firstMatch.tap(); try shown(app.navigationBars["Edit Expense"], "the expense")
-        // The first one looks at it, the second takes it off.
-        try tapped(app.buttons["Receipt 1"], "the picture"); try shown(app.buttons["Look at It"], "its menu"); app.buttons["Look at It"].tap(); sleep(2); write("looking")
-        let close = app.buttons.matching(NSPredicate(format: "label IN {'close', 'Close', 'Done'}")).firstMatch
-        // Apple's viewer hides its buttons after a moment, and a tap on the picture brings them back.
-        for n in 0..<4 where !close.exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); sleep(1); write("tap \(n) on the picture") }
-        try shown(close, "a way to close the picture"); close.tap(); try shown(app.navigationBars["Edit Expense"], "back at the expense")
-        app.buttons["Receipt 1"].tap(); app.buttons["Remove"].tap(); XCTAssertTrue(app.buttons["Receipt 1"].waitForNonExistence(timeout: 5)); try tapped(app.buttons["Save ₹451"], "Save"); XCTAssertTrue(app.navigationBars["Edit Expense"].waitForNonExistence(timeout: 5))
+        // A tap shows it as big as the screen, with a way to share it and to take it off.
+        try tapped(app.buttons["Receipt 1"], "the picture"); try shown(app.navigationBars["Receipt"], "the picture, big"); sleep(1); write("looking"); let big = app.images["Picture of the receipt"]; try shown(big, "the picture itself"); big.doubleTap(); sleep(1); print("SEEN zoomed: \(big.frame)"); XCTAssertGreaterThan(big.frame.width, 500, "tapping twice looks closer"); XCTAssertTrue(top("Receipt", "Share").exists)
+        top("Receipt", "Close").tap(); try shown(app.navigationBars["Edit Expense"], "back at the expense"); try tapped(app.buttons["Receipt 1"], "the picture, again"); try shown(app.navigationBars["Receipt"], "the picture, big"); top("Receipt", "Remove").tap(); try shown(app.navigationBars["Edit Expense"], "back at the expense")
+        XCTAssertTrue(app.buttons["Receipt 1"].waitForNonExistence(timeout: 5)); try tapped(app.buttons["Save ₹451"], "Save"); XCTAssertTrue(app.navigationBars["Edit Expense"].waitForNonExistence(timeout: 5))
         try says("Nothing with a receipt this month.")
         // The iPhone's own photo picker. It comes from outside the app, and the app needs no permission for it.
         tab("Add expense").tap(); try shown(app.navigationBars["New Expense"], "Quick Add"); top("New Expense", "Add a receipt").tap(); try shown(app.buttons["Choose Photo or Screenshot"], "the menu"); write("picture menu"); app.buttons["Choose Photo or Screenshot"].tap()

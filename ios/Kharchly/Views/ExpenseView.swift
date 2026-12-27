@@ -1,4 +1,3 @@
-import QuickLook
 import SwiftUI
 
 /// Quick Add, and changing an expense that's already there.
@@ -78,7 +77,7 @@ struct ExpenseView: View {
         .onAppear(perform: fill)
         .modifier(PictureTaker(source: $source, busy: $reading, room: Receipts.most - pictures.count, add: take))
         .task { if scanning, !asked { asked = true; try? await Task.sleep(for: .milliseconds(450)); source = .photos } } // once this sheet has arrived
-        .quickLookPreview($looking, in: pictures)
+        .fullScreenCover(isPresented: .init(get: { looking != nil }, set: { if !$0 { looking = nil } })) { PictureViewer(urls: pictures, at: looking ?? pictures.first) { drop($0) } }
         .sheet(isPresented: $linking) { LinkSheet(chosen: ruleId, date: Dates.today(when), except: entry?.id) { ruleId = $0 } }
         .sheet(isPresented: $splitting) { SplitSheet(amount: amount, split: $split, paidBy: $paidBy, added: $added) }
         .alert("Is this for \(question?.match.rule.name ?? "a bill")?", isPresented: .init(get: { question != nil }, set: { if !$0 { question = nil } }), presenting: question) { q in
@@ -109,7 +108,7 @@ struct ExpenseView: View {
         VStack(spacing: 6) {
             ScrollView(.horizontal) { HStack(spacing: 10) {
                 ForEach(pictures, id: \.self) { url in
-                    Menu { Button("Look at It", systemImage: "eye") { hideKeyboard(); looking = url }; Button("Remove", systemImage: "trash", role: .destructive) { drop(url) } } label: { Thumb(url: url).frame(width: 46, height: 46).clipShape(.rect(cornerRadius: 12)) }
+                    Button { hideKeyboard(); looking = url } label: { Thumb(url: url).frame(width: 46, height: 46).clipShape(.rect(cornerRadius: 12)) }
                         .buttonStyle(.plain).accessibilityLabel("Receipt \((pictures.firstIndex(of: url) ?? 0) + 1)")
                 }
                 if reading { ProgressView().frame(width: 46, height: 46) }

@@ -114,6 +114,66 @@ private extension UIImage {
     }
 }
 
+/// A picture as big as the screen: pinch or tap twice to look closer, swipe for the next one.
+struct PictureViewer: View {
+    @Environment(\.dismiss) private var dismiss
+    var urls: [URL]
+    @State var at: URL?
+    var remove: (URL) -> Void
+    var body: some View {
+        NavigationStack {
+            TabView(selection: $at) { ForEach(urls, id: \.self) { ZoomPicture(url: $0).ignoresSafeArea().tag(URL?.some($0)) } }
+                .tabViewStyle(.page(indexDisplayMode: urls.count > 1 ? .always : .never)).indexViewStyle(.page(backgroundDisplayMode: .always)).ignoresSafeArea()
+                .background(Look.page)
+                .navigationTitle(urls.count > 1 ? "\((urls.firstIndex { $0 == at } ?? 0) + 1) of \(urls.count)" : "Receipt").navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(.primary) }
+                    if let at {
+                        ToolbarItem(placement: .primaryAction) { ShareLink(item: SharedPicture(url: at), preview: SharePreview("Receipt")).tint(.primary) }
+                        ToolbarItem(placement: .destructiveAction) { Button("Remove", systemImage: "trash", role: .destructive) { let next = urls.first { $0 != at }; remove(at); if let next { self.at = next } else { dismiss() } } }
+                    }
+                }
+        }
+    }
+}
+private struct ZoomPicture: UIViewRepresentable {
+    var url: URL
+    final class Zoomer: UIScrollView, UIScrollViewDelegate {
+        let picture = UIImageView()
+        init() {
+            super.init(frame: .zero)
+            delegate = self; maximumZoomScale = 6; showsVerticalScrollIndicator = false; showsHorizontalScrollIndicator = false; contentInsetAdjustmentBehavior = .never
+            picture.contentMode = .scaleAspectFit; picture.isAccessibilityElement = true; picture.accessibilityLabel = "Picture of the receipt"; addSubview(picture)
+            let twice = UITapGestureRecognizer(target: self, action: #selector(closer)); twice.numberOfTapsRequired = 2; addGestureRecognizer(twice)
+        }
+        required init?(coder: NSCoder) { nil }
+        override func layoutSubviews() { super.layoutSubviews(); if zoomScale == 1 { picture.frame = bounds; contentSize = bounds.size } }
+        func viewForZooming(in scrollView: UIScrollView) -> UIView? { picture }
+        @objc private func closer(_ tap: UITapGestureRecognizer) {
+            if zoomScale > 1 { setZoomScale(1, animated: true); return }
+            let p = tap.location(in: picture), size = CGSize(width: bounds.width / 2.8, height: bounds.height / 2.8)
+            zoom(to: CGRect(x: p.x - size.width / 2, y: p.y - size.height / 2, width: size.width, height: size.height), animated: true)
+        }
+    }
+    func makeUIView(context: Context) -> Zoomer {
+        let z = Zoomer(), url = url
+        Task { z.picture.image = await Task.detached { (try? Data(contentsOf: url)).flatMap { try? Picture.image($0) }.map { UIImage(cgImage: $0) } }.value }
+        return z
+    }
+    func updateUIView(_ z: Zoomer, context: Context) {}
+}
+/// What the share sheet gets: an ordinary JPEG that opens everywhere.
+private struct SharedPicture: Transferable {
+    var url: URL
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .jpeg) { p in
+            guard let d = UIImage(cgImage: try Picture.image(Data(contentsOf: p.url))).jpegData(compressionQuality: 0.85) else { throw Picture.Problem.unreadable }
+            return d
+        }
+        .suggestedFileName("Receipt.jpg")
+    }
+}
+
 /// Every expense with a picture, and what the pictures take up.
 struct ReceiptsView: View {
     @Environment(Store.self) private var store
