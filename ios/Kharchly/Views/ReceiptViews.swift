@@ -40,6 +40,9 @@ struct PictureTaker: ViewModifier {
     var add: ([URL], Reader.Found) -> Void
     @State private var chosen: [PhotosPickerItem] = []
     @State private var problem: String?
+    #if DEBUG
+    @MainActor private static var scanned = false
+    #endif
     func body(content: Content) -> some View {
         content
             .photosPicker(isPresented: open(.photos), selection: $chosen, maxSelectionCount: max(1, room), matching: .images)
@@ -64,7 +67,7 @@ struct PictureTaker: ViewModifier {
                 }
             }
             #if DEBUG
-            .task { if let path = UserDefaults.standard.string(forKey: "scan"), room == Receipts.most { run { try Picture.images(Data(contentsOf: URL(filePath: path))) } } } // for tests: as if this file had been chosen
+            .task { if !Self.scanned, let path = UserDefaults.standard.string(forKey: "scan") { Self.scanned = true; run { try Picture.images(Data(contentsOf: URL(filePath: path))) } } } // for tests: as if this file had been chosen
             #endif
             .alert("Couldn't add that", isPresented: .init(get: { problem != nil }, set: { if !$0 { problem = nil } })) { Button("OK") {} } message: { Text(problem ?? "") }
     }
