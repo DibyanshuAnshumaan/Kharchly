@@ -57,7 +57,8 @@ import WidgetKit
             let ids = Set(made.map(\.id))
             store.notice = .init(text: "Added \(made.count) expenses from your widget, \(Money.inr(made.total))") { [weak store] in for e in store?.data.entries.filter({ ids.contains($0.id) }) ?? [] { store?.delete(e, quietly: true) } }
         }
-        Task { await store.settle(); if store.failure == nil { Shelf.clear(taps: taps, undone: undone) } }
+        // Together, so the widgets never lose sight of an expense that has just moved into the app.
+        Task { await store.settle(); if store.failure == nil { Shelf.clear(taps: taps, undone: undone); await update() } }
     }
 }
 

@@ -206,6 +206,28 @@ final class FlowTests: XCTestCase {
         let grips = app.images.matching(NSPredicate(format: "label CONTAINS 'eorder'")); print("SEEN grips: \(grips.count) \(app.buttons.matching(NSPredicate(format: "label CONTAINS 'eorder'")).count)")
         app.navigationBars.buttons.firstMatch.tap(); sleep(1); app.navigationBars.buttons.firstMatch.tap(); try shown(app.buttons["Settings"], "Home"); try says("Left this month"); try scrolled(to: app.staticTexts["Balances"], "Balances"); write("home changed"); try scrolled(to: app.buttons["Edit Home"], "Edit Home"); app.buttons["Edit Home"].tap(); try shown(app.navigationBars["Home Screen"], "its page"); try scrolled(to: app.buttons["Back to Standard"], "Back to Standard"); app.buttons["Back to Standard"].tap(); XCTAssertTrue(app.buttons["Back to Standard"].waitForNonExistence(timeout: 5))
     }
+    /// What a spot on the screen looks like, as red, green and blue.
+    private func colours(_ x: CGFloat, _ ys: [CGFloat]) -> [[Int]] {
+        guard let picture = XCUIScreen.main.screenshot().image.cgImage else { return [] }
+        let w = picture.width, h = picture.height, scale = CGFloat(w) / app.windows.firstMatch.frame.width; var data = [UInt8](repeating: 0, count: w * h * 4)
+        CGContext(data: &data, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.draw(picture, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return ys.map { y in let i = (min(h - 1, Int(y * scale)) * w + Int(x * scale)) * 4; return data[i..<i + 3].map(Int.init) }
+    }
+    /// Light effects, chosen by hand here: the simulator has no Low Power Mode.
+    func testLightEffects() throws {
+        open(["-screen", "personalise"]); try shown(app.navigationBars["Personalise"], "Personalise"); try says("Automatic is using Full")
+        let effects = app.segmentedControls.element(boundBy: 1); try usableWidth(effects); effects.buttons["Light"].tap(); try says("easy on the battery"); XCTAssertTrue(effects.buttons["Light"].isSelected); write("light effects")
+        effects.buttons["Full"].tap(); try says("even in Low Power Mode"); effects.buttons["Light"].tap()
+        app.navigationBars.buttons.firstMatch.tap(); try shown(app.buttons["Settings"], "Home"); app.swipeUp(velocity: .slow); sleep(1)
+        // Nothing shows through the top of the page, and the bar stays whole.
+        let bar = app.navigationBars.firstMatch.frame, ys = stride(from: CGFloat(58), to: bar.maxY - 3, by: 3).map { $0 }, seen = colours(40, ys) + colours(100, ys)
+        print("SEEN the top: \(bar) \(Set(seen.map(\.description)))"); XCTAssertTrue(seen.count > 10 && seen.allSatisfy { abs($0[0] - 0xF8) < 4 && abs($0[1] - 0xF9) < 4 && abs($0[2] - 0xFA) < 4 }, "something shows through the top")
+        for name in ["History", "Bills", "Money", "Home"] { try usable(tab(name), "\(name) after scrolling"); tab(name).tap(); XCTAssertTrue(tab(name).isSelected); app.swipeUp() }
+        // The plain button and the plain notice do what the glass ones do.
+        try tapped(tab("Add expense"), "+"); try shown(app.navigationBars["New Expense"], "Quick Add"); for k in ["4", "2"] { app.buttons[k].tap() }; app.buttons["Food"].firstMatch.tap(); write("light quick add")
+        try tapped(app.buttons["Save ₹42"], "Save"); try says("Added ₹42"); write("light notice")
+    }
+    private func usableWidth(_ e: XCUIElement, line: UInt = #line) throws { try shown(e, "the choice", line: line); XCTAssertTrue(app.windows.firstMatch.frame.contains(e.frame), "sticks out", line: line) }
     func testExcelAndLinkingABill() throws {
         open(["-screen", "settings"])
         try scrolled(to: button("Export to Excel"), "Export to Excel"); button("Export to Excel").tap(); try shown(app.navigationBars["Export to Excel"], "its page"); try says("December 2026"); write("excel")

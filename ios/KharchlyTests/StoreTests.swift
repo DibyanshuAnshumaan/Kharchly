@@ -162,7 +162,33 @@ final class StoreTests: XCTestCase {
             }
         }
         draw("an empty page", Text("a")); draw("the graph", SpendChart(entries: s.index.pair("2026-12"), month: "2026-12", today: s.today) {}); draw("the number pad", Keypad(typed: Typed())); draw("the categories", CategoryPicker(chosen: "") { _ in }); draw("one expense", EntryRow(entry: s.data.entries[0])); draw("the menus", HStack { WhenPill(when: Date(), hasTime: true, picked: .constant(nil)); PayPill(mode: .constant(.upi), account: .constant(nil)) })
+        // What Quick Add is made of.
+        let bare = Text("a").navigationTitle("A").navigationBarTitleDisplayMode(.inline)
+        draw("a page with a title", NavigationStack { bare })
+        draw("and Cancel", NavigationStack { bare.toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") {} } } })
+        draw("and the camera menu", NavigationStack { bare.toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") {} }; ToolbarItem(placement: .primaryAction) { PictureMenu(full: false, source: .constant(nil)) } } })
+        draw("taking pictures", Text("a").modifier(PictureTaker(source: .constant(nil), busy: .constant(false), room: 3) { _, _ in }))
+        draw("a glass button", MainButton(title: "Save") {}); Tone.shared.effects = .light; draw("a plain button", MainButton(title: "Save") {}); Tone.shared.effects = .auto
+        draw("a text field", TextField("Note", text: .constant(""))); draw("the amount", AmountText(raw: "123")); draw("the date", WhenPill(when: Date(), hasTime: true, picked: .constant(nil))); draw("paid with", PayPill(mode: .constant(.upi), account: .constant(nil)))
+        draw("a list", List { Text("a") }); draw("a list of 20 expenses", List { ForEach(s.data.entries.prefix(20)) { EntryRow(entry: $0) } }); draw("20 expenses", VStack { ForEach(s.data.entries.prefix(20)) { EntryRow(entry: $0) } }); draw("20 icons", VStack { ForEach(0..<20) { _ in SymbolBadge(symbol: "house") } }); draw("20 lines of text", VStack { ForEach(0..<20) { Text("Lunch \($0)") } })
+        draw("the month's calendar", MonthGrid(month: "2026-12", today: s.today, items: BillItem.all("2026-12", s), day: .constant(nil)))
         draw("Home", HomeView()); draw("History", HistoryView()); draw("Bills", BillsView()); draw("Money", MoneyView()); draw("Insights", InsightsView()); draw("Quick Add", ExpenseView()); draw("Settings", SettingsView())
+    }
+    func testEffectsFollowTheIPhone() throws {
+        let s = make(), tone = Tone.shared, was = tone.strained; defer { tone.strained = was; tone.effects = .auto }
+        for (choice, strained, light) in [(Effects.auto, false, false), (.auto, true, true), (.full, true, false), (.full, false, false), (.light, false, true), (.light, true, true)] {
+            s.commit { $0.settings.effects = choice }; tone.strained = strained
+            XCTAssertEqual(tone.effects, choice); XCTAssertEqual(tone.light, light, "\(choice), \(strained)")
+        }
+        XCTAssertEqual(try Backup.read(Backup.make(s.data)).settings.effects, .auto, "stays on this iPhone")
+    }
+    /// The outermost view only hears of what it needs, or everything is drawn again for every change.
+    func testAnExpenseLeavesTheFrameAlone() {
+        let s = make(); nonisolated(unsafe) var told = 0
+        withObservationTracking { _ = s.frame } onChange: { told += 1 }
+        s.save(expense(100, "a"), replacing: nil); s.commit { $0.settings.holdBills.toggle() }; XCTAssertEqual(told, 0)
+        s.commit { $0.settings.theme = "dark" }; XCTAssertEqual(told, 1); XCTAssertEqual(s.frame.theme, "dark")
+        let typed = Typed(); typed.start(12_50); XCTAssertEqual(typed.raw, "12.50"); XCTAssertTrue(typed.fresh); XCTAssertEqual(typed.amount, 12_50); typed.start(0); XCTAssertEqual(typed.raw, ""); XCTAssertFalse(typed.fresh)
     }
     func testTheNextExpenseStartsLikeTheLast() {
         let s = make(); var e = expense(100, "a"); e.mode = .card; e.accountId = "b1"

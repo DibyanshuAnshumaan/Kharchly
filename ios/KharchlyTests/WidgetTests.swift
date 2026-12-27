@@ -48,6 +48,15 @@ final class WidgetTests: XCTestCase {
         XCTAssertEqual(s.data.entries.count, before)
     }
 
+    /// Nobody sees a widget while the app is open, so it's brought up to date on the way out.
+    func testWidgetsCatchUpWhenTheAppIsLeft() async throws {
+        let s = Store(file: root.appending(path: "l.json"), day: "2026-12-25"); s.open(); s.restore(try demo()); let keeper = WidgetKeeper()
+        keeper.start(s); await keeper.update(); let before = try XCTUnwrap(Shelf.load()?.day("2026-12-25")).spent
+        s.save(Entry(id: Store.newId(), amount: 123_00, categoryId: s.data.categories[0].id, note: "Late", mode: .cash, date: "2026-12-25", createdAt: Store.stamp(), time: "21:00"), replacing: nil)
+        try XCTSkipUnless(UIApplication.shared.applicationState == .active); try await Task.sleep(for: .seconds(1)); XCTAssertEqual(Shelf.load()?.day("2026-12-25")?.spent, before, "not while the app is open")
+        keeper.hurry(); for _ in 0..<100 where Shelf.load()?.day("2026-12-25")?.spent == before { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(Shelf.load()?.day("2026-12-25")?.spent, before + 123_00)
+    }
     func testSpreadsheetsMatchTheWebApp() throws {
         struct Book: Decodable { var set: Int, span: String, size: Int, sha: String, file: String? }
         struct File: Decodable { var books: [Book], oddNotes: [String] }
