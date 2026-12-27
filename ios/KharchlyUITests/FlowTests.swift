@@ -171,7 +171,7 @@ final class FlowTests: XCTestCase {
         // a category, with a limit
         if !tab("Home").exists { app.swipeDown() }; tab("Home").tap(); app.buttons["Settings"].tap(); try tapped(button("Categories and Limits"), "Categories"); try shown(app.navigationBars["Categories"], "the categories"); write("categories")
         try scrolled(to: app.buttons["New Category"], "New Category"); app.buttons["New Category"].tap(); try shown(app.navigationBars["New Category"], "the form")
-        app.textFields["Name"].tap(); app.textFields["Name"].typeText("Food"); XCTAssertFalse(top("New Category", "Save").isEnabled, "the name is taken"); app.textFields["Name"].typeText(" court")
+        app.textFields["Name"].tap(); app.textFields["Name"].typeText("Food"); try says("You already have a category called Food."); XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == false"), object: top("New Category", "Save"))], timeout: 5), .completed, "the name is taken"); app.textFields["Name"].typeText(" court")
         button("Monthly limit").tap(); keys(["2", "0", "0"]); try tapped(app.buttons["Set ₹200"], "Set"); write("category form"); top("New Category", "Save").tap(); try says("₹0 of ₹200")
     }
     private static let receipt = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "tools/receipt.jpg").path
