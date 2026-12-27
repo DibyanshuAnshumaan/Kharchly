@@ -79,6 +79,52 @@ final class HardTests: XCTestCase {
         }
     }
 
+    /// Someone tapping about at random for a while. Undo has to give back exactly what was there, and nothing may be counted twice.
+    func testTappingAboutAtRandom() async throws {
+        var undone = 0, steps = 0
+        for seed in 0..<120 {
+            var d = Dice(seed: UInt64(seed) &* 104729 &+ 17); let file = root.appending(path: "m\(seed).json"), s = Store(file: file, day: "2026-12-25"); s.open()
+            func day() -> ISODate { Dates.add("2026-12-25", days: -d.roll(45)) }
+            func time() -> String { "\(10 + d.roll(14)):\(10 + d.roll(50))" }
+            func one<T>(_ list: [T]) -> T? { list.isEmpty ? nil : list[d.roll(list.count)] }
+            func made() -> Entry {
+                let mode = Mode.allCases[d.roll(5)], can = s.data.accounts(for: mode), people = s.data.people.filter { !$0.archived }
+                var e = Entry(id: Store.newId(), amount: 100 + d.roll(90000), categoryId: one(s.data.activeCategories)?.id ?? "food", note: ["Chai", "Rent", "Wi-Fi", "", "Metro"][d.roll(5)], mode: mode, accountId: one(can)?.id, date: day(), createdAt: Store.stamp() + steps, time: time())
+                if let p = one(people), d.roll(4) == 0 { if d.roll(2) == 0 { e.shares = Friends.shares(e.amount, .init(me: true, people: [.init(id: p.id, fixed: nil)])) ?? [] } else { e.paidBy = p.id } }
+                return e
+            }
+            for _ in 0..<45 {
+                steps += 1; let before = s.data; s.notice = nil; var undoes = true
+                switch d.roll(18) {
+                case 0, 1, 2: s.save(made(), replacing: nil, quick: true)
+                case 3: s.save(made(), replacing: nil); undoes = false
+                case 4: if let e = one(s.data.entries) { var n = made(); n.id = e.id; n.createdAt = e.createdAt; s.save(n, replacing: e, bill: one([nil, e.link?.ruleId, one(s.data.recurring)?.id])!) }; undoes = false
+                case 5, 6: if let e = one(s.data.entries) { s.delete(e) }
+                case 7: s.save(Recurring(id: Store.newId(), name: ["Rent", "Wi-Fi", "Music"][d.roll(3)], amount: 1000 + d.roll(90000), categoryId: "rent", mode: .upi, start: day(), rhythm: Repeat(unit: [.month, .week, .days][d.roll(3)], every: 1 + d.roll(28)), paused: false, createdAt: steps, auto: d.roll(2) == 0)); undoes = false
+                case 8, 9: if let r = one(s.data.recurring.filter { !$0.paused }) { s.markPaid(r) }
+                case 10: if let r = one(s.data.recurring.filter { !$0.paused }) { s.skip(r) }
+                case 11: if let r = one(s.data.recurring) { s.delete(r) }
+                case 12: s.save(Account(id: Store.newId(), name: "A\(steps)", kind: AccountKind.allCases[d.roll(5)], order: 0, archived: false), replacing: nil, balance: d.roll(2) == 0 ? nil : d.roll(100000)); undoes = false
+                case 13: if let a = one(s.data.activeAccounts) { s.remove(a) }
+                case 14: s.save(Person(id: Store.newId(), name: "P\(steps)", createdAt: steps, archived: false)); undoes = false
+                case 15: if let p = one(s.data.people.filter { !$0.archived }) { if d.roll(2) == 0 { s.remove(p) } else { s.save(Flow(id: Store.newId(), amount: 1 + d.roll(9000), from: nil, to: "cash", note: "", date: day(), time: time(), createdAt: Store.stamp(), personId: p.id), replacing: nil); undoes = false } }
+                case 16: if let f = one(s.data.flows) { s.delete(f) }
+                default: let g = Goal(id: Store.newId(), name: "G", target: 100, icon: "star", color: "blue", createdAt: steps, moves: []); if d.roll(2) == 0 { s.save(g); undoes = false } else if let old = one(s.data.goals) { s.delete(old) }
+                }
+                if undoes, s.data != before, s.notice?.button == "Undo", let undo = s.notice?.undo, d.roll(3) > 0 {
+                    // The order of a list may change, but not what is in it.
+                    func bag(_ x: AppData) -> [String] { x.entries.map { "\($0)" }.sorted() + x.recurring.map { "\($0)" }.sorted() + x.flows.map { "\($0)" }.sorted() + x.accounts.map { "\($0)" }.sorted() + x.people.map { "\($0)" }.sorted() + x.goals.map { "\($0)" }.sorted() }
+                    let what = s.notice?.text ?? ""; undo(); undone += 1; let was = bag(before), now = bag(s.data)
+                    XCTAssertEqual(was, now, "seed \(seed), after “\(what)”"); if was != now { print("SEEN undo: seed \(seed) “\(what)” lost \(was.filter { !now.contains($0) }.prefix(2)) gained \(now.filter { !was.contains($0) }.prefix(2))"); return }
+                }
+                for ids in [s.data.entries.map(\.id), s.data.recurring.map(\.id), s.data.accounts.map(\.id), s.data.flows.map(\.id)] { XCTAssertEqual(Set(ids).count, ids.count) }
+                for r in s.data.recurring { let due = s.data.entries.compactMap { e in e.link?.ruleId == r.id ? e.link?.due : e.id.hasPrefix("bill:\(r.id):") ? String(e.id.suffix(10)) : nil }; if r.rhythm.unit != .days, Set(due).count != due.count { XCTFail("seed \(seed): \(r.name) counted twice for one date: \(due.sorted())"); return } }
+                XCTAssertEqual(s.costs.total, s.data.entries.total - s.paidBack.values.reduce(0, +)); XCTAssertTrue(s.costs.allSatisfy { $0.amount >= 0 })
+            }
+            await s.settle(); let again = Store(file: file, day: "2026-12-25"); again.open(); XCTAssertEqual(again.data, s.data, "seed \(seed)"); XCTAssertNoThrow(try Backup.read(Backup.make(s.data)))
+        }
+        print("SEEN at random: \(steps) steps, \(undone) undone")
+    }
     func testTheRecoveryCodeIsNotInTheFile() async throws {
         let file = root.appending(path: "k.json"), s = Store(file: file, day: "2026-12-25"), code = Vault.newCode(); s.open()
         let works = Safe(account: "try").keep("x"); _ = Safe(account: "try").keep(nil); print("SEEN keychain: \(works ? "works" : "not in this build")")

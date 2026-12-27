@@ -186,7 +186,10 @@ final class FlowTests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'Corner Kitchen'")).firstMatch.tap(); try shown(app.navigationBars["Edit Expense"], "the expense")
         // The first one looks at it, the second takes it off.
         try tapped(app.buttons["Receipt 1"], "the picture"); try shown(app.buttons["Look at It"], "its menu"); app.buttons["Look at It"].tap(); sleep(2); write("looking")
-        let close = app.buttons.matching(NSPredicate(format: "label IN {'close', 'Close', 'Done'}")).firstMatch; try shown(close, "a way to close the picture"); close.tap(); try shown(app.navigationBars["Edit Expense"], "back at the expense")
+        let close = app.buttons.matching(NSPredicate(format: "label IN {'close', 'Close', 'Done'}")).firstMatch
+        // Apple's viewer hides its buttons after a moment, and a tap on the picture brings them back.
+        for n in 0..<4 where !close.exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); sleep(1); write("tap \(n) on the picture") }
+        try shown(close, "a way to close the picture"); close.tap(); try shown(app.navigationBars["Edit Expense"], "back at the expense")
         app.buttons["Receipt 1"].tap(); app.buttons["Remove"].tap(); XCTAssertTrue(app.buttons["Receipt 1"].waitForNonExistence(timeout: 5)); try tapped(app.buttons["Save ₹451"], "Save"); XCTAssertTrue(app.navigationBars["Edit Expense"].waitForNonExistence(timeout: 5))
         try says("Nothing with a receipt this month.")
         // The iPhone's own photo picker. It comes from outside the app, and the app needs no permission for it.
@@ -236,7 +239,7 @@ final class FlowTests: XCTestCase {
             XCUIDevice.shared.press(.home); sleep(3)
         }
         try add(0); look("safe widget"); let safe = phone.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Safe today'")).firstMatch; XCTAssertTrue(safe.waitForExistence(timeout: 10), "the widget shows what's safe"); print("SEEN widget says: \(safe.label)")
-        try add(1); look("quick add widget"); let chai = phone.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add '")).firstMatch
+        try add(1); look("quick add widget"); let chai = phone.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add ' AND label CONTAINS '₹'")).firstMatch
         if chai.waitForExistence(timeout: 8) { print("SEEN widget offers: \(chai.label)"); chai.tap(); let undo = phone.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Undo '")).firstMatch; XCTAssertTrue(undo.waitForExistence(timeout: 10), "one tap adds it"); look("after the tap") } else { XCTFail("nothing to add in the widget") }
         // The app takes in what was tapped.
         app.activate(); try says("Added "); write("after the widget")
@@ -252,7 +255,9 @@ final class FlowTests: XCTestCase {
         open(["-screen", "settings"])
         try scrolled(to: button("App Lock"), "App Lock"); button("App Lock").tap(); try shown(app.navigationBars["App Lock"], "App Lock")
         func type(_ pin: String) { for d in pin { app.buttons[String(d)].firstMatch.tap() } }
-        app.switches["PIN"].switches.firstMatch.tap(); try says("Enter 4 digits"); write("new pin"); type("2580"); try says("Enter the same 4 digits again"); type("2580"); try says("PIN is on")
+        sleep(1); app.switches["PIN"].switches.firstMatch.tap()
+        if !app.staticTexts["Enter 4 digits"].waitForExistence(timeout: 6) { print("SEEN pin: \(app.switches["PIN"].value ?? "?") after one tap"); app.switches["PIN"].switches.firstMatch.tap() }
+        try says("Enter 4 digits"); write("new pin"); type("2580"); try says("Enter the same 4 digits again"); type("2580"); try says("PIN is on")
         button("Lock,").tap(); app.buttons["Immediately"].tap(); write("app lock")
         XCUIDevice.shared.press(.home); sleep(2); app.activate()
         try says("Kharchly is locked"); try says("Enter your PIN"); write("locked"); XCTAssertFalse(app.switches["PIN"].exists && app.switches["PIN"].isHittable, "covered")

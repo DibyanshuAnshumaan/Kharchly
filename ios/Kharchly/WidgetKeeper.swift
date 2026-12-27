@@ -109,7 +109,7 @@ struct WidgetsView: View {
                     if let g = glance {
                         // On one line only while there is room for both.
                         ViewThatFits(in: .horizontal) { HStack(spacing: 14) { pair(g) }; VStack(spacing: 14) { pair(g) } }.frame(maxWidth: .infinity)
-                        face(UsualFace(list: g.usual(at: hour), wide: true, hidden: g.hidden, just: nil).disabled(true), wide: true).frame(maxWidth: .infinity)
+                        face(UsualFace(list: g.usual(at: hour), wide: true, hidden: g.hidden, just: nil).allowsHitTesting(false).accessibilityElement(children: .ignore).accessibilityLabel("The Quick Add widget"), wide: true).frame(maxWidth: .infinity)
                     }
                 } footer: { Text("Quick Add shows what you usually buy at that time of day. One tap adds it, and Undo takes it back.") }
                 Section("On the Home Screen") { step(1, "Press and hold an empty spot on your Home Screen."); step(2, "Tap Edit, then Add Widget."); step(3, "Search for Kharchly and pick one.") }
