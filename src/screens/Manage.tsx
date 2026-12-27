@@ -5,7 +5,7 @@ import { budgetFor, limitsIn, withBudget } from '../lib/budget.ts';
 import { monthName, monthOf, nearDate, shortDate, type ISODate } from '../lib/dates.ts';
 import { atOf, bgOf, colorName, useAccounts, useCategories } from '../lib/look.ts';
 import { formatINR, paiseToTyped, typedToPaise } from '../lib/money.ts';
-import { costs } from '../lib/people.ts';
+import { everyday } from '../lib/trips.ts';
 import { dueBetween, nextDue, repeatLabel, resume } from '../lib/recurring.ts';
 import { addAccount, addCategory, deleteRecurring, newId, removeAccount, editAccount, removeCategory, saveCategory, saveRecurring, useStore } from '../lib/store.ts';
 import { canPay, COLORS, FACES, isCard, KINDS, type Account, type AccountKind, type CardInfo, type Category, type Color, type Mode, type Recurring, type Repeat } from '../lib/types.ts';
@@ -57,7 +57,7 @@ export function LookPicker({ icon, color, onIcon, onColor }: { icon: string; col
 export function Categories() {
   const { active } = useCategories();
   const { today, data } = useStore();
-  const limits = limitsIn(active, costs(data), monthOf(today));
+  const limits = limitsIn(active, everyday(data), monthOf(today));
   const [open, setOpen] = useState<Category | 'new' | null>(null);
   return (
     <Page title="Categories" back={useBack()}>

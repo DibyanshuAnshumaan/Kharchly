@@ -2,14 +2,17 @@ import { diffDays, isClockTime, isISODate, LAST_YEAR, todayISO } from './dates.t
 import { defaultPhone, defaultSettings } from './defaults.ts';
 import { cleanHome, HEROES } from './home.ts';
 import { later } from './recurring.ts';
+import { isCurrency, isRate, isTrip } from './trips.ts';
 import { upEntry } from './upgrade.ts';
-import { ACCENTS, COLORS, EVERY, FACES, KINDS, MODES, type Account, type AccountKind, type CardInfo, type Category, type Color, type Data, type Entry, type Every, type Flow, type FromMonth, type Goal, type Link, type Mode, type Opening, type Person, type Recurring, type RepeatUnit, type Schedule, type Share } from './types.ts';
+import { ACCENTS, COLORS, EVERY, FACES, KINDS, MODES, type Account, type AccountKind, type CardInfo, type Category, type Color, type Data, type Entry, type Every, type Flow, type Foreign, type FromMonth, type Goal, type Leftover, type Link, type Mode, type Opening, type Person, type Recurring, type RepeatUnit, type Schedule, type Share, type Trip } from './types.ts';
 
-export const BACKUP_VERSION = 4; // 2 added balances, limits, money in and linked bills. 3 added friends and account types. 4 added what friends paid, and card details. Older files still import.
+export const BACKUP_VERSION = 5; // 2 added balances, limits, money in and linked bills. 3 added friends and account types. 4 added what friends paid, and card details. 5 added trips and leftover budget. Older files still import.
+/** A file is only marked 5 when an app that knows no more than 4, such as the iPhone app, would drop something from its expenses. It keeps settings it doesn't know. */
+const versionOf = ({ entries }: Data): number => (entries.some((e) => e.tripId !== undefined || e.foreign) ? BACKUP_VERSION : 4);
 
 /** The lock, the recovery code, and what suits only this phone stay out of every backup. */
 const shared = (data: Data): Data => ({ ...data, settings: { ...data.settings, lock: null, cloud: null, phone: defaultPhone() } });
-const file = (data: Data, now: Date) => ({ app: 'kharchly', version: BACKUP_VERSION, exportedAt: now.toISOString(), data: shared(data) });
+const file = (data: Data, now: Date) => ({ app: 'kharchly', version: versionOf(data), exportedAt: now.toISOString(), data: shared(data) });
 export const makeBackup = (data: Data, now = new Date()): string => JSON.stringify(file(data, now), null, 2);
 /** The same for Cloud Backup, along with how often it runs, so a new phone carries on the same way. */
 export const makeCloudBackup = (data: Data, every: Every, now = new Date()): string => JSON.stringify({ ...file(data, now), every });
@@ -52,6 +55,8 @@ const card = (v: unknown, what: string): CardInfo | null => { if (v == null) ret
 const schedule = (v: unknown, what: string): Schedule => { const s = obj(v, what); return { start: date(s['start'], what), processedThrough: s['processedThrough'] == null ? null : date(s['processedThrough'], what) }; };
 const link = (v: unknown, what: string): Link | null => { if (v == null) return null; const l = obj(v, what); return { ruleId: id(l['ruleId'], what), due: date(l['due'], what), before: schedule(l['before'], what), after: schedule(l['after'], what) }; };
 const shares = (v: unknown, what: string): Share[] => list(v ?? [], what).map((x) => { const s = obj(x, what); return { personId: id(s['personId'], what), amount: positive(s['amount'], what) }; });
+const foreign = (v: unknown, what: string): Foreign => { const f = obj(v, what); if (!isCurrency(f['code']) || !isRate(f['rate'])) throw new Bad(what); return { code: f['code'], amount: positive(f['amount'], what), rate: f['rate'] }; };
+const month = (v: unknown, what: string): string => { if (typeof v !== 'string' || !isISODate(`${v}-01`) || v >= LAST_YEAR) throw new Bad(what); return v; };
 const unique = <T extends { id: string }>(items: T[], what: string): T[] => {
   if (new Set(items.map((i) => i.id)).size !== items.length) throw new Bad(what);
   return items;
@@ -84,9 +89,17 @@ export function parseBackup(text: string): ParsedBackup {
       const a = obj(v, `account ${i + 1}`);
       return { id: id(a['id'], `account ${i + 1}`), name: id(a['name'], `account ${i + 1}`), kind: kind(a['kind']), order: int(a['order'], `account ${i + 1}`), archived: a['archived'] === true, opening: opening(a['opening'], `account ${i + 1}`), card: card(a['card'], `account ${i + 1}`) };
     }), 'accounts');
+    const trips = unique(list(s['trips'] ?? [], 'trips').map((v, i): Trip => {
+      const w = `trip ${i + 1}`; const t = obj(v, w), money = isCurrency(t['code']) && isRate(t['rate']);
+      const trip: Trip = { id: id(t['id'], w), name: id(t['name'], w), start: date(t['start'], w), end: t['end'] == null ? null : date(t['end'], w), budget: t['budget'] == null ? null : positive(t['budget'], w), apart: t['apart'] !== false, code: money ? t['code'] as string : null, rate: money ? t['rate'] as number : null, createdAt: int(t['createdAt'], w) };
+      if (!isTrip(trip)) throw new Bad(w);
+      return trip;
+    }), 'trips');
+    const known = new Set(trips.map((t) => t.id));
     const entries = unique(list(d['entries'], 'expenses').map((v, i): Entry => {
       const w = `expense ${i + 1}`; const e = obj(v, w);
-      return upEntry({ id: id(e['id'], w), amount: positive(e['amount'], w), categoryId: id(e['categoryId'], w), note: str(e['note'], w), mode: mode(e['mode'], w), accountId: orNull(e['accountId']), date: date(e['date'], w), createdAt: int(e['createdAt'], w), recurringId: orNull(e['recurringId']), time: (e['time'] === null || isClockTime(e['time']) ? e['time'] : undefined) as string | null, link: link(e['link'], w), shares: orNull(e['paidBy']) ? [] : shares(e['shares'], w), paidBy: orNull(e['paidBy']) });
+      return upEntry({ id: id(e['id'], w), amount: positive(e['amount'], w), categoryId: id(e['categoryId'], w), note: str(e['note'], w), mode: mode(e['mode'], w), accountId: orNull(e['accountId']), date: date(e['date'], w), createdAt: int(e['createdAt'], w), recurringId: orNull(e['recurringId']), time: (e['time'] === null || isClockTime(e['time']) ? e['time'] : undefined) as string | null, link: link(e['link'], w), shares: orNull(e['paidBy']) ? [] : shares(e['shares'], w), paidBy: orNull(e['paidBy']),
+        ...(typeof e['tripId'] === 'string' && known.has(e['tripId']) ? { tripId: e['tripId'] } : {}), ...(e['foreign'] == null ? {} : { foreign: foreign(e['foreign'], w) }) });
     }), 'expenses');
     const recurring = unique(list(d['recurring'], 'recurring expenses').map((v, i): Recurring => {
       const w = `recurring expense ${i + 1}`; const r = obj(v, w); const rep = obj(r['repeat'], w);
@@ -115,6 +128,7 @@ export function parseBackup(text: string): ParsedBackup {
       return { id: id(p['id'], w), name: id(p['name'], w), createdAt: int(p['createdAt'], w), archived: p['archived'] === true };
     }), 'friends');
     const budgets = months(s['budgets'], 'budget');
+    const leftovers = [...new Map(list(s['leftovers'] ?? [], 'leftover budget').map((v): [string, Leftover] => { const l = obj(v, 'leftover budget'), m = month(l['month'], 'leftover budget'); return [m, { month: m, to: l['to'] === 'next' || l['to'] === 'fund' ? l['to'] : 'none' }]; })).values()];
     // Real bills left alone for years come to a few hundred. Millions would fill the phone.
     const now = todayISO();
     const coming = recurring.reduce((n, r) => (r.paused ? n : n + Math.max(0, diffDays(later(r.processedThrough, r.start), now)) / (r.repeat.every * { days: 1, week: 7, month: 28, year: 365 }[r.repeat.unit])), 0);
@@ -131,6 +145,7 @@ export function parseBackup(text: string): ParsedBackup {
           remember: s['remember'] !== false, accent: ACCENTS.find((a) => a.id === s['accent'])?.id ?? 'indigo', clock: s['clock'] === '12' ? '12' : '24', home: cleanHome(s['home']), hero: HEROES.find((h) => h.id === s['hero'])?.id ?? 'safe',
           theme: s['theme'] === 'light' || s['theme'] === 'dark' ? s['theme'] : 'system', onboarded: true,
           lastBackupAt: typeof s['lastBackupAt'] === 'number' ? s['lastBackupAt'] : null,
+          trips, leftovers, unspent: s['unspent'] === 'next' || s['unspent'] === 'off' ? s['unspent'] : 'ask', unspentFrom: s['unspentFrom'] == null ? null : month(s['unspentFrom'], 'leftover budget'), fundId: goals.some((g) => g.id === s['fundId']) ? s['fundId'] as string : null,
         },
         categories, accounts, entries, recurring, goals, flows, people,
       },

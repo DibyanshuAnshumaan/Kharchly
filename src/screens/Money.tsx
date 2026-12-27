@@ -22,6 +22,7 @@ import { useBack, useUI } from '../ui/nav.ts';
 import { AmountSheet } from './Amount.tsx';
 import { GoalsSection } from './Goals.tsx';
 import { AccountSheet, AddRow } from './Manage.tsx';
+import { TripsSection } from './Trips.tsx';
 
 type Kind = 'in' | 'move' | 'back' | 'repay';
 export const usePlaces = () => {
@@ -49,7 +50,7 @@ export function Money() {
   const both = friends.some((p) => (all.get(p.id)?.net ?? 0) > 0) && friends.some((p) => (all.get(p.id)?.net ?? 0) < 0) ? ' overall' : '';
   const many = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
   return (
-    <Page title="Money">
+    <Page wide title="Money">
       <section className="mb-5 px-1">
         {known.length > 0 ? (
           <>
@@ -63,17 +64,18 @@ export function Money() {
             <p className="mt-1 text-sub text-second">Open Bank Accounts or Cash and enter what it holds today. Expenses lower it, and money you receive raises it.</p>
           </>
         )}
-        <div className="mt-4 flex gap-2.5">
+        <div className="mt-4 flex gap-2.5 wide:max-w-[420px]">
           <FlowButton icon={<IoArrowDown aria-hidden />} onClick={() => setFlow('in')}>Money In</FlowButton>
           <FlowButton icon={<IoSwapHorizontal aria-hidden />} disabled={rows.length < 2} onClick={() => setFlow('move')}>Move</FlowButton>
         </div>
       </section>
-      <div className="mb-7 grid grid-cols-2 gap-3">
+      <div className="mb-7 grid grid-cols-2 gap-3 wide:grid-cols-4">
         <Tile icon="bank" at={atOf.violet} title="Bank Accounts" detail={accounts.length ? many(accounts.length, 'account') : 'Add one'} amount={counted.length ? counted.reduce((n, r) => n + r.balance!, 0) : null} onClick={() => push('banks')} />
         <Tile icon="card" at={atOf.magenta} title="Credit Cards" detail={!cards.length ? 'Add a card' : owed > 0 ? `${many(cards.length, 'card')}, owed` : many(cards.length, 'card')} amount={cards.some((c) => c.balance !== null) ? Math.max(0, owed) : null} minus onClick={() => push('cards')} />
         <Tile icon="cash" at={atOf.aqua} title="Cash" detail={cash === null ? 'Not set' : 'In your wallet'} amount={cash} onClick={() => push(pageOf(CASH))} />
         <Tile icon="people" at={atOf.blue} title="Friends" detail={net > 0 ? `Owed to you${both}` : net < 0 ? `You owe${both}` : open ? 'It evens out' : friends.length ? 'Settled up' : 'Split a bill'} amount={open ? Math.abs(net) : null} minus={net < 0} onClick={() => push('friends')} />
       </div>
+      <TripsSection />
       <GoalsSection />
       {flow && <FlowSheet kind={flow} onClose={() => setFlow(null)} />}
     </Page>

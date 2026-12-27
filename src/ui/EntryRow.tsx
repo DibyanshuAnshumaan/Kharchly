@@ -7,6 +7,7 @@ import { formatINR } from '../lib/money.ts';
 import { paidBack } from '../lib/people.ts';
 import { useHasReceipt } from '../lib/receipts.ts';
 import { deleteEntry } from '../lib/store.ts';
+import { formatForeign } from '../lib/trips.ts';
 import type { Data, Entry } from '../lib/types.ts';
 import { Badge } from './List.tsx';
 import { SwipeRow } from './SwipeRow.tsx';
@@ -28,7 +29,7 @@ export const EntryRow = memo((props: Props) => {
   const { entry, dated } = props, { category, back, payer } = about(props);
   const details = [
     entry.note && entry.note.toLowerCase() !== category.name.toLowerCase() ? category.name : null, dated ? shortDate(entry.date, entry.date) : entry.time && timeText(entry.time),
-    payer ? `${payer} paid` : null, back ? `${formatINR(back)} back` : entry.shares.length ? 'Split' : null,
+    entry.foreign ? formatForeign(entry.foreign) : null, payer ? `${payer} paid` : null, back ? `${formatINR(back)} back` : entry.shares.length ? 'Split' : null,
   ].filter(Boolean).join(' · ');
   return (
     <SwipeRow onOpen={() => act.edit(entry)} onDelete={() => void deleteEntry(entry)}>

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { IoChevronBack, IoChevronForward, IoCloudOutline, IoColorPaletteOutline, IoDownloadOutline, IoGridOutline, IoHourglassOutline, IoLockClosedOutline, IoPricetagOutline, IoReceiptOutline, IoRepeatOutline, IoShareOutline, IoShieldCheckmarkOutline, IoWalletOutline } from 'react-icons/io5';
+import { IoArrowRedoOutline, IoChevronBack, IoChevronForward, IoCloudOutline, IoColorPaletteOutline, IoDownloadOutline, IoGridOutline, IoHourglassOutline, IoLockClosedOutline, IoPricetagOutline, IoReceiptOutline, IoRepeatOutline, IoShareOutline, IoShieldCheckmarkOutline, IoWalletOutline } from 'react-icons/io5';
 import { HAS_CLOUD, useCloudNow } from '../lib/autobackup.ts';
 import { budgetFor } from '../lib/budget.ts';
 import { isLate } from '../lib/cloud.ts';
@@ -17,9 +17,11 @@ import { BigButton, Group, Row, Segmented, Switch } from '../ui/List.tsx';
 import { Page } from '../ui/Page.tsx';
 import { askConfirm, Sheet, SheetBody, useCloseSheet } from '../ui/Sheet.tsx';
 import { toast } from '../ui/Toast.tsx';
-import { useBack, useUI } from '../ui/nav.ts';
+import { useMouse } from '../ui/media.ts';
+import { SHORTCUTS, useBack, useUI } from '../ui/nav.ts';
 import { BIO } from './Lock.tsx';
 import { AmountSheet } from './Amount.tsx';
+import { UnspentSheet, unspentLabel } from './Leftover.tsx';
 import { InstallRow } from './Welcome.tsx';
 
 /** Checks a chosen backup file, asks, and restores it. */
@@ -46,7 +48,8 @@ export function Settings() {
   const { push } = useUI();
   const { settings } = data;
   const [budgetOpen, setBudgetOpen] = useState(false);
-  const [excel, setExcel] = useState(false);
+  const [excel, setExcel] = useState(false), [unspentOpen, setUnspentOpen] = useState(false);
+  const mouse = useMouse();
   const { trouble } = useCloudNow();
   const { cloud } = settings;
   const file = useRef<HTMLInputElement>(null);
@@ -54,10 +57,12 @@ export function Settings() {
   const count = (n: number) => <span className="text-second">{n || 'None'}</span>;
 
   return (
-    <Page title="Settings" back={useBack()}>
+    <Page wide title="Settings" back={useBack()}>
       <InstallRow />
+      <div className="wide:columns-2 wide:gap-6 wide:*:break-inside-avoid">
       <Group title="Budget">
         <Row slim={<IoWalletOutline />} title="Monthly budget" value={<span className="text-second">{budget === null ? 'Not set' : formatINR(budget)}</span>} onClick={() => setBudgetOpen(true)} chevron />
+        <Row slim={<IoArrowRedoOutline />} title="Unspent budget" value={<span className="text-second">{unspentLabel(settings.unspent)}</span>} onClick={() => setUnspentOpen(true)} chevron />
         <Row slim={<IoRepeatOutline />} title="Recurring expenses" value={count(data.recurring.length)} onClick={() => push('recurring')} chevron />
         <Row slim={<IoPricetagOutline />} title="Categories and limits" value={count(useCategories().active.length)} onClick={() => push('categories')} chevron />
         <Switch slim={<IoHourglassOutline />} label="Hold back upcoming bills" detail="Bills still due this month don't count as safe to spend" checked={settings.holdBills} onChange={(holdBills) => void patchSettings({ holdBills })} />
@@ -76,9 +81,12 @@ export function Settings() {
         <Row slim={<IoShareOutline />} title="Export Backup" value={<span className="text-sub text-second">{settings.lastBackupAt ? `Last ${shortDate(todayISO(new Date(settings.lastBackupAt)), today)}` : 'Never'}</span>} onClick={() => void exportBackup()} />
         <Row slim={<IoDownloadOutline />} title="Import Backup" onClick={() => file.current?.click()} />
       </Group>
+      {mouse && <Group title="Keyboard">{SHORTCUTS.map(({ keys, what }) => <Row key={what} title={what} value={<span className="flex gap-1.5">{keys.map((k) => <kbd key={k} className="flex min-w-7 items-center justify-center rounded-[8px] bg-fill px-2 py-0.5 text-sub font-medium">{k}</kbd>)}</span>} />)}</Group>}
+      </div>
       <input ref={file} type="file" accept=".json,application/json" aria-label="Backup file" hidden onChange={(e: any) => void importFile(e.target)} />
-      <p className="text-center text-foot text-second">Kharchly {__VERSION__} made with Love and Claude</p>
+      <p className="text-center text-foot text-second wide:mt-6">Kharchly {__VERSION__} made with Love and Claude</p>
       {budgetOpen && <BudgetSheet onClose={() => setBudgetOpen(false)} />}
+      {unspentOpen && <UnspentSheet onClose={() => setUnspentOpen(false)} />}
       {excel && <ExcelSheet onClose={() => setExcel(false)} />}
     </Page>
   );

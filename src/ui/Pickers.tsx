@@ -14,7 +14,7 @@ export const CategoryPicker = memo(({ value, onChange }: { value: string; onChan
   const chosen = value ? find(value) : null;
   const shown = chosen?.archived && chosen.id ? [chosen, ...active] : active; // editing something in a removed category
   return (
-    <div role="group" aria-label="Category" className="no-bar -mx-4 flex gap-0.5 overflow-x-auto px-3">
+    <div role="group" aria-label="Category" className="no-bar -mx-4 flex gap-0.5 overflow-x-auto px-3 roomy:flex-wrap roomy:justify-center">
       {shown.map((c) => {
         const on = c.id === value;
         return (

@@ -5,7 +5,8 @@ import { clockTime, nearDate, todayISO, type ISODate } from '../lib/dates.ts';
 import { useCategories } from '../lib/look.ts';
 import { formatINR, type Paise } from '../lib/money.ts';
 import { sharesFor, splitOf } from '../lib/people.ts';
-import { isFresh, useReceipts, type Change, type Picture } from '../lib/receipts.ts';
+import { isFresh, useReceipts, type Change, type Fresh, type Picture } from '../lib/receipts.ts';
+import { formatForeign, toRupees, tripOn, tripsNear } from '../lib/trips.ts';
 import { repeatLabel } from '../lib/recurring.ts';
 import { recall, type Memory } from '../lib/remember.ts';
 import { deleteEntry, getState, saveExpense, usePick, type State } from '../lib/store.ts';
@@ -17,15 +18,16 @@ import { askChoice, DoneButton, RoundButton, Sheet, SheetBody, useCloseSheet } f
 import { LinkSheet, targetText } from './Bills.tsx';
 import { PictureButton, Pictures, PictureSheet } from './Receipts.tsx';
 import { SplitSheet } from './Split.tsx';
+import { TripPicker } from './Trips.tsx';
 
-/** What a new expense starts with: the bill it pays, the friend who paid, or a friend to split it with. */
-export interface Start { bill?: Recurring; paidBy?: string; withFriend?: string }
+/** What a new expense starts with: the bill it pays, the friend who paid, a friend to split it with, its trip, or what another app shared. */
+export interface Start { bill?: Recurring; paidBy?: string; withFriend?: string; tripId?: string; pictures?: Fresh[]; amount?: Paise }
 const NONE: Start = {};
 /** `openedAt` is the clock time it was opened, or empty while it's only made ready. */
 export const ExpenseSheet = memo(({ entry, start = NONE, openedAt, onClose }: { entry?: Entry | undefined; start?: Start | undefined; openedAt: string | null; onClose: () => void }) => {
   // Its receipts: the ones it has, less what was taken off, and what was just added.
   const kept = useReceipts().get(entry?.id ?? '');
-  const [change, setChange] = useState<Change>({ add: [], remove: [] });
+  const [change, setChange] = useState<Change>({ add: start.pictures ?? [], remove: [] });
   const [busy, setBusy] = useState(false), [looking, setLooking] = useState<string | null>(null);
   const list: Picture[] = [...(kept ?? []).filter((r) => !change.remove.includes(r.id)), ...change.add];
   const drop = (p: Picture) => setChange((c) => (isFresh(p) ? { ...c, add: c.add.filter((x) => x.id !== p.id) } : { ...c, remove: [...c.remove, p.id] }));
@@ -54,12 +56,25 @@ function ExpenseForm({ entry, start: { bill, ...friends }, opened, change, busy,
     const can = accounts.filter((a) => !a.archived && canPay(mode, a)).sort((a, b) => a.order - b.order);
     return mode === 'cash' ? null : can.find((a) => a.id === settings.lastAccount[mode])?.id ?? can[0]?.id ?? null;
   };
-  const { raw, untouched, press, clear, amount } = useAmount(from?.amount ?? 0);
+  const { raw, untouched, press, clear, put, amount: typed } = useAmount(entry?.foreign?.amount ?? from?.amount ?? friends.amount ?? 0);
   const [categoryId, setCategoryId] = useState(from?.categoryId ?? '');
   const [note, setNote] = useState(entry?.note ?? bill?.name ?? '');
   // Until the person picks a time, a new expense takes the moment it is saved, not the moment the sheet was opened.
   const [picked, setWhen] = useState<{ date: ISODate; time: string | null } | null>(entry ? { date: entry.date, time: entry.time } : null);
   const when = picked ?? { date: today, time: opened };
+  // The trip it belongs to: the one that is on that day, until the person chooses.
+  const { trips } = settings;
+  const [tripPicked, setTrip] = useState<string | null | undefined>(entry ? entry.tripId ?? null : bill ? null : friends.tripId);
+  const trip = tripPicked === undefined ? tripOn(trips, when.date) : trips.find((t) => t.id === tripPicked);
+  const [choosingTrip, setChoosingTrip] = useState(false);
+  const offersTrip = !!trip || tripsNear(trips, today).length > 0;
+  // Paid in the trip's currency, or in rupees. An old expense keeps the rate it was saved with.
+  const money = entry?.foreign ?? (trip?.code && trip.rate ? { code: trip.code, rate: trip.rate } : null);
+  const [abroadPicked, setAbroad] = useState<boolean | undefined>(entry ? !!entry.foreign : bill || friends.amount ? false : undefined);
+  const abroad = money !== null && (abroadPicked ?? true);
+  const amount = abroad ? toRupees(typed, money.rate) : typed;
+  const swap = () => { setAbroad(!abroad); if (untouched && money) put(abroad ? amount : Math.round(typed / money.rate)); };
+
   const [pay, setPay] = useState(() => (from ? { mode: from.mode, accountId: from.accountId }
     : { mode: settings.lastMode, accountId: accountFor(settings.lastMode) }));
   const choosePay = useCallback((mode: Mode, accountId: string | null) => setPay({ mode, accountId }), []);
@@ -96,7 +111,8 @@ function ExpenseForm({ entry, start: { bill, ...friends }, opened, change, busy,
     if (!(quick || ready) || !shares || asking.current) return;
     const { mode, accountId } = quick ?? pay;
     const account = quick && !accounts.some((a) => a.id === accountId && !a.archived) ? accountFor(mode) : accountId;
-    const draft = { amount: quick ? priceOf(quick) : amount, categoryId: quick?.categoryId ?? category, note: quick?.note ?? note.trim(), mode, accountId: mode === 'cash' ? null : account, shares, paidBy, ...(picked ?? { date: todayISO(), time: clockTime() }) };
+    const draft = { amount: quick ? priceOf(quick) : amount, categoryId: quick?.categoryId ?? category, note: quick?.note ?? note.trim(), mode, accountId: mode === 'cash' ? null : account, shares, paidBy, ...(picked ?? { date: todayISO(), time: clockTime() }),
+      ...(trip ? { tripId: trip.id } : {}), ...(abroad && typed > 0 ? { foreign: { code: money.code, amount: typed, rate: money.rate } } : {}) };
     let ruleId = rule?.id ?? null;
     const match = choice === undefined ? suggest(draft, data) : null;
     if (match) {
@@ -118,7 +134,7 @@ function ExpenseForm({ entry, start: { bill, ...friends }, opened, change, busy,
   return (
     <div ref={inside} className={`flex min-h-0 flex-1 flex-col justify-between gap-1 overflow-y-auto short:gap-0.5 overscroll-contain px-4 pb-[max(12px,calc(env(safe-area-inset-bottom)-6px))] ${PAD_FORM}`}>
       <Fields>
-      <div className="flex min-h-[68px] flex-1 items-end justify-center short:min-h-[44px]"><AmountDisplay raw={raw} untouched={untouched} /></div>
+      <div className="flex min-h-[68px] flex-1 items-end justify-center short:min-h-[44px]"><AmountDisplay raw={raw} untouched={untouched} code={abroad ? money.code : undefined} /></div>
       <input type="text" value={note} onChange={(e: any) => setNote(e.target.value)} placeholder="What was it for?" aria-label="Note" maxLength={80} enterKeyHint="done" autoComplete="off"
         onKeyDown={(e: any) => { if (e.key === 'Enter') e.target.blur(); }}
         className="h-11 w-full shrink-0 rounded-full bg-transparent px-4 text-center text-body outline-none" />
@@ -126,21 +142,25 @@ function ExpenseForm({ entry, start: { bill, ...friends }, opened, change, busy,
       <div className="mt-3 shrink-0 short:mt-1"><CategoryPicker value={category} onChange={setCategoryId} /></div>
       <div className="no-bar -mx-4 mt-2 shrink-0 overflow-x-auto px-4 short:mt-0">
         <div className="mx-auto flex w-max gap-2">
+          {trip && <Tag on label={`On the trip ${trip.name}. Change`} onClick={() => setChoosingTrip(true)}>{trip.name}</Tag>}
+          {money && <Tag on label={abroad ? `Paid in ${money.code}. Change to rupees` : `Paid in rupees. Change to ${money.code}`} onClick={swap}>{abroad ? money.code : '₹'}<span className="text-second"> / {abroad ? '₹' : money.code}</span></Tag>}
           <WhenPill small date={when.date} time={when.time} onChange={(date, time) => setWhen({ date, time })} />
           {!paidBy && <Tag on label={`Paid with ${payText}. Change`} onClick={() => setPaying(true)}>{payText}</Tag>}
           {pill}
           <Tag on={split.people.length > 0 || paidBy !== null} onClick={() => setSplitting(true)}>{splitText}</Tag>
+          {!trip && offersTrip && <Tag on={false} label="Add to a trip" onClick={() => setChoosingTrip(true)}>Trip</Tag>}
           {canLink && <Tag on={!!rule} onClick={() => setChoosing(true)}>{rule ? `${rule.name}, ${target ? targetText(target, today) : 'paid with this'}` : 'Link a bill'}</Tag>}
         </div>
       </div>
       </Fields><Keys>
       <AmountPad press={press} clear={clear} className="max-h-[270px] min-h-[188px] flex-[3]" />
       <div className="sticky bottom-0 bg-bg pt-1.5">
-        <BigButton disabled={!ready} onClick={() => void save()}>{busy ? 'Adding the picture…' : amount === 0 ? (paidBy ? 'Enter your share' : 'Enter an amount') : !category ? 'Choose a category' : shares === null ? 'Check the split' : `Save ${formatINR(amount)}`}</BigButton>
+        <BigButton disabled={!ready} onClick={() => void save()}>{busy ? 'Adding the picture…' : amount === 0 ? (paidBy ? 'Enter your share' : 'Enter an amount') : !category ? 'Choose a category' : shares === null ? 'Check the split' : abroad ? `Save ${formatForeign({ code: money.code, amount: typed })}, ${formatINR(amount)}` : `Save ${formatINR(amount)}`}</BigButton>
       </div>
       </Keys>
       {paying && <PaymentSheet mode={pay.mode} accountId={pay.accountId} onChange={choosePay} onClose={() => setPaying(false)} />}
       {splitting && <SplitSheet amount={amount} split={split} paidBy={paidBy} added={newPeople} onChange={(s, by, p) => { setSplit(s); setPaidBy(by); setNewPeople(p); }} onClose={() => setSplitting(false)} />}
+      {choosingTrip && <TripPicker value={trip?.id ?? null} onChange={setTrip} onClose={() => setChoosingTrip(false)} />}
       {choosing && <LinkSheet value={rule?.id ?? null} date={when.date} except={entry?.id} onChange={setChoice} onClose={() => setChoosing(false)} />}
     </div>
   );

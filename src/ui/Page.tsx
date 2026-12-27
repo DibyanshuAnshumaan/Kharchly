@@ -16,10 +16,10 @@ export function Page({ title, back, trailing, mood, wide, children }: { title: s
   return (
     <>
     <div aria-hidden className="aura" data-mood={mood} data-wide={wide || undefined} />
-    <div className={`relative mx-auto max-w-[560px] ${wide ? 'wide:max-w-[960px]' : ''}`}>
+    <div className={`relative mx-auto max-w-[560px] ${wide ? 'wide:max-w-[1120px]' : 'wide:max-w-[640px]'}`}>
       <header className="pointer-events-none sticky top-0 z-20 pt-[env(safe-area-inset-top)]">
         <div aria-hidden className={`top-fade absolute inset-x-0 top-0 ${fade ? 'transition-opacity duration-150' : ''} ${small ? 'opacity-100' : 'opacity-0'}`} />
-        <div className="relative grid min-h-13 grid-cols-[1fr_auto_1fr] items-center px-3">
+        <div className="relative grid min-h-13 grid-cols-[1fr_auto_1fr] items-center px-3 wide:px-5">
           <div className="pointer-events-auto justify-self-start">
             {back && <RoundButton label={`Back to ${back.label}`} onClick={back.go}><IoChevronBack className="-ml-0.5" aria-hidden /></RoundButton>}
           </div>
@@ -27,7 +27,7 @@ export function Page({ title, back, trailing, mood, wide, children }: { title: s
           <div className="pointer-events-auto justify-self-end">{trailing}</div>
         </div>
       </header>
-      <div className={`px-4 pb-tabbar ${back ? 'animate-push' : ''}`}>
+      <div className={`px-4 pb-tabbar wide:px-6 ${back ? 'animate-push' : ''}`}>
         <h1 className="px-1 pt-0.5 pb-3.5 text-large font-bold tracking-[-0.025em]">{title}</h1>
         <div ref={mark} className="h-px -translate-y-4" />
         {children}

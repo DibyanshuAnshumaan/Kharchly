@@ -6,8 +6,10 @@
 @custom-variant tiny (@media (max-height: 600px) and (orientation: portrait));
 /* A phone held sideways: the number pad goes beside the fields */
 @custom-variant side (@media (max-height: 480px) and (orientation: landscape));
-/* Tablets and unfolded phones: Home puts its sections side by side */
+/* Tablets and unfolded phones: two columns. src/ui/media.ts knows the same sizes. */
 @custom-variant wide (@media (min-width: 820px));
+/* Room for everything at once in a sheet */
+@custom-variant roomy (@media (min-width: 820px) and (min-height: 760px));
 
 @theme {
   --spacing: 4px;
@@ -154,8 +156,23 @@
 .face-graphite { --base: #141619; --one: #4b5260; --draw: repeating-linear-gradient(115deg, transparent 0 8.5%, rgb(255 255 255 / 0.05) 8.7% 9%, transparent 9.2%); }
 
 /* Soft light behind the top of a page. One gradient that is clear at its own edges, so it meets the clock without a line. */
-.aura { position: absolute; inset: 0 0 auto; height: 380px; pointer-events: none; background: radial-gradient(300px 180px at calc(max(0px, (100vw - var(--page, 560px)) / 2) + 72px) 184px, var(--glow), transparent); }
-@media (min-width: 820px) { .aura[data-wide] { --page: 960px; } }
+.aura { position: absolute; inset: 0 0 auto; height: 380px; pointer-events: none; background: radial-gradient(300px 180px at calc(max(0px, (100vw - var(--side) - var(--page, 560px)) / 2) + 72px + var(--behind, 0px)) 184px, var(--glow), transparent); }
+@media (min-width: 820px) { .aura { --page: 640px; } .aura[data-wide] { --page: 1120px; } }
+
+/* A tablet held sideways, or a computer: the tabs stand at the side, and the page takes the rest. */
+:root { --side: 0px; }
+.beside { position: relative; }
+.toast-pos { left: 1rem; bottom: calc(92px + env(safe-area-inset-bottom)); }
+@media (min-width: 1000px) and (min-height: 500px) {
+  :root { --side: 256px; }
+  .beside { margin-left: var(--side); }
+  .beside .aura { left: calc(-1 * var(--side)); --behind: var(--side); } /* the glow goes on behind the tabs */
+  #root > .aura { --side: 0px; }
+  .side-bar { top: 14px; bottom: 14px; left: 14px; width: 228px; }
+  .toast-pos { left: calc(var(--side) + 1rem); bottom: 28px; }
+  .pb-tabbar { padding-bottom: 48px; }
+  .lock { --side: 0px; }
+}
 .aura[data-mood='near'] { --glow: rgb(251 191 36 / 0.17); }
 .aura[data-mood='over'] { --glow: rgb(248 113 113 / 0.2); }
 
@@ -214,6 +231,16 @@ dialog[data-closing] > .sheet { transition: transform 210ms cubic-bezier(0.4, 0,
 .alert { opacity: 0; transform: scale(1.1); transition: opacity 180ms, transform 240ms cubic-bezier(0.32, 0.72, 0, 1); }
 dialog[data-open] > .alert { opacity: 1; transform: scale(1); }
 dialog[data-closing] > .alert { opacity: 0; }
+/* Where there is room, a sheet is a window in the middle. */
+@media (min-width: 700px) and (min-height: 560px) {
+  .sheet { inset-block: 0; margin-block: auto; opacity: 0; transform: translateY(26px) scale(0.985); transition: transform 260ms cubic-bezier(0.32, 0.72, 0, 1), opacity 160ms; }
+  .sheet-tall { bottom: 0; height: min(840px, calc(100dvh - 40px)); border-radius: 34px; box-shadow: inset 0 0 0 0.5px var(--rim), 0 18px 60px rgb(0 0 0 / 0.3); }
+  .sheet-float { inset-inline: 0; bottom: 0; width: min(480px, calc(100vw - 32px)); height: fit-content; border-radius: 34px; }
+  .sheet .grab { visibility: hidden; }
+  dialog::backdrop { background: rgb(0 0 0 / 0.42); }
+  dialog[data-open] > .sheet { opacity: 1; transform: none; }
+  dialog[data-closing] > .sheet { opacity: 0; transform: translateY(14px) scale(0.985) !important; transition: transform 160ms ease-in, opacity 140ms; }
+}
 @keyframes fade { from { opacity: 0; } }
 
 .no-bar { scrollbar-width: none; }

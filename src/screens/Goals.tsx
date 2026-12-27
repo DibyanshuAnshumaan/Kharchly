@@ -3,11 +3,12 @@ import { IoCheckmark } from 'react-icons/io5';
 import { shortDate } from '../lib/dates.ts';
 import { bgOf } from '../lib/look.ts';
 import { formatINR, paiseToTyped, typedToPaise } from '../lib/money.ts';
-import { deleteGoal, newId, newMove, saveGoal, savedIn, useStore } from '../lib/store.ts';
+import { deleteGoal, fundOf, newId, newMove, saveGoal, savedIn, useStore } from '../lib/store.ts';
 import type { Color, Goal } from '../lib/types.ts';
 import { Badge, BigButton, Group, MoneyField, Row, Segmented, TextField } from '../ui/List.tsx';
 import { askConfirm, DoneButton, GlassTextButton, RoundButton, Sheet, SheetBody, TextButton, useCloseSheet } from '../ui/Sheet.tsx';
 import { AmountSheet } from './Amount.tsx';
+import { FundNote } from './Leftover.tsx';
 import { LookPicker } from './Manage.tsx';
 
 export function GoalsSection() {
@@ -19,6 +20,7 @@ export function GoalsSection() {
   return (
     <section>
       <div className="flex min-h-11 items-center justify-between pl-1"><h2 className="text-body font-semibold">Goals</h2>{goals.length > 0 && <TextButton onClick={() => setAdding(true)}>New Goal</TextButton>}</div>
+      <div className="wide:grid wide:grid-cols-2 wide:gap-x-3">
       {goals.map((g) => (
         <button key={g.id} type="button" onClick={() => setOpenId(g.id)} className="card mb-3 block w-full rounded-[28px] p-4 text-left active:opacity-70">
           <span className="flex items-center gap-3">
@@ -29,6 +31,7 @@ export function GoalsSection() {
           <Progress goal={g} bare />
         </button>
       ))}
+      </div>
       {goals.length === 0 && (
         <div className="card rounded-[28px] px-5 pt-4 pb-5">
           <p className="mb-4 text-sub text-second">Set a target, then add money whenever you put some aside.</p>
@@ -58,7 +61,7 @@ function Progress({ goal, bare }: { goal: Goal; /** Only the bar. */ bare?: bool
 }
 
 function GoalSheet({ goal, onClose }: { goal: Goal; onClose: () => void }) {
-  const { today } = useStore();
+  const { today, data } = useStore(), fund = fundOf(data)?.id === goal.id;
   const [editing, setEditing] = useState(false);
   const [moving, setMoving] = useState(false);
   const moves = [...goal.moves].sort((a, b) => (a.date === b.date ? b.createdAt - a.createdAt : a.date < b.date ? 1 : -1));
@@ -69,6 +72,7 @@ function GoalSheet({ goal, onClose }: { goal: Goal; onClose: () => void }) {
           <div className="flex items-center gap-3"><Badge icon={goal.icon} color={goal.color} size="lg" /><p className="text-title font-bold">{status(goal)}</p></div>
           <Progress goal={goal} />
         </div>
+        {fund && <div className="mb-4"><FundNote /></div>}
         <div className="mb-7"><BigButton onClick={() => setMoving(true)}>Add or Withdraw</BigButton></div>
         {moves.length > 0 && (
           <Group title="Activity">

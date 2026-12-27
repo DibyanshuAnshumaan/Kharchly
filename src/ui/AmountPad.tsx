@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from '
 import { IoBackspaceOutline } from 'react-icons/io5';
 import { buzz } from './buzz.ts';
 import { formatTyped, paiseToTyped, pressKey, typedToPaise, type PadKey, type Paise } from '../lib/money.ts';
+import { groupThree } from '../lib/trips.ts';
 
 const KEYS: PadKey[] = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'];
 
@@ -17,7 +18,9 @@ export function useAmount(start: Paise) {
     setRaw((r) => pressKey(replace ? '' : r, key));
   }, []);
   const clear = useCallback(() => { fresh.current = false; setUntouched(false); setRaw(''); }, []);
-  return { raw, untouched, press, clear, amount: typedToPaise(raw) };
+  /** Shows another amount, which the first digit replaces. */
+  const put = useCallback((p: Paise) => { fresh.current = p > 0; setUntouched(p > 0); setRaw(paiseToTyped(p)); }, []);
+  return { raw, untouched, press, clear, put, amount: typedToPaise(raw) };
 }
 
 /** Lets a real keyboard type into the pad of the front sheet. Put the returned ref on something inside that sheet. */
@@ -41,12 +44,13 @@ export function useTypedKeys(press: (k: PadKey) => void, enter: () => void) {
   return inside;
 }
 
-export function AmountDisplay({ raw, untouched }: { raw: string; untouched: boolean }) {
-  const shown = formatTyped(raw);
+export function AmountDisplay({ raw, untouched, code }: { raw: string; untouched: boolean; /** Another currency than rupees. */ code?: string | undefined }) {
+  const [whole = '', ...cents] = raw.split('.');
+  const shown = code ? [groupThree(whole || '0'), ...cents].join('.') : formatTyped(raw);
   const size = shown.length > 10 ? 'text-[42px] short:text-[38px]' : shown.length > 7 ? 'text-[54px] short:text-[44px]' : 'text-[70px] short:text-[46px]';
   return (
     <output aria-label="Amount" aria-live="polite" className={`${size} rounded-[22px] px-3.5 py-0.5 leading-none font-semibold tracking-[-0.045em] tabular-nums ${raw ? '' : 'text-second/60'} ${untouched ? 'bg-fill' : ''}`}>
-      <span className="mr-1 align-[0.3em] text-[0.56em] font-medium tracking-normal text-second">₹</span>{shown}
+      <span className={`align-[0.3em] font-medium tracking-normal text-second ${code ? 'mr-2 text-[0.4em]' : 'mr-1 text-[0.56em]'}`}>{code ?? '₹'}</span>{shown}
     </output>
   );
 }

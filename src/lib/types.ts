@@ -65,7 +65,26 @@ export interface Entry {
   shares: Share[];
   /** The friend who paid. The amount is then only this person's own share, and no account of theirs changes. */
   paidBy: string | null;
+  /** These two are only there when they mean something, so older expenses and older versions stay as they are. */
+  tripId?: string;
+  foreign?: Foreign;
 }
+/** What was paid in another currency, in hundredths of it, and how many rupees one of it was. The expense's own amount is always in rupees. */
+export interface Foreign { code: string; amount: number; rate: number }
+
+export interface Trip {
+  id: string; name: string; start: ISODate; /** Empty while it isn't known yet. */ end: ISODate | null;
+  budget: Paise | null;
+  /** Its expenses count only for the trip, and leave the monthly budget and the limits alone. */
+  apart: boolean;
+  /** The currency paid with there, and what one of it is in rupees. The person enters it: Kharchly looks nothing up. */
+  code: string | null; rate: number | null;
+  createdAt: number;
+}
+/** What to do with budget that is left when a month ends. */
+export type Unspent = 'ask' | 'next' | 'off';
+/** What the person chose for one month's leftover: on to the next month, into the Emergency Fund, or nothing. */
+export interface Leftover { month: MonthKey; to: 'next' | 'fund' | 'none' }
 
 export type Schedule = { start: ISODate; processedThrough: ISODate | null };
 /** Which due date a payment settled, and the bill's schedule either side of it, so it can be undone. */
@@ -123,6 +142,11 @@ export interface Settings {
   home: HomeRow[]; hero: Hero;
   phone: Phone; lock: Lock | null; cloud: Cloud | null;
   onboarded: boolean; lastBackupAt: number | null;
+  trips: Trip[];
+  /** `unspentFrom` is the first month whose leftover moves on by itself. */
+  unspent: Unspent; unspentFrom: MonthKey | null; leftovers: Leftover[];
+  /** The goal that is the Emergency Fund. */
+  fundId: string | null;
 }
 
 export interface Data {

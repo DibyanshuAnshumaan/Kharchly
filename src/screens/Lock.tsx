@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { IoBackspaceOutline, IoClose, IoFingerPrint, IoScan } from 'react-icons/io5';
-import { ANDROID, DEVICE } from '../lib/device.ts';
+import { ANDROID, APPLE, DEVICE } from '../lib/device.ts';
 import { addPasskey, hasBiometrics, isPin, makePin, noteTry, PIN_LENGTH, readTries, usePasskey } from '../lib/lock.ts';
 import { eraseAll, patchSettings, useStore } from '../lib/store.ts';
 import type { Lock, PinHash } from '../lib/types.ts';
@@ -133,7 +133,7 @@ export function LockPage() {
   const bio = async (on: boolean) => {
     if (!on) { void save({ passkey: null }); return; }
     const id = await addPasskey();
-    if (!id) { void askConfirm({ title: `${BIO} isn't on`, message: `Your ${DEVICE} didn't confirm it. ${ANDROID ? 'On Android, this needs a screen lock and a Google account.' : 'On an iPhone, this needs iCloud Keychain turned on.'} You can use a PIN instead.`, confirm: 'OK', only: true }); return; }
+    if (!id) { void askConfirm({ title: `${BIO} isn't on`, message: `Your ${DEVICE} didn't confirm it. ${ANDROID ? 'On Android, this needs a screen lock and a Google account. ' : APPLE ? 'On an iPhone, this needs iCloud Keychain turned on. ' : ''}You can use a PIN instead.`, confirm: 'OK', only: true }); return; }
     // Prove it opens before relying on it, so nobody is locked out by a passkey that doesn't work here.
     // The question also gives the phone the tap it wants before it shows the check.
     if (!(await askConfirm({ title: `Check ${BIO} once`, message: 'This makes sure it can open Kharchly.', confirm: 'Check' }))) return;
@@ -149,7 +149,7 @@ export function LockPage() {
         {lock?.pin && <Row tint title="Change PIN" onClick={() => setSetting(true)} />}
       </Group>
       {lock && <Group footer="How long Kharchly can be in the background before it locks. It always locks when it's closed and opened again."><SelectField label="Lock" value={String(lock.after)} options={AFTER} onChange={(v) => void save({ after: Number(v) })} /></Group>}
-      <p className="px-4 text-foot text-second">The lock keeps people who pick up your phone out of Kharchly. It doesn't encrypt your data. If you forget the PIN, the only way back in is to erase Kharchly and restore a backup, so keep your recovery code or an exported backup outside the app first.</p>
+      <p className="px-4 text-foot text-second">The lock keeps people who pick up your {DEVICE} out of Kharchly. It doesn't encrypt your data. If you forget the PIN, the only way back in is to erase Kharchly and restore a backup, so keep your recovery code or an exported backup outside the app first.</p>
       {setting && <PinSheet onClose={() => setSetting(false)} onSet={async (pin) => { if (await save({ pin })) toast(lock?.pin ? 'PIN changed' : 'PIN is on'); }} />}
     </Page>
   );

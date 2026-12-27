@@ -18,6 +18,12 @@ export function Privacy() {
       <Part title="Receipts and payment screenshots">
         <p>Pictures you add stay on this {DEVICE}. They are never sent anywhere, and are left out of Cloud Backup and exported files.</p>
         <p>Kharchly keeps a smaller copy, without the place and time a photo carries inside. The original in your photos isn't touched. A picture leaves this {DEVICE} only when you share it yourself.</p>
+        <p>On Android you can share a screenshot to Kharchly from another app. It goes straight to Kharchly on this {DEVICE}, and is saved only if you save the expense.</p>
+      </Part>
+      <Part title="Reminders to friends, and trips">
+        <p>Remind writes a message for you. It opens in the app you choose, such as WhatsApp, and is sent only when you send it there. From then on, that app's own rules apply.</p>
+        <p>Exchange rates are the ones you type. Kharchly doesn't look them up, so nobody learns where you travel.</p>
+        <p>The Emergency Fund is a note of what you put aside. Kharchly isn't connected to any bank and can't move money.</p>
       </Part>
       {HAS_CLOUD && (
         <>
@@ -42,7 +48,7 @@ export function Privacy() {
       <Part title="Questions">
         <p>Kharchly is made by Dibyanshu Anshumaan. Ask anything by <a className="font-medium text-tint underline" href="https://github.com/DibyanshuAnshumaan/Kharchly/issues" target="_blank" rel="noreferrer">opening an issue on GitHub</a>. Issues are public, so never post your recovery code or your expenses there.</p>
       </Part>
-      <p className="text-center text-foot text-second">Last changed 27 December 2026</p>
+      <p className="text-center text-foot text-second">Last changed 28 December 2026</p>
     </Page>
   );
 }

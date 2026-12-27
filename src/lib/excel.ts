@@ -1,9 +1,11 @@
-import { byCategory, budgetFor, total } from './budget.ts';
+import { byCategory, total } from './budget.ts';
 import { diffDays, monthLabel, monthOf, parts, shiftMonth, type ISODate, type MonthKey } from './dates.ts';
 import { newestFirst } from './entries.ts';
 import { byMode } from './insights.ts';
 import type { Paise } from './money.ts';
 import { costs, paidBack } from './people.ts';
+import { budgetIn } from './leftover.ts';
+import { everyday, formatForeign } from './trips.ts';
 import { CASH, modeLabel, type Data, type Entry } from './types.ts';
 import { LOOK, makeXlsx, type Cell, type Sheet } from './xlsx.ts';
 
@@ -33,14 +35,17 @@ export function workbook(d: Data, span: Span, made = new Date()): Uint8Array<Arr
   const cost = costs(d).filter((e) => inside(e.date, span)); // after what friends have paid back
   const spent = total(cost);
   const last = list.length + 1; // the row of the last expense
+  // These two columns are only there when something is in them.
+  const trip = (id: string | undefined) => (id === undefined ? '' : d.settings.trips.find((t) => t.id === id)?.name ?? '');
+  const travels = list.some((e) => e.tripId !== undefined || e.foreign);
   const expenses: Sheet = {
-    name: 'Expenses', widths: [14, 8, 30, 18, 20, 20, 15, 15, 15, 28], frozen: 1, ...(list.length ? { filter: `A1:J${last}` } : {}),
+    name: 'Expenses', widths: [14, 8, 30, 18, 20, 20, 15, 15, 15, 28, ...(travels ? [22, 20] : [])], frozen: 1, ...(list.length ? { filter: `A1:${travels ? 'L' : 'J'}${last}` } : {}),
     rows: [
-      heads(['Date', 'Time', 'Note', 'Category', 'Paid With', 'Account'], ['Amount', 'Paid Back', 'Cost to You'], ['Shared With']),
+      heads(['Date', 'Time', 'Note', 'Category', 'Paid With', 'Account'], ['Amount', 'Paid Back', 'Cost to You'], ['Shared With', ...(travels ? ['Trip', 'Other Currency'] : [])]),
       ...list.map((e, i) => {
         const got = back.get(e.id) ?? 0;
         return [day(e.date), clock(e.time), text(e.note), text(category(e.categoryId)), text(paidWith(e)), text(e.paidBy ? '' : account(e.mode === 'cash' ? CASH : e.accountId)),
-          money(e.amount), got ? money(got) : null, money(e.amount - got, `G${i + 2}-H${i + 2}`), text(e.shares.map((s) => friend(s.personId)).join(', '))];
+          money(e.amount), got ? money(got) : null, money(e.amount - got, `G${i + 2}-H${i + 2}`), text(e.shares.map((s) => friend(s.personId)).join(', ')), ...(travels ? [text(trip(e.tripId)), text(e.foreign ? formatForeign(e.foreign) : '')] : [])];
       }),
     ],
   };
@@ -80,17 +85,23 @@ export function workbook(d: Data, span: Span, made = new Date()): Uint8Array<Arr
       rows.push(heads(['Month'], ['Spent', 'Budget']));
       const at = (m: MonthKey) => { const { y, m: n } = parts(`${m}-01`); return `DATE(${y},${n},1)`; };
       for (const m of months) {
-        const budget = budgetFor(d.settings.budgets, m);
+        const budget = budgetIn(d, m)?.amount ?? null;
         rows.push([text(monthLabel(m)), money(total(cost.filter((e) => monthOf(e.date) === m)), `SUMIFS(${col('I')},${col('A')},">="&${at(m)},${col('A')},"<"&${at(shiftMonth(m, 1))})`), budget === null ? null : money(budget)]);
       }
       rows.push([text('Total', LOOK.bold), money(spent, `SUM(B${rows.length - months.length + 1}:B${rows.length})`, LOOK.total), { v: null, s: LOOK.total }]);
     }
   } else {
-    const budget = budgetFor(d.settings.budgets, span);
+    const budget = budgetIn(d, span);
     if (budget !== null) {
-      rows.push(heads(['Budget'], ['Amount', '']), [text('Monthly budget'), money(budget)], [text('Spent'), money(spent, list.length ? `SUM(${col('I')})` : undefined)]);
-      const r = rows.length;
-      rows.push([text(spent > budget ? 'Over by' : 'Left', LOOK.bold), money(Math.abs(budget - spent), `ABS(B${r - 1}-B${r})`, LOOK.total), { v: null, s: LOOK.total }]);
+      rows.push(heads(['Budget'], ['Amount', '']), [text('Monthly budget'), money(budget.set)]);
+      const first = rows.length;
+      if (budget.carried) rows.push([text(`Left over from ${monthLabel(shiftMonth(span, -1))}`), money(budget.carried)]);
+      const plus = `SUM(B${first}:B${rows.length})`;
+      rows.push([text('Spent'), money(spent, list.length ? `SUM(${col('I')})` : undefined)]);
+      const r = rows.length, counted = total(everyday(d).filter((e) => inside(e.date, span)));
+      if (counted !== spent) rows.push([text('Of that, on trips with their own budget'), money(spent - counted)]);
+      const trips = counted !== spent ? `+B${rows.length}` : '';
+      rows.push([text(counted > budget.amount ? 'Over by' : 'Left', LOOK.bold), money(Math.abs(budget.amount - counted), budget.carried || trips ? `ABS(${plus}-B${r}${trips})` : `ABS(B${r - 1}-B${r})`, LOOK.total), { v: null, s: LOOK.total }]);
     }
   }
 

@@ -1,6 +1,6 @@
 # Your data in Kharchly
 
-*Last changed 27 December 2026. The app shows the same text under Settings, How your data is handled.*
+*Last changed 28 December 2026. The app shows the same text under Settings, How your data is handled.*
 
 ## On your phone
 
@@ -13,6 +13,16 @@ Files you export, such as a backup or an Excel sheet, aren't encrypted. Keep the
 Pictures you add stay on your phone. They are never sent anywhere, and are left out of Cloud Backup and exported files.
 
 Kharchly keeps a smaller copy, without the place and time a photo carries inside. The original in your photos isn't touched. A picture leaves your phone only when you share it yourself.
+
+On Android you can share a screenshot to Kharchly from another app. It goes straight to Kharchly on your phone, and is saved only if you save the expense.
+
+## Reminders to friends, and trips
+
+Remind writes a message for you. It opens in the app you choose, such as WhatsApp, and is sent only when you send it there. From then on, that app's own rules apply.
+
+Exchange rates are the ones you type. Kharchly doesn't look them up, so nobody learns where you travel.
+
+The Emergency Fund is a note of what you put aside. Kharchly isn't connected to any bank and can't move money.
 
 ## Cloud Backup, if you turn it on
 

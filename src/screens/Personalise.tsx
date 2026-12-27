@@ -23,7 +23,8 @@ export function Personalise() {
   const light = useLightEffects();
   const shown = settings.home.filter((r) => r.on).length;
   return (
-    <Page title="Personalise" back={useBack()}>
+    <Page wide title="Personalise" back={useBack()}>
+      <div className="wide:columns-2 wide:gap-6 wide:*:break-inside-avoid">
       <Group title="Appearance" footer={settings.theme === 'system' ? `Automatic follows your ${DEVICE}.` : undefined}>
         <div className="p-2"><Segmented label="Appearance" value={settings.theme} options={THEMES} onChange={(theme) => void patchSettings({ theme })} /></div>
         <fieldset className="flex min-w-0 items-center justify-between px-3 pt-0.5 pb-2.5">
@@ -48,6 +49,7 @@ export function Personalise() {
       <Group title="Effects" footer={phone.effects === 'auto' ? `Glass, soft light and movement. Automatic is using ${light ? 'Light' : 'Full'} on this ${DEVICE}.` : phone.effects === 'light' ? 'Plain surfaces and little movement. Quickest, and easy on the battery.' : 'Glass, soft light and movement. Choose Light if Kharchly feels slow.'}>
         <div className="p-2"><Segmented label="Effects" value={phone.effects} options={EFFECTS} onChange={(effects) => setPhone({ effects })} /></div>
       </Group>
+      </div>
     </Page>
   );
 }

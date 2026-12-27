@@ -92,7 +92,7 @@ export function Sheet({ title, onClose, leading, trailing, children, tall = fals
             onPointerDown={(e: any) => { if (e.target.closest('button,input,label')) return; drag.current = { y: e.clientY, t: e.timeStamp }; e.currentTarget.setPointerCapture(e.pointerId); }}
             onPointerMove={(e: any) => { if (drag.current) move(e.clientY - drag.current.y); }}
             onPointerUp={end} onPointerCancel={end}>
-            <div className="mx-auto mt-1.5 h-[5px] w-9 rounded-full bg-fill2" />
+            <div className="grab mx-auto mt-1.5 h-[5px] w-9 rounded-full bg-fill2" />
             <div className="grid min-h-13 grid-cols-[1fr_auto_1fr] items-center px-3.5">
               <div className="justify-self-start">{leading ?? <CloseButton />}</div>
               <h2 id={titleId} className="px-2 text-center text-body font-semibold">{title}</h2>

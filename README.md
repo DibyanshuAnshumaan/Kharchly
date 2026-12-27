@@ -2,11 +2,13 @@
 
 # Kharchly
 
-A private expense tracker for iPhone and Android that works offline and feels like a native app. No login and no ads. Everything you enter stays on your own phone, unless you turn on Cloud Backup, which is encrypted before it leaves.
+A private expense tracker for iPhone, Android, tablets and computers that works offline and feels like a native app. No login and no ads. Everything you enter stays on your own phone, unless you turn on Cloud Backup, which is encrypted before it leaves.
 
 **Try it live:** https://dibyanshuanshumaan.github.io/Kharchly/
 
 ![Kharchly screens: Home, the Bills calendar, Quick Add offering chai, Credit Cards, Insights and Money](screenshots/preview.png)
+
+![Kharchly on a computer, with the tabs at the side and Home in two columns](screenshots/computer.jpg)
 
 *The data in the screenshots is made up.*
 
@@ -18,13 +20,16 @@ A private expense tracker for iPhone and Android that works offline and feels li
 - **Bills calendar:** every bill on its due date, paid, overdue or upcoming, up to a year ahead, with one tap to mark it paid.
 - **Paid or overdue:** every recurring expense shows its status. An expense that names one is asked about, so the bill is marked paid and never counted twice
 - **Insights:** a chart by category, graphs by day and by month, and a fair comparison with last month, category by category
-- **Friends, both ways:** split what you paid, record what a friend paid for you, and settle one net amount per person
+- **Friends, both ways:** split what you paid, record what a friend paid for you, settle one net amount per person, and send a friendly reminder
 - **Balances:** what each bank account and your wallet hold, with money received and moves between them
 - **Credit cards:** what you owe, how much of the limit is used, the next statement, and what to pay by when, on a card with a look you choose
 - **Category limits:** a monthly limit for any category, with a warning at 80% and when it's passed
 - **Monthly summary:** total spent, budget left and spending by category
-- **History:** search every expense, tap to edit, swipe to delete, with undo
-- **Receipts and payment screenshots:** up to ten pictures with any expense, kept only on the phone and never in a backup
+- **History:** search every expense, filter by amount, way of paying, account or trip, tap to edit, swipe to delete, with undo
+- **Receipts and payment screenshots:** up to ten pictures with any expense, kept only on the phone and never in a backup. On Android, share a payment screenshot straight to the app
+- **Trips:** a budget of their own, prices in another currency at a rate you enter, and what is left for each day
+- **Unspent budget:** at the start of a month it goes into an Emergency Fund, on to the new month, or nowhere. The fund keeps count, and you move the money
+- **Month forecast:** where the month is heading, without counting bills or one large purchase twice
 - **Savings goals:** a target, a progress bar, and money added or withdrawn
 - **App lock:** Face ID, Touch ID or a fingerprint, a PIN, or both
 - **Cloud Backup:** an encrypted copy online, made daily, weekly or every 14 days. No account: a recovery code brings everything back on a new phone
@@ -32,7 +37,7 @@ A private expense tracker for iPhone and Android that works offline and feels li
 - **Backup file:** export and import everything as one JSON file
 - **Yours to arrange:** choose what Home shows and in which order, the number at its top, a colour, text size, 12 or 24-hour clock, and light, dark or automatic
 - **Quick on any phone:** a Liquid Glass look with a bottom bar you can slide along. On a phone that can't keep up, the app notices and switches to lighter effects by itself
-- **Fits every screen:** small phones, large text, phones held sideways, foldables and tablets
+- **Fits every screen:** small phones, large text, phones held sideways, foldables, tablets and computers, with a menu at the side and keyboard shortcuts where there is room
 - **Indian number format:** ₹1,23,456
 
 ## How it works
@@ -61,6 +66,9 @@ A private expense tracker for iPhone and Android that works offline and feels li
 | Reading thousands of records at every start | All expenses are also kept as one packed text, column by column, which is read about five times as fast. Every change deletes that copy in the same database transaction, so it can never be out of date, and it's written again in a quiet moment |
 | The first tap on + being the slowest | The empty form is put together while nothing else happens. The tap only has to show it |
 | Pictures that must never leave the phone | They have a database of their own, which backups and exports don't know about. Each one is drawn anew from its pixels, so a photo's hidden place and time are gone |
+| A forecast that a single purchase would throw off | Everyday spending is repeated for the days left. Bills, and purchases ten times the usual size, are counted once |
+| Another app sharing a picture to a web app with no server | The service worker catches it on the phone, puts it aside for a moment, and the app takes it from there |
+| An older app reading a newer backup | A backup is marked newer only when it holds something the older app would lose |
 | No internet connection | A service worker keeps a full copy of the app on the phone |
 
 **Built with:** React, TypeScript, Tailwind CSS, IndexedDB, Web Crypto, esbuild, Cloudflare Workers and D1
@@ -70,6 +78,8 @@ A private expense tracker for iPhone and Android that works offline and feels li
 **iPhone:** open https://dibyanshuanshumaan.github.io/Kharchly/ in Safari, tap **Share**, then **Add to Home Screen**.
 
 **Android:** open the same address in Chrome, tap **⋮**, then **Add to Home screen** or **Install app**. It needs Chrome 111 or later, which runs on Android 7 and up.
+
+**Computer:** open it in Chrome or Edge and click **Install** in the address bar, or in Safari on a Mac choose **File**, then **Add to Dock**. Each device keeps its own expenses. Cloud Backup or a backup file moves them.
 
 ## How it's built
 

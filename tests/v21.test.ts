@@ -33,7 +33,7 @@ test('settings from an older version get the new choices without losing the old 
 });
 test('a backup keeps the look, and leaves out what suits only this phone', () => {
   const d = emptyData();
-  d.settings = { ...d.settings, accent: 'rose', clock: '12', hero: 'left', remember: false, home: moveRow(defaultHome(), 6, 0), phone: { effects: 'light', text: 'larger', buzz: true } };
+  d.settings = { ...d.settings, accent: 'rose', clock: '12', hero: 'left', remember: false, home: moveRow(defaultHome(), defaultHome().length - 1, 0), phone: { effects: 'light', text: 'larger', buzz: true } };
   const back = parseBackup(makeBackup(d));
   assert.ok(back.ok);
   const s = back.data.settings;
@@ -48,6 +48,7 @@ test('knows the phone and the browser it is in', () => {
   const pixel = 'Mozilla/5.0 (Linux; Android 16; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36';
   assert.equal(osOf(pixel), 'android'); assert.equal(deviceWord('android', pixel), 'phone'); assert.equal(browserOf(pixel), 'chrome');
   assert.equal(deviceWord('android', pixel.replace('Mobile ', '')), 'tablet');
+  for (const pc of ['Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'Mozilla/5.0 (X11; CrOS x86_64 14541.0.0)']) assert.equal(deviceWord(osOf(pc), pc), 'computer');
   assert.equal(browserOf(pixel.replace('; K)', '; K; wv)')), 'inside');
   assert.equal(browserOf(pixel.replace('Chrome/', 'SamsungBrowser/29.0 Chrome/')), 'samsung');
   assert.equal(osOf('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15', true), 'ipad');

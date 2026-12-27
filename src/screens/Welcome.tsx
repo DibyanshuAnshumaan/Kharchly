@@ -3,7 +3,7 @@ import { IoClose, IoCopyOutline, IoDownloadOutline } from 'react-icons/io5';
 import { HAS_CLOUD } from '../lib/autobackup.ts';
 import { budgetFor } from '../lib/budget.ts';
 import { monthOf } from '../lib/dates.ts';
-import { ANDROID, APPLE, BROWSER, DEVICE, installed } from '../lib/device.ts';
+import { ANDROID, APPLE, BROWSER, DEVICE, installed, MAC_SAFARI } from '../lib/device.ts';
 import { formatINR } from '../lib/money.ts';
 import { patchSettings, useStore } from '../lib/store.ts';
 import { BigButton, Group, Row } from '../ui/List.tsx';
@@ -21,6 +21,9 @@ const STEPS = APPLE ? [
   <>Scroll down and tap <B>Add to Home Screen</B>.</>,
   <>If you see <B>Open as Web App</B>, leave it on. Then tap <B>Add</B>.</>,
   <>Open Kharchly from its new icon and start there.</>,
+] : MAC_SAFARI ? [
+  <>In Safari's menu bar, click <B>File</B>, then <B>Add to Dock</B>.</>,
+  <>Click <B>Add</B>.</>, <>Open Kharchly from the Dock.</>,
 ] : BROWSER === 'samsung' ? [
   <>Tap the install arrow in the address bar. If there isn't one, tap <B>☰</B>, then <B>Add page to</B>, then <B>Home screen</B>.</>,
   <>Tap <B>Install</B> or <B>Add</B>.</>, LAST,
@@ -44,7 +47,7 @@ const InstallSheet = ({ onClose }: { onClose: () => void }) => (
 );
 
 /** On an iPhone the installed app starts empty, so it matters to say so. Elsewhere it opens with what is already there. */
-const NOTE = APPLE ? "Expenses added in Safari don't move to the installed app." : 'It gets its own icon, opens full screen and works offline. What you have already added stays.';
+const NOTE = APPLE || MAC_SAFARI ? "Expenses added in Safari don't move to the installed app." : 'It gets its own icon, opens full screen and works offline. What you have already added stays.';
 /** A line that installs the app, or shows how. Nothing once it is installed. */
 export function InstallRow() {
   const { how, ask } = useInstall();
@@ -106,7 +109,7 @@ export function Welcome() {
             <Row title="Monthly budget" value={<span className="text-second">{budget === null ? 'Not set' : formatINR(budget)}</span>} onClick={() => setBudgetOpen(true)} chevron />
           </Group>
           <AccountList title="Bank accounts" />
-          {HAS_CLOUD && <Group footer={`If you used Cloud Backup before, on any phone, this brings everything back to this ${DEVICE}.`}><Row tint title="I Have a Recovery Code" onClick={() => setRestoring(true)} chevron /></Group>}
+          {HAS_CLOUD && <Group footer={`If you used Cloud Backup before, on any device, this brings everything back to this ${DEVICE}.`}><Row tint title="I Have a Recovery Code" onClick={() => setRestoring(true)} chevron /></Group>}
           <div className="mt-auto"><BigButton onClick={start}>Start</BigButton></div>
           {budgetOpen && <BudgetSheet onClose={() => setBudgetOpen(false)} />}
           {restoring && <RestoreSheet onClose={() => setRestoring(false)} />}

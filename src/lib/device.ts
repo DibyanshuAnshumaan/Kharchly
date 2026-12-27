@@ -6,8 +6,10 @@ export const osOf = (agent: string, touchMac = false): OS =>
 export const OS_NAME: OS = osOf(ua, navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); // an iPad calls itself a Mac
 export const APPLE = OS_NAME === 'iphone' || OS_NAME === 'ipad';
 export const ANDROID = OS_NAME === 'android';
-/** "this iPhone", "this phone", "this tablet", "this device" */
-export const deviceWord = (os: OS, agent: string): string => (os === 'iphone' ? 'iPhone' : os === 'ipad' ? 'iPad' : os === 'android' ? (/Mobile/.test(agent) ? 'phone' : 'tablet') : 'device');
+/** Safari on a Mac installs web apps from its own menu, and never offers to by itself. */
+export const MAC_SAFARI = OS_NAME === 'other' && /Macintosh/.test(ua) && /Safari/.test(ua) && !/Chrom|Edg|Firefox/.test(ua);
+/** "this iPhone", "this phone", "this tablet", "this computer", "this device" */
+export const deviceWord = (os: OS, agent: string): string => (os === 'iphone' ? 'iPhone' : os === 'ipad' ? 'iPad' : os === 'android' ? (/Mobile/.test(agent) ? 'phone' : 'tablet') : /Windows|Macintosh|CrOS|X11/.test(agent) ? 'computer' : 'device');
 export const DEVICE = deviceWord(OS_NAME, ua);
 /** Where a backup file is safe if the phone is lost. */
 export const SAFE_PLACE = APPLE ? 'in Files or iCloud Drive' : ANDROID ? 'in Google Drive' : 'on another device';

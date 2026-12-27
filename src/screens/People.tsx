@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react';
+import { IoChatbubbleOutline, IoCopyOutline, IoShareOutline } from 'react-icons/io5';
 import { dayLabel } from '../lib/dates.ts';
 import { DEVICE } from '../lib/device.ts';
 import { useCategories } from '../lib/look.ts';
 import { formatINR } from '../lib/money.ts';
-import { tabs, type Debt } from '../lib/people.ts';
+import { tabs, type Debt, type Tab } from '../lib/people.ts';
+import { reminder } from '../lib/remind.ts';
 import { newId, removePerson, savePerson, useStore } from '../lib/store.ts';
 import type { Flow, Person } from '../lib/types.ts';
 import { BigAmount } from '../ui/Figures.tsx';
-import { Avatar, Badge, BigButton, Empty, Group, Row, TextField } from '../ui/List.tsx';
+import { Avatar, Badge, BigButton, Empty, Group, Row, Switch, TextField } from '../ui/List.tsx';
 import { Page } from '../ui/Page.tsx';
 import { askConfirm, GlassTextButton, Sheet, SheetBody, useCloseSheet } from '../ui/Sheet.tsx';
+import { toast } from '../ui/Toast.tsx';
 import { useBack, useUI } from '../ui/nav.ts';
 import { SaveButton } from './Goals.tsx';
 import { AddRow } from './Manage.tsx';
@@ -46,7 +49,7 @@ export function PersonPage({ id }: { id: string }) {
   const back = useBack();
   const { find } = useCategories();
   const [flow, setFlow] = useState<Flow | 'back' | 'repay' | null>(null);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(false), [reminding, setReminding] = useState(false);
   const person = data.people.find((p) => p.id === id && !p.archived);
   useEffect(() => { if (!person) back.go(); }, [!person]);
   if (!person) return null;
@@ -66,6 +69,7 @@ export function PersonPage({ id }: { id: string }) {
             <h2 className="text-sub font-medium text-second">{net > 0 ? `${person.name} owes you` : `You owe ${person.name}`}</h2>
             <BigAmount value={Math.abs(net)} size={3.3} />
             <div className="mt-4"><BigButton onClick={() => setFlow(net > 0 ? 'back' : 'repay')}>{net > 0 ? 'Got Money Back' : 'Pay Back'}</BigButton></div>
+            {net > 0 && <button type="button" className={`${quiet} mt-2.5 w-full gap-2`} onClick={() => setReminding(true)}><IoChatbubbleOutline className="text-[19px]" aria-hidden />Remind</button>}
           </>
         ) : (
           <>
@@ -94,6 +98,7 @@ export function PersonPage({ id }: { id: string }) {
         </section>
       ))}
       {flow && (typeof flow === 'string' ? <FlowSheet kind={flow} person={person} onClose={() => setFlow(null)} /> : <FlowSheet kind={kindOf(flow)} flow={flow} onClose={() => setFlow(null)} />)}
+      {reminding && tab && net > 0 && <RemindSheet person={person} tab={tab} onClose={() => setReminding(false)} />}
       {editing && <PersonSheet person={person} net={net} onClose={() => setEditing(false)} />}
     </Page>
   );
@@ -108,7 +113,7 @@ function PersonSheet({ person, net = 0, onClose }: { person?: Person; net?: numb
   return (
     <Sheet tall title={person ? 'Edit Friend' : 'Add a Friend'} onClose={onClose} trailing={<SaveButton disabled={!clean || taken} save={save} />}>
       <SheetBody>
-        <Group footer={taken ? <span className="text-danger">You already have a friend called {clean}.</span> : person ? undefined : `Only a name, and it stays on this ${DEVICE}. Nobody gets a message.`}><TextField label="Name" value={name} onChange={setName} placeholder="Aman" maxLength={24} /></Group>
+        <Group footer={taken ? <span className="text-danger">You already have a friend called {clean}.</span> : person ? undefined : `Only a name, and it stays on this ${DEVICE}. They get no message unless you send one.`}><TextField label="Name" value={name} onChange={setName} placeholder="Aman" maxLength={24} /></Group>
         {person && <Group><RemoveRow person={person} net={net} /></Group>}
       </SheetBody>
     </Sheet>
@@ -120,4 +125,36 @@ function RemoveRow({ person, net }: { person: Person; net: number }) {
     const message = net === 0 ? 'Expenses you shared stay as they are.' : `${net > 0 ? `${person.name} still owes you` : `You still owe ${person.name}`} ${formatINR(Math.abs(net))}. Kharchly will stop showing it. The expenses stay.`;
     if (await askConfirm({ title: `Remove “${person.name}”?`, message, confirm: 'Remove', danger: true })) { close(); void removePerson(person); }
   }} />;
+}
+
+/** A message to a friend who owes something. It opens in an app of the person's choice, and nothing goes out before they send it there. */
+function RemindSheet({ person, tab, onClose }: { person: Person; tab: Tab; onClose: () => void }) {
+  const { today } = useStore(), { find } = useCategories();
+  const [list, setList] = useState(true), [own, setOwn] = useState<string | null>(null);
+  const text = own ?? reminder(person.name, tab, today, (e) => e.note || find(e.categoryId).name, list);
+  return (
+    <Sheet tall title={`Remind ${person.name}`} onClose={onClose}>
+      <SheetBody>
+        <textarea value={text} onChange={(e: any) => setOwn(e.target.value)} aria-label="Message" maxLength={1500} rows={7} className="card mb-4 block w-full resize-none rounded-[26px] px-4 py-3.5 outline-none focus-visible:outline-2 focus-visible:outline-tint" />
+        {tab.theirs.some((d) => d.left > 0) && <Group><Switch label="List what it was for" checked={list} onChange={(on) => { setList(on); setOwn(null); }} /></Group>}
+        <SendButtons text={text} />
+      </SheetBody>
+    </Sheet>
+  );
+}
+function SendButtons({ text }: { text: string }) {
+  const close = useCloseSheet(), ready = text.trim() !== '';
+  const quiet = 'flex min-h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-fill px-3 font-medium active:bg-fill2 disabled:opacity-40';
+  const share = async () => { try { await navigator.share({ text }); close(); } catch (e) { if ((e as DOMException).name !== 'AbortError') toast("Couldn't open the share menu. Copy the message instead."); } };
+  const copy = async () => { try { await navigator.clipboard.writeText(text); toast('Message copied'); close(); } catch { toast("Couldn't copy it. Select the text and copy it yourself."); } };
+  return (
+    <>
+      <BigButton disabled={!ready} onClick={() => { window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener'); close(); }}><IoChatbubbleOutline className="mr-2 text-[20px]" aria-hidden />Send in WhatsApp</BigButton>
+      <div className="mt-2.5 flex gap-2.5">
+        {typeof navigator.share === 'function' && <button type="button" className={quiet} disabled={!ready} onClick={() => void share()}><IoShareOutline className="text-[19px]" aria-hidden />Share</button>}
+        <button type="button" className={quiet} disabled={!ready} onClick={() => void copy()}><IoCopyOutline className="text-[19px]" aria-hidden />Copy</button>
+      </div>
+      <p className="mt-3 px-3 text-center text-foot text-second">You choose the chat there, and nothing is sent until you send it.</p>
+    </>
+  );
 }

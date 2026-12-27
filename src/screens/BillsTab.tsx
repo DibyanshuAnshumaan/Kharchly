@@ -62,13 +62,15 @@ export function BillsTab() {
     );
   }
   return (
-    <Page title="Bills" trailing={<div className="flex gap-2"><MonthButtons month={month} onChange={go} last={shiftMonth(now, 12)} /><RoundButton label="Add a bill" onClick={() => setAdding(true)}><IoAdd aria-hidden /></RoundButton></div>}>
+    <Page wide title="Bills" trailing={<div className="flex gap-2"><MonthButtons month={month} onChange={go} last={shiftMonth(now, 12)} /><RoundButton label="Add a bill" onClick={() => setAdding(true)}><IoAdd aria-hidden /></RoundButton></div>}>
       <div className="mb-4 flex items-baseline justify-between gap-3 px-1 text-sub text-second">
         <h2>{monthLabel(month)}</h2>{items.length > 0 && <span>{of('paid').length} of {items.length} paid</span>}
       </div>
+      <div className="wide:grid wide:grid-cols-2 wide:items-start wide:gap-x-8">
       <Calendar key={month} month={month} today={today} items={items} day={day} onDay={(d) => setDay(d === day ? null : d)} />
-      {day ? <div className="mt-6 mb-2 flex min-h-[58px] items-center justify-between pl-1"><h3 className="font-semibold">{dayLabel(day, today)}</h3><TextButton onClick={() => setDay(null)}>Show All</TextButton></div> : (
-        <div role="group" aria-label="Bills to show" className="mt-6 mb-2 grid grid-cols-3 gap-1">
+      <div>
+      {day ? <div className="mt-6 mb-2 flex wide:mt-0 min-h-[58px] items-center justify-between pl-1"><h3 className="font-semibold">{dayLabel(day, today)}</h3><TextButton onClick={() => setDay(null)}>Show All</TextButton></div> : (
+        <div role="group" aria-label="Bills to show" className="mt-6 mb-2 grid grid-cols-3 gap-1 wide:mt-0">
           {PARTS.map(({ id, label }) => (
             <button key={id} type="button" aria-pressed={id === shown} onClick={() => setPart(id)} className={`min-h-[58px] rounded-[20px] px-2 text-center transition-colors duration-200 ${id === shown ? 'lens' : ''}`}>
               <span className="block text-foot text-second">{label}</span><span className={`block tabular-nums ${id === shown ? 'font-semibold' : ''} ${id === 'overdue' && of(id).length ? 'text-danger' : ''}`}>{formatINR(of(id).reduce((n, d) => n + (d.amount ?? 0), 0))}</span>
@@ -81,6 +83,8 @@ export function BillsTab() {
         {!list.length && <p className="px-4 py-6 text-center text-sub text-second">{PARTS.find((p) => p.id === shown)!.empty}</p>}
       </section>
       {data.recurring.length > 0 && <div className="flex justify-center"><TextButton onClick={() => push('recurring')}>All Recurring Expenses</TextButton></div>}
+      </div>
+      </div>
       {bill.view}
       {adding && <RecurringSheet onClose={() => setAdding(false)} />}
     </Page>

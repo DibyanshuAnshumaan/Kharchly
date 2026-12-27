@@ -12,6 +12,7 @@ export const defaultPhone = (): Phone => ({ effects: 'auto', text: 'standard', b
 export const defaultSettings = (): Settings => ({
   key: 'settings', budgets: [], cashOpening: null, holdBills: true, openToAdd: false, lastMode: 'upi',
   lastAccount: { upi: null, card: null, credit: null, net: null }, remember: true, theme: 'system', accent: 'indigo', clock: '24', home: defaultHome(), hero: 'safe', phone: defaultPhone(), lock: null, cloud: null, onboarded: false, lastBackupAt: null,
+  trips: [], unspent: 'ask', unspentFrom: null, leftovers: [], fundId: null,
 });
 export const emptyData = (): Data => ({
   settings: defaultSettings(), categories: defaultCategories(), accounts: [], entries: [], recurring: [], goals: [], flows: [], people: [],

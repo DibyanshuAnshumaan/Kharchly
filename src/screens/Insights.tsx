@@ -13,12 +13,13 @@ import { DayBars, MonthBars, Ring } from '../ui/Graphs.tsx';
 import { Empty, Row } from '../ui/List.tsx';
 import { Page } from '../ui/Page.tsx';
 import { TextButton } from '../ui/Sheet.tsx';
+import { useWide } from '../ui/media.ts';
 import { useUI } from '../ui/nav.ts';
 import { MonthButtons, Section } from './Home.tsx';
 
 export function Insights() {
   const { today, data } = useStore();
-  const { setFilter, goTab } = useUI();
+  const { inHistory } = useUI(), wide = useWide();
   const { find } = useCategories();
   const now = monthOf(today);
   const [picked, setPicked] = useState<MonthKey | null>(null);
@@ -41,7 +42,8 @@ export function Insights() {
   const was = new Map(changes(all, month, today).map((c) => [c.categoryId, c.before]));
 
   return (
-    <Page title="Insights" trailing={<MonthButtons month={month} onChange={pick} />}>
+    <Page wide title="Insights" trailing={<MonthButtons month={month} onChange={pick} />}>
+      <div className="wide:grid wide:grid-cols-2 wide:items-start wide:gap-x-8">
       {spent > 0 && (
         <div key={`c${month}`}>
           <Ring slices={parts} total={spent} label={`Spent in ${title}`} />
@@ -50,20 +52,23 @@ export function Insights() {
             {byCategory(entries).map(({ categoryId, amount }) => {
               const c = find(categoryId), before = was.get(categoryId), gap = before === undefined ? 0 : amount - before, share = (amount / spent) * 100;
               const detail = [share < 1 ? 'Under 1%' : `${Math.round(share)}%`, !against || gap === 0 ? null : `${formatINR(Math.abs(gap))} ${gap > 0 ? 'more' : 'less'}`].filter(Boolean).join(' · ');
-              return <Row key={categoryId} icon={<span aria-hidden className={`mx-1 size-2.5 shrink-0 rounded-full ${bgOf[c.color]}`} />} dot title={c.name} subtitle={detail} value={<span className="tabular-nums">{formatINR(amount)}</span>} onClick={() => { setFilter({ month, categoryId, query: '' }); goTab('history'); }} />;
+              return <Row key={categoryId} icon={<span aria-hidden className={`mx-1 size-2.5 shrink-0 rounded-full ${bgOf[c.color]}`} />} dot title={c.name} subtitle={detail} value={<span className="tabular-nums">{formatINR(amount)}</span>} onClick={() => inHistory({ month, categoryId })} />;
             })}
           </section>
         </div>
       )}
+      <div>
       {data.entries.length > 0 && <Section title="Six months"><MonthBars rows={monthly(all, last)} month={month} first={first} onPick={pick} /></Section>}
-      {spent > 0 && !more && <div className="flex justify-center"><TextButton onClick={() => setMore(true)}>Show More</TextButton></div>}
-      {spent > 0 && more && (
+      {spent > 0 && !more && !wide && <div className="flex justify-center"><TextButton onClick={() => setMore(true)}>Show More</TextButton></div>}
+      {spent > 0 && (more || wide) && (
         <>
           <Section title="Day by day" key={`d${month}`}><DayBars days={days} month={month} through={through} /></Section>
           <Section title="How you paid">{modes.map((m) => <Row key={m.mode ?? 'friend'} title={m.mode === null ? 'Paid by friends' : modeLabel(m.mode)} value={<span className="tabular-nums">{formatINR(m.amount)}</span>} />)}</Section>
           <Section title="Biggest expenses">{biggest.map((e) => <EntryRow key={e.id} entry={e} data={data} dated />)}</Section>
         </>
       )}
+      </div>
+      </div>
       {spent === 0 && <Empty icon="receipt" title={month === now ? 'No expenses this month' : `Nothing spent in ${title}`}>{month === now && 'Tap + to add one, and the graphs start here.'}</Empty>}
     </Page>
   );

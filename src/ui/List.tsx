@@ -30,8 +30,8 @@ export const Well = ({ at, size = 'md', children }: { at?: string; size?: keyof 
 );
 export const Badge = ({ icon, color, size = 'md' }: { icon: string; color: Color; size?: keyof typeof SIZE }) => <Well at={atOf[color]} size={size}><Glyph name={icon} /></Well>;
 
-export function Row({ icon, slim, dot, title, subtitle, value, onClick, chevron, children, danger, tint, label, muted }: {
-  icon?: ReactNode; /** A bare outline icon, without a well. */ slim?: ReactNode; /** The icon is only a coloured dot. */ dot?: boolean; title: ReactNode; subtitle?: ReactNode; value?: ReactNode; onClick?: (() => void) | undefined; chevron?: boolean; children?: ReactNode; danger?: boolean; tint?: boolean; label?: string; muted?: boolean;
+export function Row({ icon, slim, dot, title, subtitle, value, onClick, chevron, children, danger, tint, label, muted, pressed }: {
+  icon?: ReactNode; /** A bare outline icon, without a well. */ slim?: ReactNode; /** The icon is only a coloured dot. */ dot?: boolean; title: ReactNode; subtitle?: ReactNode; value?: ReactNode; onClick?: (() => void) | undefined; chevron?: boolean; children?: ReactNode; danger?: boolean; tint?: boolean; label?: string; muted?: boolean; /** For a row that switches something on and off. */ pressed?: boolean;
 }) {
   const body = (
     <>
@@ -47,7 +47,7 @@ export function Row({ icon, slim, dot, title, subtitle, value, onClick, chevron,
   );
   const cls = dot ? rowDot : icon ? rowIcon : slim ? rowSlim : rowBase;
   return onClick
-    ? <button type="button" onClick={onClick} aria-label={label} className={`${cls} transition-colors active:bg-press active:delay-75`}>{body}</button>
+    ? <button type="button" onClick={onClick} aria-label={label} aria-pressed={pressed} className={`${cls} transition-colors hover:bg-press active:bg-press active:delay-75`}>{body}</button>
     : <div className={cls}>{body}</div>;
 }
 

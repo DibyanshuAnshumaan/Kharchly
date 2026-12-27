@@ -78,7 +78,7 @@ export function CloudPage() {
             {busy ? <Row muted title="Backing up…" /> : <Row tint title="Back Up Now" onClick={() => void now()} />}
           </Group>
           <Group title="How often" footer="Kharchly backs up when you open it, if it's time and something has changed. The last five backups are kept."><div className="p-2"><Segmented label="How often" value={String(cloud.every)} options={FREQUENCY} onChange={(v) => void patchSettings({ cloud: { ...cloud, every: Number(v) as Every } })} /></div></Group>
-          <Group footer="Your recovery code brings your data back on another phone.">
+          <Group footer="Your recovery code brings your data back on another device.">
             <Row title="Show Recovery Code" onClick={() => (lock ? setAsking(true) : setSheet('code'))} chevron />
             <Row title="Restore an Earlier Backup" onClick={() => setSheet('restore')} chevron />
           </Group>
@@ -107,7 +107,7 @@ function CodeBody({ given, onSaved }: { given: string | undefined; onSaved: ((co
   const copy = async () => { try { await navigator.clipboard.writeText(showCode(code)); setCopied(true); } catch { setCopied(false); } };
   return (
     <SheetBody>
-      <p className="mb-4 px-2 text-center text-second">This is the only way to open your backups on another phone. Nobody can recover it for you.</p>
+      <p className="mb-4 px-2 text-center text-second">This is the only way to open your backups on another device. Nobody can recover it for you.</p>
       <div className="card mb-3 rounded-[26px] px-4 pt-5 pb-3 text-center">
         <p className="mx-auto min-h-[60px] max-w-[290px] font-mono text-[21px] leading-[30px] font-semibold tracking-wide select-all" aria-label={`Recovery code ${[...code].join(' ')}`}>{showCode(code)}</p>
         <div className="mt-1 flex justify-center" aria-live="polite"><TextButton onClick={() => void copy()}>{copied ? <><IoCheckmark className="mr-1.5" aria-hidden />Copied</> : <><IoCopyOutline className="mr-1.5" aria-hidden />Copy Code</>}</TextButton></div>
@@ -175,7 +175,7 @@ function RestoreBody({ own }: { own: string | undefined }) {
           </label>
           {error && <p role="alert" className="px-4 pt-3 text-sub text-danger">{error}</p>}
           <div className="mt-4"><BigButton disabled={!typed.trim() || busy} onClick={() => void look(typed)}>{busy ? 'Looking…' : 'Find My Backups'}</BigButton></div>
-          <p className="px-4 pt-4 text-foot text-second">It's the code you saved when you turned on Cloud Backup. Afterwards, use Kharchly on one phone only. Two with the same code would push out each other's backups.</p>
+          <p className="px-4 pt-4 text-foot text-second">It's the code you saved when you turned on Cloud Backup. Afterwards, use Kharchly on one device only. Two with the same code would push out each other's backups.</p>
         </>
       )}
       {own && !found && (error ? <p role="alert" className="px-4 py-6 text-center text-danger">{error}</p> : <p className="px-4 py-6 text-center text-second">Looking for your backups…</p>)}

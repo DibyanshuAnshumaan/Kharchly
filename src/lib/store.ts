@@ -2,18 +2,21 @@ import { useSyncExternalStore } from 'react';
 import { makeBackup, parseBackup } from './backup.ts';
 import { happenedAfter, openingOf, paidFrom } from './balance.ts';
 import { nextOpen, planExpense, skip, unpay, type Draft } from './bills.ts';
-import { limitToMention, withBudget, type Limit } from './budget.ts';
-import { clockTime, monthOf, nearDate, showTimesIn, todayISO, type ISODate } from './dates.ts';
+import { budgetFor, limitToMention, withBudget, type Limit } from './budget.ts';
+import { clockTime, monthName, monthOf, nearDate, shiftMonth, showTimesIn, todayISO, type ISODate, type MonthKey } from './dates.ts';
 import { DEVICE } from './device.ts';
 import * as db from './db.ts';
 import { emptyData } from './defaults.ts';
 import { catchUp } from './recurring.ts';
-import { costs, tabs } from './people.ts';
+import { tabs } from './people.ts';
+import { everyday } from './trips.ts';
+import { SHELF } from './shared.ts';
+import { fundTarget } from './leftover.ts';
 import { formatINR, type Paise } from './money.ts';
 import { pack, WORTH_PACKING } from './pack.ts';
 import { bringReceipts, changeReceipts, eraseReceipts, handOver, hideReceipts, receiptsOf, type Change } from './receipts.ts';
 import type { Span } from './excel.ts';
-import { CASH, type Account, type AccountKind, type CardInfo, type Category, type Cloud, type Data, type Entry, type Flow, type Goal, type GoalMove, type Opening, type Person, type Place, type Recurring, type Settings } from './types.ts';
+import { CASH, type Account, type AccountKind, type CardInfo, type Category, type Cloud, type Data, type Entry, type Flow, type Goal, type GoalMove, type Leftover, type Opening, type Person, type Place, type Recurring, type Settings, type Trip } from './types.ts';
 import { toast } from '../ui/Toast.tsx';
 
 export interface State { status: 'loading' | 'ready' | 'failed'; today: ISODate; data: Data }
@@ -167,7 +170,7 @@ export async function saveExpense(draft: Draft, old: Entry | null, ruleId: strin
 
   await nextPicture(); // the sheet starts to close before anything is worked out
   const month = monthOf(state.today);
-  const limit = monthOf(draft.date) === month ? limitToMention(before.categories, draft.categoryId, costs(before), costs(after), month) : null;
+  const limit = monthOf(draft.date) === month ? limitToMention(before.categories, draft.categoryId, everyday(before), everyday(after), month) : null;
   const rule = plan.entry.link && plan.entry.link.ruleId !== old?.link?.ruleId ? plan.rules.find((r) => r.id === ruleId) : undefined;
   // An amount entered later already holds this expense, so the account doesn't move. Say so, or it looks broken.
   const place = paidFrom(plan.entry), opening = place === null ? null : openingOf(place, after);
@@ -288,6 +291,47 @@ export async function skipOnce(rule: Recurring): Promise<void> {
 }
 export const deleteRecurring = (id: string): Promise<boolean> => delRow('recurring', id);
 
+// ----- trips -----
+const putTrips = (trips: Trip[]): db.Op => ({ store: 'settings', put: { ...state.data.settings, trips } });
+export const saveTrip = (t: Trip): Promise<boolean> => { const { trips } = state.data.settings; return commit([putTrips(trips.some((x) => x.id === t.id) ? trips.map((x) => (x.id === t.id ? t : x)) : [...trips, t])]); };
+const without = ({ tripId: _, ...e }: Entry): Entry => e;
+/** Its expenses stay, and count like any others again. */
+export async function deleteTrip(t: Trip): Promise<boolean> {
+  const mine = state.data.entries.filter((e) => e.tripId === t.id);
+  const ok = await commit([putTrips(state.data.settings.trips.filter((x) => x.id !== t.id)), ...mine.map((e): db.Op => ({ store: 'entries', put: without(e) }))]);
+  // Back come the trip and its expenses, as they are by then, unless one was deleted or joined another trip meanwhile.
+  if (ok) toast('Trip deleted', { label: 'Undo', run: () => {
+    const ids = new Set(mine.map((e) => e.id));
+    void commit([putTrips([...state.data.settings.trips.filter((x) => x.id !== t.id), t]), ...state.data.entries.filter((e) => ids.has(e.id) && !e.tripId).map((e): db.Op => ({ store: 'entries', put: { ...e, tripId: t.id } }))]);
+  } });
+  return ok;
+}
+export async function putInTrip(entries: Entry[], t: Trip): Promise<void> {
+  const put = (list: Entry[]) => commit(list.map((e): db.Op => ({ store: 'entries', put: e })));
+  if (await put(entries.map((e) => ({ ...e, tripId: t.id })))) toast(`Added ${entries.length} ${entries.length === 1 ? 'expense' : 'expenses'} to ${t.name}`, { label: 'Undo', run: () => void put(entries) });
+}
+
+// ----- leftover budget -----
+const chose = (month: MonthKey, to: Leftover['to']): Leftover[] => [...state.data.settings.leftovers.filter((l) => l.month !== month), { month, to }];
+export async function decideLeftover(month: MonthKey, to: Exclude<Leftover['to'], 'fund'>): Promise<void> {
+  if (await patchSettings({ leftovers: chose(month, to) })) toast(to === 'next' ? `Added to ${monthName(shiftMonth(month, 1))}'s budget` : 'Left as it is', { label: 'Undo', run: () => void forgetLeftover(month) });
+}
+export const forgetLeftover = (month: MonthKey): Promise<boolean> => patchSettings({ leftovers: state.data.settings.leftovers.filter((l) => l.month !== month) });
+export const fundOf = (d: Data): Goal | undefined => d.goals.find((g) => g.id === d.settings.fundId);
+/** Notes the amount in the Emergency Fund, and makes that goal first if it isn't there. No money moves: only the person can do that. */
+export async function addToFund(amount: Paise, month: MonthKey | null): Promise<void> {
+  const before = state.data, old = fundOf(before);
+  const base: Goal = old ?? { id: newId(), name: 'Emergency Fund', target: fundTarget(budgetFor(before.settings.budgets, monthOf(state.today)), amount), icon: 'shield', color: 'green', createdAt: Date.now(), moves: [] };
+  const move = newMove(amount), goal = { ...base, moves: [...base.moves, move] };
+  if (!(await commit([{ store: 'goals', put: goal }, { store: 'settings', put: { ...before.settings, fundId: goal.id, ...(month ? { leftovers: chose(month, 'fund') } : {}) } }]))) return;
+  toast(`Noted in ${goal.name}. Now transfer ${formatINR(amount)} yourself.`, { label: 'Undo', run: () => {
+    const now = state.data.goals.find((g) => g.id === goal.id), moves = now?.moves.filter((m) => m.id !== move.id) ?? [];
+    const ops: db.Op[] = !now ? [] : !old && !moves.length ? [{ store: 'goals', del: goal.id }] : [{ store: 'goals', put: { ...now, moves } }];
+    const s = state.data.settings;
+    void commit([...ops, { store: 'settings', put: { ...s, fundId: old || moves.length ? goal.id : null, ...(month ? { leftovers: s.leftovers.filter((l) => l.month !== month) } : {}) } }]);
+  } });
+}
+
 // ----- goals -----
 export const saveGoal = (g: Goal): Promise<boolean> => putRow('goals', g);
 export const deleteGoal = (id: string): Promise<boolean> => delRow('goals', id);
@@ -337,6 +381,7 @@ export async function restore(data: Data, cloud: Cloud | null = state.data.setti
 export async function eraseAll(): Promise<void> {
   await inOrder(() => db.replaceAll(emptyData()));
   await eraseReceipts();
+  try { await caches.delete(SHELF); } catch { /* nothing was shared to the app */ }
   try { for (const key of Object.keys(localStorage)) if (key.startsWith('kharchly-')) localStorage.removeItem(key); } catch { /* storage is off, so nothing is there */ }
   saved();
 }

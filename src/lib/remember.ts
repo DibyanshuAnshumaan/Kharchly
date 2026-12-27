@@ -24,11 +24,11 @@ function usual(newest: Entry[]): Paise {
   return best;
 }
 
-/** Every name with its expenses, the newest first. Recurring expenses add themselves, and a shared one is different every time. */
+/** Every name with its expenses, the newest first. Recurring expenses add themselves, a shared one is different every time, and one in another currency would come back at a price from the trip. */
 const groupsOf = once((entries: Entry[]) => {
   const groups = new Map<string, Entry[]>();
   for (const e of entries) {
-    if (!e.note || e.recurringId || e.paidBy || e.shares.length) continue;
+    if (!e.note || e.recurringId || e.paidBy || e.shares.length || e.foreign) continue;
     const key = keyOf(e.note), seen = groups.get(key);
     if (seen) seen.push(e); else if (key) groups.set(key, [e]);
   }

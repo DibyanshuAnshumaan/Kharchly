@@ -3,7 +3,7 @@ import { IoAdd, IoCalendar, IoCalendarOutline, IoHome, IoHomeOutline, IoPieChart
 import { TABS, type Tab } from './nav.ts';
 
 /** An outline, and a filled one for the chosen tab. */
-const ICON: Record<Tab, [(p: any) => any, (p: any) => any]> = { home: [IoHomeOutline, IoHome], history: [IoTimeOutline, IoTime], bills: [IoCalendarOutline, IoCalendar], insights: [IoPieChartOutline, IoPieChart], money: [IoWalletOutline, IoWallet] };
+export const ICON: Record<Tab, [(p: any) => any, (p: any) => any]> = { home: [IoHomeOutline, IoHome], history: [IoTimeOutline, IoTime], bills: [IoCalendarOutline, IoCalendar], insights: [IoPieChartOutline, IoPieChart], money: [IoWalletOutline, IoWallet] };
 const PAD = 4; // space between the bar's edge and the droplet
 const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(low, n));
 const place = (x: string, sx = 1, sy = 1) => `translateX(${x}) scale(${sx}, ${sy})`;

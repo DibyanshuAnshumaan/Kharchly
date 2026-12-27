@@ -18,7 +18,7 @@ export function toast(text: string, action?: Note['action']) {
 export function ToastHost() {
   const n = useSyncExternalStore((cb) => { subs.add(cb); return () => { subs.delete(cb); }; }, () => note);
   return (
-    <div aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-[calc(92px+env(safe-area-inset-bottom))] z-40 flex justify-center">
+    <div aria-live="polite" className="toast-pos pointer-events-none fixed right-4 z-40 flex justify-center">
       {n && (
         <div key={n.id} className="glass relative animate-rise pointer-events-auto flex min-h-11 max-w-md items-center gap-3 rounded-[22px] py-1 pr-2 pl-4 text-sub">
           <span className="py-1.5 pr-2">{n.text}</span>

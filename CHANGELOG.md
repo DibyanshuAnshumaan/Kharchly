@@ -1,5 +1,32 @@
 # Changelog
 
+## 2.3.0 (28 December 2026)
+
+Trips
+- Give a trip its own dates and budget, under Money. Expenses on those days join it by themselves, and by choice they stay out of the monthly budget, the limits and safe to spend.
+- Pay in another currency. You enter what one of it costs in rupees, type the price you see, and Kharchly saves both. It never looks rates up.
+- Home shows the trip that is on, with what is left for each day.
+
+What a month leaves
+- In the first days of a month, Home asks what to do with last month's unspent budget: put it in an Emergency Fund, add it to the new month, or leave it. Under Settings, Unspent budget, it can also carry over by itself.
+- The Emergency Fund is a goal that only keeps count. Kharchly can't move money, and says so: you transfer it yourself.
+
+New on Home
+- Month forecast: where the month is heading at this pace. Bills and single large purchases count once. It can be hidden.
+
+Friends
+- Remind writes a friendly message with what is still open, to send in WhatsApp or any other app.
+
+History
+- Filters by amount, way of paying, account and trip, for one month or all of them.
+
+Android
+- Share a payment screenshot to Kharchly, and Quick Add opens with it attached.
+
+Tablets and computers
+- With room for it, the tabs stand at the side and every page uses the width: History shows its categories beside the list, and Bills its calendar.
+- Sheets open as windows in the middle, rows of choices turn with the mouse wheel, and there are keys: N for a new expense, / to search, 1 to 5 for the tabs. Settings lists them.
+
 ## 2.2.0 (27 December 2026)
 
 Receipts and payment screenshots

@@ -23,13 +23,21 @@ import { HomeLayout, Personalise } from './screens/Personalise.tsx';
 import { Privacy } from './screens/Privacy.tsx';
 import { ReceiptsPage } from './screens/Receipts.tsx';
 import { Settings } from './screens/Settings.tsx';
+import { TripPage } from './screens/Trips.tsx';
 import { Welcome } from './screens/Welcome.tsx';
 import { BigButton, Empty } from './ui/List.tsx';
 import { Guard } from './ui/Guard.tsx';
-import { AlertHost } from './ui/Sheet.tsx';
+import { AlertHost, askConfirm } from './ui/Sheet.tsx';
 import { ToastHost } from './ui/Toast.tsx';
 import './ui/keyboard.ts';
+import { SideBar } from './ui/SideBar.tsx';
 import { TabBar } from './ui/TabBar.tsx';
+import { useDesk } from './ui/media.ts';
+import { watchMouse } from './ui/mouse.ts';
+import { WIDE } from './lib/search.ts';
+import { amountIn, takeShared } from './lib/shared.ts';
+import { PictureError, takePicture } from './lib/picture.ts';
+import { MOST } from './lib/receipts.ts';
 import { watchEffects } from './ui/effects.ts';
 import { idle } from './ui/idle.ts';
 import { useThisLook } from './ui/look.ts';
@@ -37,7 +45,7 @@ import { act, TABS, UIContext, type Filter, type Tab, type UI } from './ui/nav.t
 
 interface Route { tab: Tab; pages: string[] }
 const PAGES: Record<Tab, string[]> = { home: ['settings', 'personalise', 'layout', 'recurring', 'categories', 'receipts', 'lock', 'privacy', ...(HAS_CLOUD ? ['cloud'] : [])], history: [], bills: ['recurring'], insights: [], money: ['banks', 'cards', 'friends'] };
-const isPage = (tab: Tab, page: string) => PAGES[tab].includes(page) || (tab !== 'history' && tab !== 'insights' && page.startsWith('place-')) || ((tab === 'money' || tab === 'home') && page.startsWith('person-'));
+const isPage = (tab: Tab, page: string) => PAGES[tab].includes(page) || (tab !== 'history' && tab !== 'insights' && page.startsWith('place-')) || ((tab === 'money' || tab === 'home') && (page.startsWith('person-') || page.startsWith('trip-')));
 /** A page's name from its address. A broken address gives an empty name, which shows as something that no longer exists. */
 const nameIn = (page: string): string => { try { return decodeURIComponent(page.slice(page.indexOf('-') + 1)); } catch { return ''; } };
 const hashOf = ({ tab, pages }: Route) => `#/${[tab, ...pages].join('/')}`;
@@ -51,8 +59,8 @@ function readRoute(): Route {
 if (location.hash.endsWith('/lock')) history.replaceState(null, '', '#/home/settings');
 
 // Holding the icon on Android offers Add expense, which opens this address.
-const fromShortcut = location.search === '?add';
-if (fromShortcut) history.replaceState(null, '', location.pathname + location.hash);
+const fromShortcut = location.search === '?add', fromShare = location.search === '?shared';
+if (fromShortcut || fromShare) history.replaceState(null, '', location.pathname + location.hash);
 
 /** Quick Add, or the form of one expense. `at` is the clock time it was opened, or empty while it's only made ready from `made`. */
 interface Open { key: number; made: Data; at: string | null; entry?: Entry | undefined; start?: Start | undefined }
@@ -61,7 +69,7 @@ let sheetKey = 0;
 function App() {
   const status = usePick((s) => s.status), today = usePick((s) => s.today), settings = usePick((s) => s.data.settings);
   const [route, setRoute] = useState(readRoute);
-  const [filter, setFilterState] = useState<Filter>({ month: monthOf(today), categoryId: null, query: '' });
+  const [filter, setFilterState] = useState<Filter>({ month: monthOf(today), all: false, categoryId: null, query: '', more: WIDE });
   const [sheet, setSheet] = useState<Open | null>(null);
   const openSheet = useCallback((s: Partial<Open> = {}) => setSheet((now) => ({ ...(s.entry || s.start || !now || now.at !== null || now.made !== getState().data ? { key: ++sheetKey, made: getState().data, ...s } : now), at: clockTime() })), []);
   const closeSheet = useCallback(() => setSheet(null), []);
@@ -73,7 +81,9 @@ function App() {
   const shown = useDeferredValue(route), spot = hashOf(shown);
   useLayoutEffect(() => { at.current = spot; window.scrollTo(0, scroll.current[spot] ?? 0); }, [spot]);
   useEffect(() => { const on = () => { scroll.current[at.current] = window.scrollY; }; addEventListener('scroll', on, { passive: true }); return () => removeEventListener('scroll', on); }, []);
-  useEffect(() => { if (status === 'ready' && settings.onboarded && (settings.openToAdd || fromShortcut)) openSheet(); }, [status === 'ready']);
+  useEffect(() => { if (status === 'ready' && settings.onboarded && (settings.openToAdd || fromShortcut) && !fromShare) openSheet(); }, [status === 'ready']);
+  // Another app shared a picture or a text: Quick Add opens with it. Nothing is saved until the person says so.
+  useEffect(() => { if (status === 'ready' && settings.onboarded && fromShare) void sharedStart().then((start) => { if (start) openSheet({ start }); }); }, [status === 'ready', settings.onboarded]);
   // Quick Add is put together while nothing else happens, so it's there the moment + is tapped. Any change makes a new one.
   useEffect(() => {
     if (!settings.onboarded) return;
@@ -106,11 +116,10 @@ function App() {
   const month = useRef(monthOf(today));
   useEffect(() => { const m = monthOf(today); if (m !== month.current) { month.current = m; setFilterState((f) => ({ ...f, month: m, categoryId: null })); } }, [today]);
 
-  const goTab = useCallback((tab: Tab) => {
-    const now = readRoute();
-    if (now.tab === tab && !now.pages.length) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
-    const next: Route = { tab, pages: [] };
-    if (tab === 'history' && tab !== now.tab) scroll.current[hashOf(next)] = 0;
+  const goTab = useCallback((tab: Tab, page?: string) => {
+    const now = readRoute(), next: Route = { tab, pages: page ? [page] : [] };
+    if (hashOf(now) === hashOf(next)) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    if (page || (tab === 'history' && tab !== now.tab)) scroll.current[hashOf(next)] = 0;
     history.replaceState(null, '', hashOf(next));
     setRoute(next);
   }, []);
@@ -123,11 +132,30 @@ function App() {
       history.replaceState(null, '', hashOf(next)); setRoute(next);
     },
     setFilter: (f) => setFilterState((old) => ({ ...old, ...f })),
+    inHistory: (f) => { setFilterState((old) => ({ month: old.month, all: false, categoryId: null, query: '', more: WIDE, ...f })); goTab('history'); },
     add: (start) => openSheet(start ? { start } : {}),
     edit: (entry) => openSheet({ entry }),
   }), [shown, filter]);
 
   act.edit = ui.edit;
+  const desk = useDesk(), free = status === 'ready' && settings.onboarded && !(lock !== null && locked);
+  // Keys for people at a computer. Never while something is open or being typed in.
+  useEffect(() => {
+    if (!free) return;
+    const on = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || (e.target as HTMLElement).matches?.('input, textarea, select, [role=slider]') || document.querySelector('dialog[open]')) return;
+      const step = (label: string) => document.querySelector<HTMLButtonElement>(`main [data-step="${label}"]:not(:disabled)`)?.click();
+      if (e.key === 'n' || e.key === 'N' || e.key === '+') openSheet();
+      else if (e.key === '/') { goTab('history'); setTimeout(() => document.getElementById('search')?.focus(), 80); }
+      else if (/^[1-5]$/.test(e.key)) goTab(TABS[Number(e.key) - 1]!.id);
+      else if (e.key === 'ArrowLeft') step('back'); else if (e.key === 'ArrowRight') step('on');
+      else if (e.key === 'Escape' && readRoute().pages.length) ui.back();
+      else return;
+      e.preventDefault();
+    };
+    addEventListener('keydown', on);
+    return () => removeEventListener('keydown', on);
+  }, [free, ui]);
 
   if (status === 'loading') return null;
   if (status === 'failed') {
@@ -145,18 +173,30 @@ function App() {
   const page = shown.pages.at(-1) ?? '';
   const screen = page === 'settings' ? <Settings /> : page === 'personalise' ? <Personalise /> : page === 'layout' ? <HomeLayout /> : page === 'recurring' ? <RecurringList /> : page === 'categories' ? <Categories /> : page === 'lock' ? <LockPage /> : page === 'cloud' ? <CloudPage /> : page === 'privacy' ? <Privacy /> : page === 'receipts' ? <ReceiptsPage />
     : page === 'banks' ? <BanksPage /> : page === 'cards' ? <CardsPage /> : page === 'friends' ? <FriendsPage /> : page.startsWith('person-') ? <PersonPage id={nameIn(page)} />
+    : page.startsWith('trip-') ? <TripPage id={nameIn(page)} />
     : page ? <PlacePage place={nameIn(page)} />
     : shown.tab === 'history' ? <History /> : shown.tab === 'bills' ? <BillsTab /> : shown.tab === 'insights' ? <Insights /> : shown.tab === 'money' ? <Money /> : <Home />;
   return (
     <UIContext value={ui}>
-      <main key={spot}>{screen}</main>
-      <TabBar tab={route.tab} goTab={goTab} add={openSheet as () => void} />
+      <div className="beside"><main key={spot}>{screen}</main></div>
+      {desk ? <SideBar tab={route.tab} inSettings={route.pages[0] === 'settings'} goTab={goTab} add={openSheet as () => void} /> : <TabBar tab={route.tab} goTab={goTab} add={openSheet as () => void} />}
       {sheet && <Guard key={sheet.key} hidden={sheet.at === null}><ExpenseSheet entry={sheet.entry} start={sheet.start} openedAt={sheet.at} onClose={closeSheet} /></Guard>}
       {shut && <LockScreen lock={lock} onOpen={() => setLocked(false)} />}
       <ToastHost />
       <AlertHost />
     </UIContext>
   );
+}
+
+/** Makes what another app shared ready for Quick Add. */
+async function sharedStart(): Promise<Start | null> {
+  const got = await takeShared().catch(() => null);
+  if (!got) return null;
+  const pictures: NonNullable<Start['pictures']> = []; let problem = '';
+  for (const f of got.files.slice(0, MOST)) try { pictures.push(await takePicture(f)); } catch (e) { problem = e instanceof PictureError ? e.message : "Kharchly can't open that file. Choose a photo or a screenshot."; }
+  const amount = amountIn(got.text);
+  if (problem) void askConfirm({ title: "Couldn't add that", message: problem, confirm: 'OK', only: true });
+  return pictures.length || amount ? { pictures, ...(amount ? { amount } : {}) } : null;
 }
 
 // ---------- start ----------
@@ -190,6 +230,7 @@ const watchMidnight = () => {
 };
 watchMidnight();
 
+watchMouse();
 // Safari only shows pressed states on buttons when the page listens for touches.
 document.addEventListener('touchstart', () => {}, { passive: true });
 

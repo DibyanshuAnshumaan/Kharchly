@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { ANDROID, APPLE, installed } from '../lib/device.ts';
+import { ANDROID, APPLE, installed, MAC_SAFARI } from '../lib/device.ts';
 
 interface Offer extends Event { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }> }
 const offer = (): Offer | null => (window as { kharchlyInstall?: Offer | null }).kharchlyInstall ?? null;
 /** 'button' when the browser can install it straight away, 'steps' when the person does it from the browser's menu. */
 export type Install = 'button' | 'steps' | null;
-const now = (): Install => (installed() ? null : offer() ? 'button' : APPLE || ANDROID ? 'steps' : null);
+const now = (): Install => (installed() ? null : offer() ? 'button' : APPLE || ANDROID || MAC_SAFARI ? 'steps' : null);
 
 export function useInstall(): { how: Install; ask: () => Promise<boolean> } {
   const [how, setHow] = useState(now);

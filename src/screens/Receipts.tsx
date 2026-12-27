@@ -121,7 +121,7 @@ export function ReceiptsPage() {
   const list = count ? latest(data.entries.filter((e) => all.has(e.id))) : [];
   return (
     <Page title="Receipts" back={useBack()}>
-      <Group footer={`Receipts stay on this ${DEVICE}. They aren't part of Cloud Backup or exported files, so they don't move to a new phone. Share any you need to keep elsewhere.`}>
+      <Group footer={`Receipts stay on this ${DEVICE}. They aren't part of Cloud Backup or exported files, so they don't move to a new device. Share any you need to keep elsewhere.`}>
         <Row title="Pictures" value={<span className="text-second">{count ? `${count}, ${mb(size)}` : 'None'}</span>} />
       </Group>
       {lost.length > 0 && <Group footer="They belong to expenses that aren't in Kharchly any more, for example after importing an older backup."><Row danger title={`Delete ${lost.length} Without an Expense`} onClick={async () => { if (await askConfirm({ title: 'Delete these pictures?', message: "This can't be undone.", confirm: 'Delete', danger: true })) void removeReceipts(lost); }} /></Group>}
