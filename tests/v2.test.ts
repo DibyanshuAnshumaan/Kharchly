@@ -46,7 +46,7 @@ test('owing a friend, paying part, then all of it', () => {
   d.flows = [flow(460, '2026-12-03', 'bank', null, 'riya')];
   assert.deepEqual([t().net, t().yours.map((x) => x.left)], [-rs(40), [0, rs(40)]]);
   assert.equal(total(costs(d)), rs(500)); // paying a friend back is not spending a second time
-  d.flows.push(flow(40, '2026-12-04', CASH, null, 'riya'));
+  d.flows = [...d.flows, flow(40, '2026-12-04', CASH, null, 'riya')]; // the app never changes a list, it makes a new one
   assert.equal(t().net, 0);
 });
 test('money that went to a friend and came back does not settle a later share', () => {
@@ -102,7 +102,7 @@ test('limit used, statement and due date', () => {
   d.flows = [flow(5000, '2026-12-20', 'bank', 'cc')];
   assert.deepEqual([at('2026-12-25').bill!.state, at('2026-12-25').bill!.left], ['today', rs(700)]);
   assert.equal(at('2026-12-26').bill!.state, 'overdue');
-  d.flows.push(flow(700, '2026-12-26', 'bank', 'cc'));
+  d.flows = [...d.flows, flow(700, '2026-12-26', 'bank', 'cc')];
   assert.deepEqual([at('2026-12-27').bill!.state, at('2026-12-27').bill!.left, at('2026-12-27').owed], ['paid', 0, rs(300)]);
   s = at('2027-01-05'); // a new statement closes today
   assert.deepEqual(s.bill, { due: '2027-01-25', state: 'due', billed: rs(300), left: rs(300) });

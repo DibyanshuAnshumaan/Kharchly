@@ -17,6 +17,9 @@ declare module 'react' {
   export const Fragment: any;
   export function useId(): string;
   export function useDeferredValue<T>(value: T): T;
+  export class Component<P = {}, S = {}> { constructor(props: P); props: P; state: S; render(): ReactNode }
+  export function startTransition(change: () => void): void;
+  export function createElement(type: any, props?: Record<string, unknown> | null, ...children: any[]): any;
   export function memo<P>(component: (props: P) => any, same?: (a: P, b: P) => boolean): (props: P & { key?: string | number }) => any;
   export function useContext<T>(ctx: Context<T>): T;
   export function createContext<T>(value: T): Context<T>;

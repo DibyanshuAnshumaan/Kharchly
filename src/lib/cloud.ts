@@ -89,7 +89,7 @@ export interface Stored { at: number; size: number }
 async function ask(base: string, keys: Keys, method: string, path = '', body?: string): Promise<Response> {
   let r: Response;
   try {
-    r = await fetch(`${base}/v1/${keys.vault}${path}`, { method, headers: { authorization: `Bearer ${keys.token}`, ...(body ? { 'content-type': 'text/plain' } : {}) }, ...(body ? { body } : {}), signal: AbortSignal.timeout(40_000), cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
+    r = await fetch(`${base}/v1/${keys.vault}${path}`, { method, headers: { authorization: `Bearer ${keys.token}`, ...(body ? { 'content-type': 'text/plain' } : {}) }, ...(body ? { body } : {}), signal: AbortSignal.timeout(40_000), cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error' }); // the server never sends anyone elsewhere, so the proof of ownership isn't handed on
   } catch { throw new CloudError('offline'); }
   if (r.ok) return r;
   throw new CloudError(r.status === 404 ? 'missing' : r.status === 413 ? 'big' : r.status === 429 ? 'busy' : r.status === 507 ? 'full' : 'server');

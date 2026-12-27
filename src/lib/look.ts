@@ -1,4 +1,5 @@
-import { useData } from './store.ts';
+import { find, once } from './index.ts';
+import { usePick } from './store.ts';
 import type { Account, Category, Color } from './types.ts';
 
 /** The colour an icon's well is made of. Full class names, so Tailwind can find them. */
@@ -13,20 +14,20 @@ export const bgOf: Record<Color, string> = {
 export const colorName: Record<Color, string> = {
   blue: 'Blue', orange: 'Orange', aqua: 'Teal', yellow: 'Yellow', magenta: 'Pink', green: 'Green', violet: 'Violet', red: 'Red',
 };
-const byOrder = (a: { order: number }, b: { order: number }) => a.order - b.order;
-const UNKNOWN: Category = { id: '', name: 'Uncategorised', icon: 'pricetag', color: 'blue', order: 999, archived: true, limits: [] };
+const inOrder = once((rows: { order: number; archived: boolean }[]) => rows.filter((r) => !r.archived).sort((a, b) => a.order - b.order));
+export const UNKNOWN: Category = { id: '', name: 'Uncategorised', icon: 'pricetag', color: 'blue', order: 999, archived: true, limits: [] };
 
 export function useCategories() {
-  const { categories } = useData();
+  const categories = usePick((s) => s.data.categories);
   return {
-    active: categories.filter((c) => !c.archived).sort(byOrder),
-    find: (id: string): Category => categories.find((c) => c.id === id) ?? UNKNOWN,
+    active: inOrder(categories) as Category[],
+    find: (id: string): Category => find(categories, id) ?? UNKNOWN,
   };
 }
 export function useAccounts() {
-  const { accounts } = useData();
+  const accounts = usePick((s) => s.data.accounts);
   return {
-    active: accounts.filter((a) => !a.archived).sort(byOrder),
-    find: (id: string | null): Account | null => accounts.find((a) => a.id === id) ?? null,
+    active: inOrder(accounts) as Account[],
+    find: (id: string | null): Account | null => find(accounts, id) ?? null,
   };
 }

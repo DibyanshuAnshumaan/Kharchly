@@ -1,5 +1,30 @@
 # Changelog
 
+## 2.2.0 (27 December 2026)
+
+Receipts and payment screenshots
+- Tap the camera in Quick Add, or in any expense, to add up to ten pictures. Tap one to see it large, look closer, share it or take it off.
+- They stay on your phone: never in Cloud Backup, never in an exported file, never sent anywhere. The place and time a photo carries inside aren't kept.
+- History marks expenses that have a receipt and can show only those. A Receipts page in Settings shows them all and how much room they take.
+
+Quicker, above all on cheap phones and with years of expenses
+- Opening the app takes about 40% less time with 5,000 expenses. They are also kept in one packed copy that is quick to read, and asked for before the app itself has loaded.
+- Coming back to the app no longer reads everything again.
+- Every tab, Save and Quick Add answer sooner. Quick Add is put together while nothing else happens, so it's there when you tap +.
+- Balances, totals, suggestions and search remember their answers until something changes, and only what changed is drawn again.
+- The copy kept for offline use is about 40% smaller.
+
+Credit cards
+- Nine looks to choose from, the same as in the iPhone app.
+
+Fixed
+- Undo, after paying a bill with one tap, could lose the expense that Kharchly had added for it. It now brings it back.
+- A backup file made to do harm could freeze the app. Such files are now refused or read safely.
+
+Security
+- Erasing Kharchly from the lock screen also deletes receipts and every small thing the app remembers.
+- Cloud Backup never follows the server to another address.
+
 ## 2.1.0 (25 December 2026)
 
 Android

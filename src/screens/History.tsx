@@ -2,44 +2,42 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { IoCloseCircle, IoSearch } from 'react-icons/io5';
 import { inMonth, total } from '../lib/budget.ts';
 import { dayLabel, monthLabel } from '../lib/dates.ts';
-import { newestFirst } from '../lib/entries.ts';
+import { latest } from '../lib/index.ts';
 import { paidBack } from '../lib/people.ts';
-import { useAccounts, useCategories } from '../lib/look.ts';
+import { useCategories } from '../lib/look.ts';
 import { formatINR } from '../lib/money.ts';
-import { useStore } from '../lib/store.ts';
-import { modeLabel, type Entry } from '../lib/types.ts';
+import { useReceipts } from '../lib/receipts.ts';
+import { search, prepareSearch } from '../lib/search.ts';
+import { getState, useStore } from '../lib/store.ts';
+import type { Entry } from '../lib/types.ts';
 import { EntryRow } from '../ui/EntryRow.tsx';
 import { Empty } from '../ui/List.tsx';
 import { Page } from '../ui/Page.tsx';
+import { idle } from '../ui/idle.ts';
 import { useUI } from '../ui/nav.ts';
 import { MonthButtons } from './Home.tsx';
 
+const CLIPPED = ' receipts'; // no category has an id like this
 const FIRST = 16, STEP = 60; // rows drawn at once, and added as the end comes near
 
 export function History() {
   const { today, data } = useStore();
   const { filter, setFilter } = useUI();
   const categories = useCategories();
-  const accounts = useAccounts();
   // The box shows each letter at once. The list follows when the phone has a moment, so typing never waits for it.
   const query = useDeferredValue(filter.query.trim().toLowerCase());
   const back = paidBack(data);
   const cost = (list: Entry[]) => total(list) - list.reduce((n, e) => n + (back.get(e.id) ?? 0), 0);
-  const month = useMemo(() => inMonth(data.entries, filter.month), [data.entries, filter.month]);
-  // Each expense's words, put together once, on the first search.
-  const texts = useMemo(() => {
-    if (!query) return null;
-    const names = new Map(data.people.map((p) => [p.id, p.name]));
-    return new Map(data.entries.map((e) => [e.id, `${e.note} ${categories.find(e.categoryId).name} ${e.paidBy ? '' : `${modeLabel(e.mode)} ${accounts.find(e.accountId)?.name ?? ''}`} ${[...e.shares.map((x) => x.personId), e.paidBy].map((id) => names.get(id ?? '') ?? '').join(' ')} ${e.amount / 100}`.toLowerCase()]));
-  }, [data, query !== '']);
-  const matches = useMemo(() => {
-    if (!query || !texts) return newestFirst(filter.categoryId ? month.filter((e) => e.categoryId === filter.categoryId) : month);
-    const words = query.replace(/[₹,]/g, '').split(/\s+/);
-    return newestFirst(data.entries.filter((e) => { const text = texts.get(e.id) ?? ''; return words.every((w) => text.includes(w)); }));
-  }, [data, query, texts, month, filter.categoryId]);
+  const month = inMonth(data.entries, filter.month);
+  // Only what has a receipt. Offered in months that have one.
+  const receipts = useReceipts(), [clipped, setClipped] = useState(false);
+  const some = clipped || (receipts.size > 0 && month.some((e) => receipts.has(e.id)));
+  const matches = useMemo(() => latest(query ? search(data, query) : filter.categoryId || clipped ? month.filter((e) => (!filter.categoryId || e.categoryId === filter.categoryId) && (!clipped || receipts.has(e.id))) : month), [data, query, month, filter.categoryId, clipped, receipts]);
+  // The words of years of expenses are put together a little at a time while nothing else happens, so the first letter typed doesn't wait for them.
+  useEffect(() => { let n = 0; const stop = idle(function more() { if (prepareSearch(getState().data, n, 250)) { n += 250; return more; } return null; }); return stop; }, []);
   // The first screenful comes at once, so the tab opens without a wait. More follows as the person scrolls.
   const [shown, setShown] = useState(FIRST);
-  const which = `${filter.month} ${filter.categoryId} ${query}`;
+  const which = `${filter.month} ${filter.categoryId} ${query} ${clipped}`;
   const [of, setOf] = useState(which);
   if (of !== which) { setOf(which); setShown(FIRST); }
   const end = useRef<HTMLDivElement>(null);
@@ -65,12 +63,12 @@ export function History() {
         {filter.query && <button type="button" aria-label="Clear search" onClick={() => setFilter({ query: '' })} className="-mr-3 flex size-11 items-center justify-center text-[19px] text-second"><IoCloseCircle aria-hidden /></button>}
       </label>
 
-      {!query && inUse.length > 1 && (
+      {!query && (inUse.length > 1 || some) && (
         <div role="group" aria-label="Filter by category" className="no-bar -mx-4 mb-3 flex gap-2 overflow-x-auto px-4">
-          {[{ id: null as string | null, name: 'All' }, ...inUse].map((c) => {
-            const on = filter.categoryId === c.id;
+          {[{ id: null as string | null, name: 'All' }, ...(some ? [{ id: CLIPPED as string | null, name: 'Receipts' }] : []), ...inUse].map((c) => {
+            const on = c.id === CLIPPED ? clipped : c.id === null ? filter.categoryId === null && !clipped : filter.categoryId === c.id;
             return (
-              <button key={c.id ?? 'all'} type="button" aria-pressed={on} onClick={() => setFilter({ categoryId: on ? null : c.id })} className="flex min-h-11 shrink-0 items-center active:opacity-60">
+              <button key={c.id ?? 'all'} type="button" aria-pressed={on} onClick={() => { if (c.id === CLIPPED) { setClipped(!clipped); return; } if (c.id === null) setClipped(false); setFilter({ categoryId: on ? null : c.id }); }} className="flex min-h-11 shrink-0 items-center active:opacity-60">
                 <span className={`flex h-9 items-center rounded-full px-4 text-sub transition-colors duration-200 ${on ? 'lens font-medium' : 'text-second'}`}>{c.name}</span>
               </button>
             );
@@ -84,17 +82,17 @@ export function History() {
       </div>
 
       {[...days].map(([date, rows]) => (
-        <section key={date} className="mb-5">
+        <section key={date} className="day mb-5" style={{ containIntrinsicBlockSize: `auto ${rows.length * 60 + 26}px` }}>
           <div className="flex items-baseline justify-between px-4 pb-1.5 text-sub text-second">
             <h3 className="font-semibold">{dayLabel(date, today)}</h3><span className="tabular-nums">{formatINR(cost(rows))}</span>
           </div>
-          <div className="card overflow-hidden rounded-[26px]">{rows.map((e) => <EntryRow key={e.id} entry={e} />)}</div>
+          <div className="card overflow-hidden rounded-[26px]">{rows.map((e) => <EntryRow key={e.id} entry={e} data={data} />)}</div>
         </section>
       ))}
       {more && <div ref={end} aria-hidden className="h-px" />}
       {matches.length === 0 && (query
         ? <Empty icon="receipt" title="No matches">Try a note, category, account or amount.</Empty>
-        : <Empty icon="receipt" title="No expenses">{filter.categoryId ? 'Nothing in this category this month.' : 'Expenses you add will show up here.'}</Empty>)}
+        : <Empty icon="receipt" title="No expenses">{clipped ? 'Nothing with a receipt here this month.' : filter.categoryId ? 'Nothing in this category this month.' : 'Expenses you add will show up here.'}</Empty>)}
     </Page>
   );
 }

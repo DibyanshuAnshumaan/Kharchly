@@ -1,4 +1,5 @@
 import type { ISODate } from './dates.ts';
+import { whole } from './index.ts';
 import type { Paise } from './money.ts';
 import { CASH, isCard, type Data, type Entry, type Flow, type Opening, type Place } from './types.ts';
 
@@ -31,7 +32,9 @@ function loggedOn(card: Place, d: Data, through?: ISODate): Paise {
 }
 
 /** What the place holds now, or held at the end of `through`. Null when no balance had been entered for it by then. A credit card always has one. */
-export function balanceOf(place: Place, d: Data, through?: ISODate): Paise | null {
+export const balanceOf = (place: Place, d: Data, through?: ISODate): Paise | null => (through ? work(place, d, through) : now(place, d));
+const now = whole((place, d) => work(place, d));
+function work(place: Place, d: Data, through?: ISODate): Paise | null {
   const opening = openingOf(place, d);
   if (!opening && isCard(d.accounts.find((a) => a.id === place))) return loggedOn(place, d, through);
   if (!opening || (through && opening.date > through)) return null;
@@ -48,7 +51,7 @@ export function balanceOf(place: Place, d: Data, through?: ISODate): Paise | nul
 
 export type Activity = { date: string } & ({ kind: 'expense'; entry: Entry } | { kind: 'flow'; flow: Flow; change: Paise } | { kind: 'set'; opening: Opening });
 /** Everything that touched a place, latest first, with the moment its balance was entered. */
-export function activityOf(place: Place, d: Data): Activity[] {
+export const activityOf: (place: Place, d: Data) => Activity[] = whole((place, d) => {
   const opening = openingOf(place, d);
   const list: (Moment & { item: Activity })[] = [];
   for (const entry of d.entries) if (paidFrom(entry) === place) list.push({ ...pick(entry), item: { date: entry.date, kind: 'expense', entry } });
@@ -57,5 +60,5 @@ export function activityOf(place: Place, d: Data): Activity[] {
   if (!opening) return list.map((x) => x.item);
   const set: Activity = { date: opening.date, kind: 'set', opening };
   return [...list.filter((x) => happenedAfter(x, opening)).map((x) => x.item), set, ...list.filter((x) => !happenedAfter(x, opening)).map((x) => x.item)];
-}
+});
 const pick = ({ date, time, createdAt }: Moment): Moment => ({ date, time, createdAt });

@@ -15,6 +15,8 @@ export interface UI {
   /** Opens Quick Add, filled in for a recurring expense or a friend if one is given. */
   add: (start?: Start) => void; edit: (e: Entry) => void;
 }
+/** The same for rows, which would otherwise be drawn again whenever the page or a filter changes. The app sets it. */
+export const act: Pick<UI, 'edit'> = { edit: () => {} };
 export const UIContext = createContext<UI>(null as unknown as UI);
 export const useUI = (): UI => useContext(UIContext);
 /** The back button of a page: where it leads, and going there. */

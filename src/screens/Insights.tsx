@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { byCategory, inMonth, total } from '../lib/budget.ts';
 import { diffDays, monthLabel, monthName, monthOf, shiftMonth, type MonthKey } from '../lib/dates.ts';
 import { byMode, changes, compare, daily, monthly, slices } from '../lib/insights.ts';
+import { firstMonth } from '../lib/index.ts';
 import { bgOf, useCategories } from '../lib/look.ts';
 import { formatINR } from '../lib/money.ts';
 import { costs } from '../lib/people.ts';
@@ -30,7 +31,7 @@ export function Insights() {
   const days = daily(all, month);
   const through = month === now ? diffDays(`${month}-01`, today) + 1 : days.length;
   const against = compare(all, month, today);
-  const first = data.entries.reduce((m, e) => (monthOf(e.date) < m ? monthOf(e.date) : m), now);
+  const first = firstMonth(data.entries, now);
   const last = month < shiftMonth(now, -5) ? shiftMonth(month, 5) : now;
   const cost = new Map(entries.map((e) => [e.id, e.amount]));
   const biggest = inMonth(data.entries, month).filter((e) => cost.get(e.id)).sort((a, b) => cost.get(b.id)! - cost.get(a.id)!).slice(0, 5);
@@ -60,7 +61,7 @@ export function Insights() {
         <>
           <Section title="Day by day" key={`d${month}`}><DayBars days={days} month={month} through={through} /></Section>
           <Section title="How you paid">{modes.map((m) => <Row key={m.mode ?? 'friend'} title={m.mode === null ? 'Paid by friends' : modeLabel(m.mode)} value={<span className="tabular-nums">{formatINR(m.amount)}</span>} />)}</Section>
-          <Section title="Biggest expenses">{biggest.map((e) => <EntryRow key={e.id} entry={e} dated />)}</Section>
+          <Section title="Biggest expenses">{biggest.map((e) => <EntryRow key={e.id} entry={e} data={data} dated />)}</Section>
         </>
       )}
       {spent === 0 && <Empty icon="receipt" title={month === now ? 'No expenses this month' : `Nothing spent in ${title}`}>{month === now && 'Tap + to add one, and the graphs start here.'}</Empty>}

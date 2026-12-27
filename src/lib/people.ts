@@ -49,7 +49,12 @@ const settle = (debts: Debt[], money: Paise) => {
  * Where you stand with every friend. What one side pays, or has already covered for the other, settles
  * the other side's oldest share first.
  */
-export function tabs({ entries, flows }: Pick<Data, 'entries' | 'flows'>): Map<string, Tab> {
+export function tabs(d: Pick<Data, 'entries' | 'flows'>): Map<string, Tab> {
+  if (!known || known.entries !== d.entries || known.flows !== d.flows) known = { entries: d.entries, flows: d.flows, tabs: work(d) };
+  return known.tabs;
+}
+let known: { entries: Entry[]; flows: Flow[]; tabs: Map<string, Tab> } | null = null;
+function work({ entries, flows }: Pick<Data, 'entries' | 'flows'>): Map<string, Tab> {
   const all = new Map<string, Tab>();
   const get = (id: string) => { const t = all.get(id) ?? { net: 0, theirs: [], yours: [], paid: [] }; all.set(id, t); return t; };
   for (const entry of entries) {
@@ -69,19 +74,21 @@ export function tabs({ entries, flows }: Pick<Data, 'entries' | 'flows'>): Map<s
 }
 
 /** How much of each expense friends have paid back, in money or by paying for something else. */
-export function paidBack(d: Pick<Data, 'entries' | 'flows'>): Map<string, Paise> {
-  if (last && last.entries === d.entries && last.flows === d.flows) return last.back;
+export const paidBack = (d: Pick<Data, 'entries' | 'flows'>): Map<string, Paise> => after(d).back;
+function after(d: Pick<Data, 'entries' | 'flows'>): { flows: Flow[]; back: Map<string, Paise>; result: Entry[] } {
+  const seen = kept.get(d.entries);
+  if (seen && seen.flows === d.flows) return seen;
   const back = new Map<string, Paise>();
   if (d.flows.some((f) => f.personId) || d.entries.some((e) => e.paidBy)) {
     for (const t of tabs(d).values()) for (const { entry, amount, left } of t.theirs) if (amount > left) back.set(entry.id, (back.get(entry.id) ?? 0) + amount - left);
   }
-  const result = back.size ? d.entries.map((e) => (back.has(e.id) ? { ...e, amount: e.amount - back.get(e.id)! } : e)) : d.entries;
-  last = { entries: d.entries, flows: d.flows, back, result };
-  return back;
+  const now = { flows: d.flows, back, result: back.size ? d.entries.map((e) => (back.has(e.id) ? { ...e, amount: e.amount - back.get(e.id)! } : e)) : d.entries };
+  kept.set(d.entries, now);
+  return now;
 }
+const kept = new WeakMap<Entry[], { flows: Flow[]; back: Map<string, Paise>; result: Entry[] }>();
 /**
  * Expenses at what they cost the person: the full amount, less what friends have paid back for it.
  * Budgets, limits and charts use these. Account balances use the full amount, because that is what left the account.
  */
-export function costs(d: Pick<Data, 'entries' | 'flows'>): Entry[] { paidBack(d); return last!.result; }
-let last: { entries: Entry[]; flows: Flow[]; back: Map<string, Paise>; result: Entry[] } | null = null;
+export const costs = (d: Pick<Data, 'entries' | 'flows'>): Entry[] => after(d).result;

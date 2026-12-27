@@ -29,7 +29,12 @@ export interface Account { id: string; name: string; kind: AccountKind | null; o
   card: CardInfo | null;
 }
 /** A credit card's limit, and the days of the month its statement comes and its bill is due. */
-export interface CardInfo { limit: Paise | null; statementDay: number | null; dueDay: number | null }
+export interface CardInfo { limit: Paise | null; statementDay: number | null; dueDay: number | null; /** One of FACES, once the person has picked one. */ look?: string }
+/** How a credit card can look, the same nine as in the iPhone app. The first three are given out in turn. */
+export const FACES = [
+  { id: 'midnight', label: 'Midnight' }, { id: 'lagoon', label: 'Lagoon' }, { id: 'plum', label: 'Plum' }, { id: 'ocean', label: 'Ocean' }, { id: 'forest', label: 'Forest' },
+  { id: 'sunset', label: 'Sunset' }, { id: 'rose', label: 'Rose' }, { id: 'copper', label: 'Copper' }, { id: 'graphite', label: 'Graphite' },
+] as const;
 export const isCard = (a: Pick<Account, 'kind'> | null | undefined): boolean => a?.kind === 'credit';
 /** Whether an account can be used with a payment mode. UPI works with bank accounts and with some credit cards. */
 export const canPay = (mode: Mode, a: Pick<Account, 'kind'>): boolean => (mode === 'credit' ? isCard(a) : mode === 'upi' ? true : mode !== 'cash' && !isCard(a));

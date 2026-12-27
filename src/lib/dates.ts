@@ -20,6 +20,9 @@ export function isISODate(v: unknown): v is ISODate {
   return y >= 1970 && m >= 1 && m <= 12 && d >= 1 && d <= daysInMonth(y, m);
 }
 
+/** No real date gets this far. Counting towards one would never end. */
+export const LAST_YEAR = '2200';
+
 /** Clock time on this phone, 'HH:MM'. */
 export const clockTime = (now: Date = new Date()): string => `${pad(now.getHours())}:${pad(now.getMinutes())}`;
 let twelve = false;

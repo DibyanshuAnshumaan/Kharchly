@@ -163,6 +163,8 @@ export const BigButton = ({ children, onClick, disabled }: { children: ReactNode
     className={`relative flex min-h-[54px] w-full items-center justify-center rounded-full px-5 short:min-h-[50px] font-semibold active:opacity-70 ${disabled ? 'bg-fill text-second' : 'glass-tint text-onpri'}`}>{children}</button>
 );
 
+export const AddMore = ({ onClick }: { onClick: () => void }) => <button type="button" onClick={onClick} className="mb-5 min-h-11 w-full font-medium text-tint active:opacity-40">Show More</button>;
+
 export function Empty({ icon, title, children }: { icon: string; title: string; children?: ReactNode }) {
   return (
     <div className="flex flex-col items-center px-8 py-12 text-center">

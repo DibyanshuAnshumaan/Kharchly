@@ -1,4 +1,5 @@
-import { diffDays, endOfMonth, monthOf, type ISODate, type MonthKey } from './dates.ts';
+import { diffDays, endOfMonth, isISODate, LAST_YEAR, monthOf, type ISODate, type MonthKey } from './dates.ts';
+import { allPayments, find, paymentsOf } from './index.ts';
 import type { Paise } from './money.ts';
 import { dueBetween, later, nextDue, upcoming } from './recurring.ts';
 import type { Entry, Link, Recurring, Schedule } from './types.ts';
@@ -13,6 +14,9 @@ const period = ({ repeat }: Recurring) => ({ days: 1, week: 7, month: 31, year: 
 /** How many days either side of its due date a payment can still be for that bill. */
 const reach = (rule: Recurring) => Math.min(20, Math.max(3, Math.floor(period(rule) / 2)));
 
+/** The due date an automatic expense was added for. It is the end of its id, but a made-up backup can put anything there. */
+const dayOf = (e: Entry): ISODate => { const end = e.id.startsWith('bill:') ? e.id.slice(-10) : ''; return isISODate(end) && end < LAST_YEAR ? end : e.date; };
+
 export interface Target { due: ISODate; replaces: Entry | null }
 /**
  * What a payment made on `paidOn` is for: the next open due date, or, when the app has just added
@@ -21,9 +25,9 @@ export interface Target { due: ISODate; replaces: Entry | null }
 export function targetOf(rule: Recurring, paidOn: ISODate, entries: Entry[]): Target {
   const due = nextOpen(rule);
   if (!rule.auto) return { due, replaces: null };
-  const added = entries.filter((e) => e.id.startsWith(`bill:${rule.id}:`)).sort((a, b) => Math.abs(diffDays(a.date, paidOn)) - Math.abs(diffDays(b.date, paidOn)))[0];
+  const added = paymentsOf(entries, rule.id).filter((e) => e.id.startsWith(`bill:${rule.id}:`)).sort((a, b) => Math.abs(diffDays(a.date, paidOn)) - Math.abs(diffDays(b.date, paidOn)))[0];
   const gap = added ? Math.abs(diffDays(added.date, paidOn)) : Infinity;
-  return added && gap <= reach(rule) && gap <= Math.abs(diffDays(paidOn, due)) ? { due: added.id.slice(-10), replaces: added } : { due, replaces: null };
+  return added && gap <= reach(rule) && gap <= Math.abs(diffDays(paidOn, due)) ? { due: dayOf(added), replaces: added } : { due, replaces: null };
 }
 
 /** The bill after `due` has been paid on `paidOn`. */
@@ -107,9 +111,8 @@ export interface Status { state: BillState; /** The next date to pay. */ due: IS
 export function statusOf(rule: Recurring, entries: Entry[], today: ISODate): Status {
   const due = nextOpen(rule);
   let settled: ISODate | null = null, paidOn: ISODate | null = null;
-  for (const e of entries) {
-    if (e.recurringId !== rule.id) continue;
-    const at = e.link ? (countsFromPayment(rule) ? e.link.after.start : e.link.due) : e.id.startsWith('bill:') ? e.id.slice(-10) : e.date;
+  for (const e of paymentsOf(entries, rule.id)) {
+    const at = e.link ? (countsFromPayment(rule) ? e.link.after.start : e.link.due) : dayOf(e);
     if (settled === null || at > settled) { settled = at; paidOn = e.date; }
   }
   const paid = settled !== null && nextDue(rule, settled) === due;
@@ -133,10 +136,9 @@ export interface Due { key: string; rule: Recurring | null; entry: Entry | null;
 /** Every bill of a month in date order. The current month also carries the ones still open from before it. */
 export function billsIn(month: MonthKey, all: { entries: Entry[]; recurring: Recurring[] }, today: ISODate): Due[] {
   const out: Due[] = [];
-  for (const entry of all.entries) {
-    if (!entry.recurringId) continue;
-    const rule = all.recurring.find((r) => r.id === entry.recurringId) ?? null;
-    const date = entry.link && !(rule && countsFromPayment(rule)) ? entry.link.due : entry.id.startsWith('bill:') ? entry.id.slice(-10) : entry.date;
+  for (const entry of allPayments(all.entries)) {
+    const rule = find(all.recurring, entry.recurringId) ?? null;
+    const date = entry.link && !(rule && countsFromPayment(rule)) ? entry.link.due : dayOf(entry);
     if (monthOf(date) === month) out.push({ key: entry.id, rule, entry, name: rule?.name ?? (entry.note || 'Bill'), categoryId: entry.categoryId, date, amount: entry.amount, state: 'paid' });
   }
   const now = monthOf(today);

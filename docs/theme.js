@@ -51,6 +51,28 @@
   follow(system); follow(clear);
   addEventListener('kharchly-look', apply);
 
+  // The data is asked for now, while the app itself is still being read, so neither waits for the other. src/lib/db.ts picks it up.
+  if (window.Promise && window.indexedDB && window.self === window.top) try {
+    window.kharchlyMark = read('mark');
+    window.kharchlyEarly = new Promise(function (done) {
+      var r = indexedDB.open('kharchly', 4);
+      r.onupgradeneeded = function () { r.transaction.abort(); }; // a new phone, or an older version's data: the app sees to it
+      r.onblocked = function () { done(null); };
+      r.onerror = function (e) { e.preventDefault(); done(null); };
+      r.onsuccess = function () {
+        var db = r.result, rows = [], pack, names = ['settings', 'categories', 'accounts', 'entries', 'recurring', 'goals', 'flows', 'people']; // in the order of STORES
+        try {
+          var tx = db.transaction(names.concat('pack'), 'readonly');
+          var all = function (name, i) { tx.objectStore(name).getAll().onsuccess = function (e) { rows[i] = e.target.result; }; };
+          tx.oncomplete = function () { done({ db: db, rows: rows, pack: pack }); };
+          tx.onabort = function () { done({ db: db }); };
+          tx.objectStore('pack').getAll().onsuccess = function (e) { pack = e.target.result; if (!pack.some(function (n) { return n.key === 'entries'; })) all('entries', 3); };
+          names.forEach(function (name, i) { if (i !== 3) all(name, i); });
+        } catch (e) { done({ db: db }); }
+      };
+    });
+  } catch (e) { /* storage is off: the app says so itself */ }
+
   // Chrome and its relatives offer a real Install button. The offer can come before the app has loaded, so keep it.
   addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); window.kharchlyInstall = e; dispatchEvent(new Event('kharchly-install')); });
   addEventListener('appinstalled', function () { window.kharchlyInstall = null; dispatchEvent(new Event('kharchly-install')); });

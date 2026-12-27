@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { IoAdd, IoCalendar, IoCalendarOutline, IoHome, IoHomeOutline, IoPieChart, IoPieChartOutline, IoTime, IoTimeOutline, IoWallet, IoWalletOutline } from 'react-icons/io5';
 import { TABS, type Tab } from './nav.ts';
 
@@ -12,7 +12,7 @@ const place = (x: string, sx = 1, sy = 1) => `translateX(${x}) scale(${sx}, ${sy
  * Tap a tab, or slide along the bar as in iOS: the droplet follows the finger, stretches with
  * speed, lights up the tab under it, and opens that tab when the finger lifts.
  */
-export function TabBar({ tab, goTab, add }: { tab: Tab; goTab: (t: Tab) => void; add: () => void }) {
+export const TabBar = memo(({ tab, goTab, add }: { tab: Tab; goTab: (t: Tab) => void; add: () => void }) => {
   const index = TABS.findIndex((t) => t.id === tab);
   const [over, setOver] = useState<number | null>(null); // the tab under a sliding finger
   const bar = useRef<HTMLElement>(null);
@@ -87,8 +87,8 @@ export function TabBar({ tab, goTab, add }: { tab: Tab; goTab: (t: Tab) => void;
             </button>
           ); })}
         </nav>
-        <button type="button" onClick={add} aria-label="Add expense" className="glass-tint pointer-events-auto relative flex size-[62px] shrink-0 items-center justify-center rounded-full text-[32px] text-onpri active:opacity-80"><IoAdd aria-hidden /></button>
+        <button type="button" onClick={() => add()} aria-label="Add expense" className="glass-tint pointer-events-auto relative flex size-[62px] shrink-0 items-center justify-center rounded-full text-[32px] text-onpri active:opacity-80"><IoAdd aria-hidden /></button>
       </div>
     </>
   );
-}
+});

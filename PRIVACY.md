@@ -1,12 +1,18 @@
 # Your data in Kharchly
 
-*Last changed 25 December 2026. The app shows the same text under Settings, How your data is handled.*
+*Last changed 27 December 2026. The app shows the same text under Settings, How your data is handled.*
 
 ## On your phone
 
 Everything you enter is kept on your phone. Kharchly has no accounts, ads, trackers or analytics.
 
 Files you export, such as a backup or an Excel sheet, aren't encrypted. Keep them somewhere private.
+
+## Receipts and payment screenshots
+
+Pictures you add stay on your phone. They are never sent anywhere, and are left out of Cloud Backup and exported files.
+
+Kharchly keeps a smaller copy, without the place and time a photo carries inside. The original in your photos isn't touched. A picture leaves your phone only when you share it yourself.
 
 ## Cloud Backup, if you turn it on
 

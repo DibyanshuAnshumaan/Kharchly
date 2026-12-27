@@ -7,11 +7,11 @@ import { atOf, useAccounts } from '../lib/look.ts';
 import { formatINR } from '../lib/money.ts';
 import { tabs } from '../lib/people.ts';
 import { deleteFlow, putOnCard, saveFlow, setBalance, standingWith, useStore } from '../lib/store.ts';
-import { CASH, isCard, KINDS, type Account, type Flow, type Person, type Place } from '../lib/types.ts';
+import { CASH, FACES, isCard, KINDS, type Account, type Flow, type Person, type Place } from '../lib/types.ts';
 import { AmountDisplay, AmountPad, Fields, Keys, PAD_FORM, useAmount, useTypedKeys } from '../ui/AmountPad.tsx';
 import { EntryRow } from '../ui/EntryRow.tsx';
 import { BigAmount } from '../ui/Figures.tsx';
-import { BigButton, Empty, Group, Row, StateLabel, Well } from '../ui/List.tsx';
+import { AddMore, BigButton, Empty, Group, Row, StateLabel, Well } from '../ui/List.tsx';
 import { Page } from '../ui/Page.tsx';
 import { PlacePicker, WhenPill } from '../ui/Pickers.tsx';
 import { askConfirm, GlassTextButton, RoundButton, Sheet, useCloseSheet } from '../ui/Sheet.tsx';
@@ -129,14 +129,13 @@ export function CardsPage() {
   );
 }
 
-const FACES = ['card-indigo', 'card-teal', 'card-plum'];
 /** The card itself: its name, what is owed, how much of the limit that is, and when to pay. */
 function CardFace({ account, at }: { account: Account; at?: number }) {
   const { today, data } = useStore();
   const place = at ?? data.accounts.filter((a) => isCard(a) && !a.archived).sort((a, b) => a.order - b.order).indexOf(account);
   const { owed, limit, used, bill } = cardStatus(account, data, today);
   return (
-    <span className={`relative flex min-h-[176px] flex-col justify-between gap-5 overflow-hidden rounded-[26px] p-5 text-white ${FACES[Math.max(0, place) % FACES.length]}`}>
+    <span className={`relative flex min-h-[176px] flex-col justify-between gap-5 overflow-hidden rounded-[26px] p-5 text-white face face-${account.card?.look ?? FACES[Math.max(0, place) % 3]!.id}`}>
       <span className="flex items-baseline justify-between gap-3"><span className="min-w-0 truncate font-medium">{account.name}</span>{bill && <span className="shrink-0 text-sub text-white/75">{bill.state === 'paid' ? 'Paid' : bill.state === 'overdue' ? 'Overdue' : bill.state === 'today' ? 'Due today' : `Due ${shortDate(bill.due, bill.due)}`}</span>}</span>
       <span className="block">
         <span className="block text-foot text-white/75">{owed < 0 ? 'In credit' : 'You owe'}</span>
@@ -200,16 +199,16 @@ export function PlacePage({ place }: { place: Place }) {
       {account && card && <LooseExpenses account={account} />}
       {status && <CardDetails account={account!} status={status} today={today} onEdit={() => setEditing(true)} />}
       {[...days].map(([date, items]) => (
-        <section key={date} className="mb-5">
+        <section key={date} className="day mb-5" style={{ containIntrinsicBlockSize: `auto ${items.length * 60 + 26}px` }}>
           <h2 className="px-4 pb-1.5 text-sub font-semibold text-second">{dayLabel(date, today)}</h2>
           <div className="card overflow-hidden rounded-[26px]">
-            {items.map((a) => a.kind === 'expense' ? <EntryRow key={a.entry.id} entry={a.entry} full />
+            {items.map((a) => a.kind === 'expense' ? <EntryRow key={a.entry.id} entry={a.entry} data={data} full />
               : a.kind === 'flow' ? <FlowRow key={a.flow.id} flow={a.flow} place={place} onOpen={() => setFlow(a.flow)} />
               : <Row key="set" icon={<PlaceIcon place={place} />} title={card ? 'Amount owed entered' : 'Balance entered'} subtitle={activity.at(-1) === a ? undefined : 'Anything earlier is already included'} value={<span className="text-right tabular-nums"><span className="block">{formatINR(card ? -a.opening.amount : a.opening.amount)}</span><span className="block text-sub text-second">{timeText(a.opening.time)}</span></span>} />)}
           </div>
         </section>
       ))}
-      {activity.length > shown && <button type="button" onClick={() => setShown(shown + STEP)} className="mb-5 min-h-11 w-full font-medium text-tint active:opacity-40">Show More</button>}
+      {activity.length > shown && <AddMore onClick={() => setShown(shown + STEP)} />}
       {activity.length === 0 && <Empty icon="receipt" title="Nothing here yet">Expenses paid from {place === CASH ? 'cash' : 'this account'}, and money that comes in, will show up here.</Empty>}
       {balance !== null && !card && (
         <Group><Row danger title="Stop Keeping Count" onClick={async () => {

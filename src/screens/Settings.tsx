@@ -1,14 +1,17 @@
 import { useRef, useState } from 'react';
-import { IoChevronBack, IoChevronForward, IoCloudOutline, IoColorPaletteOutline, IoDownloadOutline, IoGridOutline, IoHourglassOutline, IoLockClosedOutline, IoPricetagOutline, IoRepeatOutline, IoShareOutline, IoShieldCheckmarkOutline, IoWalletOutline } from 'react-icons/io5';
+import { IoChevronBack, IoChevronForward, IoCloudOutline, IoColorPaletteOutline, IoDownloadOutline, IoGridOutline, IoHourglassOutline, IoLockClosedOutline, IoPricetagOutline, IoReceiptOutline, IoRepeatOutline, IoShareOutline, IoShieldCheckmarkOutline, IoWalletOutline } from 'react-icons/io5';
 import { HAS_CLOUD, useCloudNow } from '../lib/autobackup.ts';
 import { budgetFor } from '../lib/budget.ts';
 import { isLate } from '../lib/cloud.ts';
 import { monthName, monthOf, shiftMonth, shortDate, todayISO } from '../lib/dates.ts';
 import { DEVICE, SAFE_PLACE } from '../lib/device.ts';
+import { MOST_TEXT, TOO_BIG, type ParsedBackup } from '../lib/backup.ts';
 import { countIn, spanLabel } from '../lib/excel.ts';
+import { firstMonth } from '../lib/index.ts';
 import { useCategories } from '../lib/look.ts';
 import { formatINR } from '../lib/money.ts';
 import { exportBackup, exportExcel, getState, parseBackup, patchSettings, restore, setBudget, useStore } from '../lib/store.ts';
+import { receiptsNow, totalOf, useReceipts } from '../lib/receipts.ts';
 import { EVERY } from '../lib/types.ts';
 import { BigButton, Group, Row, Segmented, Switch } from '../ui/List.tsx';
 import { Page } from '../ui/Page.tsx';
@@ -24,13 +27,13 @@ export async function importFile(input: HTMLInputElement): Promise<boolean> {
   const f = input.files?.[0];
   input.value = '';
   if (!f) return false;
-  const parsed = parseBackup(await f.text());
+  const parsed: ParsedBackup = f.size > MOST_TEXT ? { ok: false, error: TOO_BIG } : parseBackup(await f.text()); // a video chosen by mistake isn't read into memory
   if (!parsed.ok) { await askConfirm({ title: "Couldn't import", message: parsed.error, confirm: 'OK', only: true }); return false; }
   const made = parsed.exportedAt && !Number.isNaN(Date.parse(parsed.exportedAt)) ? ` from ${shortDate(todayISO(new Date(parsed.exportedAt)))}` : '';
   const n = parsed.data.entries.length, here = getState().data.entries.length;
   const ok = await askConfirm({
     title: 'Replace everything?', confirm: 'Replace', danger: true,
-    message: `This backup${made} has ${n} ${n === 1 ? 'expense' : 'expenses'}. ${here ? `Importing it replaces the ${here} now on this ${DEVICE}, along with your accounts, goals and settings.` : 'Importing it replaces your current accounts, goals and settings.'}`,
+    message: `This backup${made} has ${n} ${n === 1 ? 'expense' : 'expenses'}. ${here ? `Importing it replaces the ${here} now on this ${DEVICE}, along with your accounts, goals and settings.${totalOf(receiptsNow()).count ? ' Receipts stay with the expenses that are in it.' : ''}` : 'Importing it replaces your current accounts, goals and settings.'}`,
   });
   if (!ok) return false;
   const done = await restore(parsed.data);
@@ -66,9 +69,10 @@ export function Settings() {
         <Row slim={<IoLockClosedOutline />} title="App Lock" value={<span className="text-second">{!settings.lock ? 'Off' : [settings.lock.passkey && BIO, settings.lock.pin && 'PIN'].filter(Boolean).join(' and ')}</span>} onClick={() => push('lock')} chevron />
         <Row slim={<IoShieldCheckmarkOutline />} title="How your data is handled" onClick={() => push('privacy')} chevron />
       </Group>
-      <Group title="Your data" footer={cloud ? `Only your recovery code opens a cloud backup. An exported file is a second copy to keep ${SAFE_PLACE}.` : `Your data lives only on this ${DEVICE}, and deleting the app deletes it. ${HAS_CLOUD ? 'Turn on Cloud Backup, or export' : 'Export'} a backup now and then and keep it ${SAFE_PLACE}.`}>
+      <Group title="Your data" footer={cloud ? `Only your recovery code opens a cloud backup. An exported file is a second copy to keep ${SAFE_PLACE}. Receipts are in neither.` : `Your data lives only on this ${DEVICE}, and deleting the app deletes it. ${HAS_CLOUD ? 'Turn on Cloud Backup, or export' : 'Export'} a backup now and then and keep it ${SAFE_PLACE}. Receipts aren't part of it.`}>
         {HAS_CLOUD && <Row slim={<IoCloudOutline />} title="Cloud Backup" value={cloud && trouble && isLate(cloud, today) ? <span className="font-medium text-warn">Not working</span> : <span className="text-second">{EVERY.find((e) => e.id === cloud?.every)?.label ?? 'Off'}</span>} onClick={() => push('cloud')} chevron />}
         <Row slim={<IoGridOutline />} title="Export to Excel" value={<span className="text-sub text-second">Month or year</span>} onClick={() => setExcel(true)} chevron />
+        <Row slim={<IoReceiptOutline />} title="Receipts" value={count(totalOf(useReceipts()).count)} onClick={() => push('receipts')} chevron />
         <Row slim={<IoShareOutline />} title="Export Backup" value={<span className="text-sub text-second">{settings.lastBackupAt ? `Last ${shortDate(todayISO(new Date(settings.lastBackupAt)), today)}` : 'Never'}</span>} onClick={() => void exportBackup()} />
         <Row slim={<IoDownloadOutline />} title="Import Backup" onClick={() => file.current?.click()} />
       </Group>
@@ -97,7 +101,7 @@ function ExcelBody() {
   const close = useCloseSheet();
   const [kind, setKind] = useState<'month' | 'year'>('month');
   const [month, setMonth] = useState(monthOf(today));
-  const now = monthOf(today), first = data.entries.reduce((m, e) => (monthOf(e.date) < m ? monthOf(e.date) : m), now);
+  const now = monthOf(today), first = firstMonth(data.entries, now);
   const step = kind === 'month' ? 1 : 12;
   const span = kind === 'month' ? month : month.slice(0, 4);
   const move = (by: number) => setMonth((m) => { const next = shiftMonth(m, by * step); return next < first ? first : next > now ? now : next; });

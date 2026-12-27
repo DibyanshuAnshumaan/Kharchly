@@ -7,9 +7,12 @@ import { clockTime, monthOf, nearDate, showTimesIn, todayISO, type ISODate } fro
 import { DEVICE } from './device.ts';
 import * as db from './db.ts';
 import { emptyData } from './defaults.ts';
+import { catchUp } from './recurring.ts';
 import { costs, tabs } from './people.ts';
 import { formatINR, type Paise } from './money.ts';
-import { workbook, type Span } from './excel.ts';
+import { pack, WORTH_PACKING } from './pack.ts';
+import { bringReceipts, changeReceipts, eraseReceipts, handOver, hideReceipts, receiptsOf, type Change } from './receipts.ts';
+import type { Span } from './excel.ts';
 import { CASH, type Account, type AccountKind, type CardInfo, type Category, type Cloud, type Data, type Entry, type Flow, type Goal, type GoalMove, type Opening, type Person, type Place, type Recurring, type Settings } from './types.ts';
 import { toast } from '../ui/Toast.tsx';
 
@@ -17,19 +20,42 @@ export interface State { status: 'loading' | 'ready' | 'failed'; today: ISODate;
 
 let state: State = { status: 'loading', today: todayISO(), data: emptyData() };
 const listeners = new Set<() => void>();
-const set = (next: Partial<State>) => { state = { ...state, ...next }; showTimesIn(state.data.settings.clock); for (const l of listeners) l(); };
+const tell = () => { for (const l of listeners) l(); };
+/** `soon` draws the change one picture later, so the button that was tapped answers first. */
+const set = (next: Partial<State>, soon = false) => { state = { ...state, ...next }; showTimesIn(state.data.settings.clock); if (soon) void nextPicture().then(tell); else tell(); };
+/** Resolves once the screen has shown what has been done so far. */
+const nextPicture = (): Promise<void> => new Promise((ok) => {
+  if (typeof requestAnimationFrame === 'undefined' || document.visibilityState === 'hidden') { setTimeout(ok, 0); return; }
+  const wait = setTimeout(ok, 120); requestAnimationFrame(() => setTimeout(() => { clearTimeout(wait); ok(); }, 0));
+});
 export const getState = (): State => state;
-export const useStore = (): State => useSyncExternalStore((cb) => { listeners.add(cb); return () => { listeners.delete(cb); }; }, getState);
-export const useData = (): Data => useStore().data;
+export const onChange = (cb: () => void): (() => void) => { listeners.add(cb); return () => { listeners.delete(cb); }; };
+export const useStore = (): State => useSyncExternalStore(onChange, getState);
+export const useData = (): Data => usePick((s) => s.data);
+/** One part of the data. Draws again only when that part changes. */
+export const usePick = <T,>(pick: (s: State) => T): T => useSyncExternalStore(onChange, () => pick(state));
 
 export const newId = (): string => {
   if (crypto.randomUUID) return crypto.randomUUID();
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
 };
 
-// Another open window saved something: read it again.
+// Another open window saved something: read it again. Every save also leaves a new mark where all windows can see it,
+// so one that was asleep notices when it wakes, and one that missed nothing has nothing to read.
 const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('kharchly');
 if (channel) channel.onmessage = () => { void refresh(); };
+const MARK = 'kharchly-mark';
+const readMark = (): string | null => { try { return localStorage.getItem(MARK); } catch { return null; } };
+let mark: string | null = null;
+const leaveMark = () => { mark = newId(); try { localStorage.setItem(MARK, mark); } catch { mark = null; } };
+function saved() { leaveMark(); channel?.postMessage(1); }
+/** The mark that was there when public/theme.js read the data, for the first time it's used. */
+let early = (globalThis as { kharchlyMark?: string | null }).kharchlyMark;
+/** For when the app comes back to the front. Most of the time nothing has changed, and years of expenses aren't read again. */
+export async function comeBack(): Promise<void> {
+  if (state.status === 'ready' && mark !== null && readMark() === mark && todayISO() === state.today) return;
+  await refresh();
+}
 
 // Everything that touches storage runs one after another, in the order it was asked for.
 let queue: Promise<unknown> = Promise.resolve();
@@ -40,10 +66,11 @@ const pending = new Set<(d: Data) => Data>();
 export async function refresh(): Promise<boolean> {
   try {
     const today = todayISO();
-    const { data, added } = await inOrder(() => db.loadAndCatchUp(today));
+    const { data, added } = await inOrder(async () => { const seen = early === undefined ? readMark() : early; early = undefined; const got = await db.load(today); mark = seen; return got; });
+    if (added.length) saved(); else if (mark === null) leaveMark();
+    if (db.wasPacked && !added.length && !pending.size) packed = data.entries;
     set({ status: 'ready', today, data: [...pending].reduce((d, change) => change(d), data) });
     if (added.length) {
-      channel?.postMessage(1);
       const sum = added.reduce((n, e) => n + e.amount, 0);
       toast(added.length === 1 ? `Added ${added[0]!.note}, ${formatINR(sum)}` : `Added ${added.length} recurring expenses, ${formatINR(sum)}`);
     }
@@ -72,13 +99,26 @@ const apply = (ops: db.Op[]) => (d: Data): Data => {
   return next;
 };
 
+/** The list that the packed copy in storage was made from. */
+let packed: Entry[] | null = null;
+/** Writes the packed copy, so the next start is quick. For idle moments. */
+export async function packNow(): Promise<void> {
+  const { entries } = state.data;
+  if (state.status !== 'ready' || packed === entries || entries.length < WORTH_PACKING) return;
+  await inOrder(async () => {
+    if (state.data.entries !== entries || pending.size) return; // changed while waiting: the next quiet moment does it
+    const text = pack(entries);
+    if (text === null || await db.writePack(text)) packed = entries;
+  }).catch(() => {});
+}
+
 let askedToKeep = false;
 /** Updates the screen at once and saves behind it. If saving fails, the screen goes back to what is stored. */
-async function commit(ops: db.Op[]): Promise<boolean> {
+async function commit(ops: db.Op[], soon = false): Promise<boolean> {
   const before = state.data;
   const change = apply(ops);
   pending.add(change);
-  set({ data: change(before) });
+  set({ data: change(before) }, soon);
   try { await inOrder(() => db.write(ops)); } catch (e) {
     console.error(e);
     pending.delete(change);
@@ -87,8 +127,8 @@ async function commit(ops: db.Op[]): Promise<boolean> {
     return false;
   }
   pending.delete(change);
-  channel?.postMessage(1);
-  if (!askedToKeep) { askedToKeep = true; void navigator.storage?.persist?.().catch(() => {}); }
+  saved();
+  if (!askedToKeep) { askedToKeep = true; setTimeout(() => void navigator.storage?.persist?.().catch(() => {}), 3000); }
   return true;
 }
 
@@ -110,8 +150,9 @@ const limitText = ({ category, limit, left }: Limit) =>
  * Saves a new or changed expense, together with the recurring expense it pays, if any.
  * A new one also becomes the starting point for the next: same payment mode, same account.
  * `quick` is for one saved with a single tap: it offers to take it back, and the next expense starts as before.
+ * `pictures` is what was done to its receipts.
  */
-export async function saveExpense(draft: Draft, old: Entry | null, ruleId: string | null, newPeople: Person[] = [], quick = false): Promise<void> {
+export async function saveExpense(draft: Draft, old: Entry | null, ruleId: string | null, newPeople: Person[] = [], quick = false, pictures: Change | null = null): Promise<void> {
   const before = state.data;
   const plan = planExpense(draft, old, ruleId, before, { id: newId(), createdAt: Date.now() });
   const ops: db.Op[] = [{ store: 'entries', put: plan.entry }, ...plan.rules.map((put): db.Op => ({ store: 'recurring', put })), ...plan.drop.map((del): db.Op => ({ store: 'entries', del })), ...newPeople.map((put): db.Op => ({ store: 'people', put }))];
@@ -119,13 +160,17 @@ export async function saveExpense(draft: Draft, old: Entry | null, ruleId: strin
     const s = before.settings;
     ops.push({ store: 'settings', put: { ...s, lastMode: draft.mode, lastAccount: draft.mode === 'cash' ? s.lastAccount : { ...s.lastAccount, [draft.mode]: draft.accountId } } });
   }
-  const saving = commit(ops);
+  // Kharchly had added these by itself, and this expense takes their place. Their receipts move over, and Undo brings both back.
+  const replaced = before.entries.filter((e) => plan.drop.includes(e.id)).map((entry) => ({ entry, receipts: receiptsOf(entry.id).map((r) => r.id) }));
+  const saving = commit(ops, true), after = state.data;
+  void saving.then((ok) => (ok ? keepReceipts(plan.entry.id, pictures, replaced.map((r) => r.entry.id)) : undefined));
 
+  await nextPicture(); // the sheet starts to close before anything is worked out
   const month = monthOf(state.today);
-  const limit = monthOf(draft.date) === month ? limitToMention(before.categories, draft.categoryId, costs(before), costs(state.data), month) : null;
+  const limit = monthOf(draft.date) === month ? limitToMention(before.categories, draft.categoryId, costs(before), costs(after), month) : null;
   const rule = plan.entry.link && plan.entry.link.ruleId !== old?.link?.ruleId ? plan.rules.find((r) => r.id === ruleId) : undefined;
   // An amount entered later already holds this expense, so the account doesn't move. Say so, or it looks broken.
-  const place = paidFrom(plan.entry), opening = place === null ? null : openingOf(place, state.data);
+  const place = paidFrom(plan.entry), opening = place === null ? null : openingOf(place, after);
   const moved = !old || paidFrom(old) !== place || old.date !== draft.date || old.time !== draft.time;
   const skipped = opening && moved && !happenedAfter(plan.entry, opening) ? (place === CASH ? 'Cash' : before.accounts.find((a) => a.id === place)?.name) : undefined;
   const text = [
@@ -133,8 +178,27 @@ export async function saveExpense(draft: Draft, old: Entry | null, ruleId: strin
     rule ? `${rule.name} is marked paid, next due ${nearDate(nextOpen(rule), state.today)}.` : '', skipped ? `${skipped} stays as it is, because you entered its amount after this.` : '', limit ? limitText(limit) : '',
   ].filter(Boolean).join(' ');
   const raised = rule && rule.amount !== draft.amount;
-  if (text) toast(!rule && !limit && !skipped ? text.slice(0, -1) : text, quick ? { label: 'Undo', run: () => void deleteEntry(plan.entry, true) } : raised ? { label: `Set bill to ${formatINR(draft.amount)}`, run: () => { const r = findRule(rule.id); if (r) void saveRecurring({ ...r, amount: draft.amount }); } } : undefined);
-  if ((await saving) && plan.rules.length) await refresh(); // a recharge logged for an old date may already be due again
+  if (text) toast(!rule && !limit && !skipped ? text.slice(0, -1) : text, quick ? { label: 'Undo', run: () => void takeBack(plan.entry, replaced) } : raised ? { label: `Set bill to ${formatINR(draft.amount)}`, run: () => { const r = findRule(rule.id); if (r) void saveRecurring({ ...r, amount: draft.amount }); } } : undefined);
+  if ((await saving) && plan.rules.length) await catchUpNow(); // a recharge logged for an old date may already be due again
+}
+async function keepReceipts(id: string, pictures: Change | null, from: string[]): Promise<void> {
+  try {
+    if (pictures) await changeReceipts(id, pictures);
+    for (const other of from) await handOver(other, id);
+  } catch (e) { console.error(e); toast(`The expense is saved, but its picture isn't. Check that your ${DEVICE} has free storage, then add it again.`); }
+}
+/** Undoes a one-tap expense: it goes, its bill is due again, and an automatic expense it replaced comes back. */
+async function takeBack(entry: Entry, replaced: { entry: Entry; receipts: string[] }[]): Promise<void> {
+  const rule = entry.link ? findRule(entry.link.ruleId) : undefined;
+  const ops: db.Op[] = [{ store: 'entries', del: entry.id }, ...replaced.map((r): db.Op => ({ store: 'entries', put: r.entry }))];
+  if (rule) { const back = unpay(rule, entry.link!); if (back !== rule) ops.push({ store: 'recurring', put: back }); }
+  if (!(await commit(ops))) return;
+  for (const r of replaced) if (r.receipts.length) await handOver(entry.id, r.entry.id, r.receipts);
+  toast('Not added');
+}
+/** Adds what has come due by now. Only the bills are read again, and only when one of them is waiting. */
+async function catchUpNow(): Promise<void> {
+  if (catchUp(state.data.recurring, state.today).rules.length) await refresh();
 }
 const findRule = (id: string) => state.data.recurring.find((r) => r.id === id);
 
@@ -145,7 +209,7 @@ export async function putOnCard(entries: Entry[], card: Account): Promise<void> 
 }
 
 /** Deleting the payment for a recurring expense makes that expense due again. */
-export async function deleteEntry(entry: Entry, undone = false): Promise<void> {
+export async function deleteEntry(entry: Entry): Promise<void> {
   const rule = entry.link ? findRule(entry.link.ruleId) : undefined;
   const reverted = rule && entry.link ? unpay(rule, entry.link) : undefined;
   const ops: db.Op[] = [{ store: 'entries', del: entry.id }];
@@ -157,10 +221,12 @@ export async function deleteEntry(entry: Entry, undone = false): Promise<void> {
       back.push({ store: 'recurring', put: { ...now, start: rule.start, processedThrough: rule.processedThrough } });
       back.push({ store: 'entries', del: `bill:${rule.id}:${entry.link!.due}` }); // in case it was added again meanwhile
     }
-    void commit(back);
+    void commit(back).then((ok) => { if (ok && had) void bringReceipts(entry.id); });
   };
+  const had = receiptsOf(entry.id).length > 0;
   if (!(await commit(ops))) return;
-  if (undone) toast('Not added'); else toast(reverted && reverted !== rule ? `Expense deleted. ${reverted.name} is due ${nearDate(nextOpen(reverted), state.today)} again` : 'Expense deleted', { label: 'Undo', run: undo });
+  if (had) await hideReceipts(entry.id);
+  toast(reverted && reverted !== rule ? `Expense deleted. ${reverted.name} is due ${nearDate(nextOpen(reverted), state.today)} again` : 'Expense deleted', { label: 'Undo', run: undo });
 }
 
 // ----- friends -----
@@ -211,14 +277,14 @@ export const removeAccount = (a: Account): Promise<boolean> => (used('accountId'
 // ----- recurring -----
 export async function saveRecurring(rule: Recurring): Promise<boolean> {
   const ok = await putRow('recurring', rule);
-  if (ok) await refresh();
+  if (ok) await catchUpNow();
   return ok;
 }
 /** Leaves out the next due date. */
 export async function skipOnce(rule: Recurring): Promise<void> {
   const after = skip(rule);
   if (!(await putRow('recurring', after))) return;
-  toast(`Skipped ${nearDate(nextOpen(rule), state.today)}. ${rule.name} is next due ${nearDate(nextOpen(after), state.today)}`, { label: 'Undo', run: () => { void putRow('recurring', rule).then(() => refresh()); } });
+  toast(`Skipped ${nearDate(nextOpen(rule), state.today)}. ${rule.name} is next due ${nearDate(nextOpen(after), state.today)}`, { label: 'Undo', run: () => { void putRow('recurring', rule).then(() => catchUpNow()); } });
 }
 export const deleteRecurring = (id: string): Promise<boolean> => delRow('recurring', id);
 
@@ -237,10 +303,12 @@ export async function exportBackup(): Promise<void> {
   if (await hand(new File([text], name, { type: 'application/json' }))) await patchSettings({ lastBackupAt: at });
 }
 /** Every expense and money movement of a month or a year, as an Excel file. */
-export const exportExcel = (span: Span): Promise<boolean> =>
-  hand(new File([workbook(state.data, span)], `Kharchly ${span}.xlsx`, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+export const exportExcel = async (span: Span): Promise<boolean> => {
+  const { workbook } = await import('./excel.ts');
+  return hand(new File([workbook(state.data, span)], `Kharchly ${span}.xlsx`, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+};
 /** Gives a file to the person. False when they closed the share sheet without choosing anything. */
-async function hand(file: File): Promise<boolean> {
+export async function hand(file: File): Promise<boolean> {
   const phone = matchMedia('(pointer: coarse)').matches;
   if (phone && navigator.canShare?.({ files: [file] })) {
     try { await navigator.share({ files: [file] }); return true; } catch (e) {
@@ -261,12 +329,14 @@ export { parseBackup };
 export async function restore(data: Data, cloud: Cloud | null = state.data.settings.cloud): Promise<boolean> {
   const kept: Data = { ...data, settings: { ...data.settings, lock: state.data.settings.lock, phone: state.data.settings.phone, cloud } };
   try { await inOrder(() => db.replaceAll(kept)); } catch (e) { console.error(e); return false; }
-  channel?.postMessage(1);
+  saved();
   await refresh();
   return true;
 }
-/** For someone who can't get past the lock: deletes everything, the lock included. */
+/** For someone who can't get past the lock: deletes everything, the lock and the receipts included. */
 export async function eraseAll(): Promise<void> {
   await inOrder(() => db.replaceAll(emptyData()));
-  channel?.postMessage(1);
+  await eraseReceipts();
+  try { for (const key of Object.keys(localStorage)) if (key.startsWith('kharchly-')) localStorage.removeItem(key); } catch { /* storage is off, so nothing is there */ }
+  saved();
 }

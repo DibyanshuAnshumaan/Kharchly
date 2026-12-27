@@ -4,7 +4,7 @@ import { billsDue } from '../lib/bills.ts';
 import { budgetFor, inMonth, limitsIn, safeToSpend, total, type Limit, type SafeToSpend } from '../lib/budget.ts';
 import { cardBillsIn } from '../lib/cards.ts';
 import { dayLabel, diffDays, endOfMonth, monthLabel, monthName, monthOf, shiftMonth, shortDate, type MonthKey } from '../lib/dates.ts';
-import { newestFirst } from '../lib/entries.ts';
+import { firstMonth, latest } from '../lib/index.ts';
 import { balanceOf } from '../lib/balance.ts';
 import type { Hero, HomePart } from '../lib/home.ts';
 import { costs, tabs } from '../lib/people.ts';
@@ -31,7 +31,7 @@ import { InstallCard } from './Welcome.tsx';
 export function MonthButtons({ month, onChange, last }: { month: MonthKey; onChange: (m: MonthKey) => void; last?: MonthKey }) {
   const { today, data } = useStore();
   const now = monthOf(today);
-  const first = data.entries.reduce((m, e) => (monthOf(e.date) < m ? monthOf(e.date) : m), now);
+  const first = firstMonth(data.entries, now);
   const cls = 'flex size-11 items-center justify-center rounded-full text-[20px] active:opacity-40 disabled:opacity-30';
   return (
     <div className="glass-flat relative flex rounded-full">
@@ -68,7 +68,7 @@ export function Home() {
   ].sort((a, b) => (a.date < b.date ? -1 : 1)).slice(0, 3);
   const limits = limitsIn(data.categories, entries, month).filter((l) => l.state !== 'fine');
   const inHistory = (categoryId: string) => { setFilter({ month, categoryId, query: '' }); goTab('history'); };
-  const recent = newestFirst(recorded).slice(0, 4);
+  const recent = latest(recorded).slice(0, 4);
   const title = month.slice(0, 4) === today.slice(0, 4) ? monthName(month) : monthLabel(month);
   // The light behind the page follows the budget: calm, close to the end, or past it.
   const mood = budget === null ? undefined : (safe ? safe.available < 0 : spent > budget) ? 'over' : safe && (safe.spent + safe.held) * 100 >= budget * 90 ? 'near' : undefined;
@@ -83,7 +83,7 @@ export function Home() {
     limits: limits.length > 0 && <Section title="Limits" key={`l${month}`} action={current ? <TextButton onClick={() => push('categories')}>Manage</TextButton> : undefined}><Limits limits={limits} onPick={inHistory} /></Section>,
     recent: current && recent.length > 0 && (
       <Section title="Recent" action={<TextButton onClick={() => { setFilter({ month: now, categoryId: null, query: '' }); goTab('history'); }}>See All</TextButton>}>
-        {recent.map((e) => <EntryRow key={e.id} entry={e} />)}
+        {recent.map((e) => <EntryRow key={e.id} entry={e} data={data} />)}
       </Section>
     ),
     accounts: current && <Balances />,

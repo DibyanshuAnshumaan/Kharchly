@@ -8,7 +8,7 @@ import { formatINR, paiseToTyped, typedToPaise } from '../lib/money.ts';
 import { costs } from '../lib/people.ts';
 import { dueBetween, nextDue, repeatLabel, resume } from '../lib/recurring.ts';
 import { addAccount, addCategory, deleteRecurring, newId, removeAccount, editAccount, removeCategory, saveCategory, saveRecurring, useStore } from '../lib/store.ts';
-import { canPay, COLORS, isCard, KINDS, type Account, type AccountKind, type CardInfo, type Category, type Color, type Mode, type Recurring, type Repeat } from '../lib/types.ts';
+import { canPay, COLORS, FACES, isCard, KINDS, type Account, type AccountKind, type CardInfo, type Category, type Color, type Mode, type Recurring, type Repeat } from '../lib/types.ts';
 import { Badge, BigButton, Empty, Group, MoneyField, Row, SelectField, StateLabel, Switch, TextField, Well } from '../ui/List.tsx';
 import { Page } from '../ui/Page.tsx';
 import { CategoryPicker, DatePill, PaymentPicker } from '../ui/Pickers.tsx';
@@ -130,14 +130,14 @@ export function AccountSheet({ account, kind: first = 'savings', onClose, onSave
   const [asking, setAsking] = useState(false);
   const [name, setName] = useState(account?.name ?? '');
   const [kind, setKind] = useState<AccountKind | null>(account ? account.kind : first);
-  const card = kind === 'credit';
+  const card = kind === 'credit', cards = active.filter(isCard);
   const fresh = !account || isCard(account) !== card; // a new account, or one whose balance now means something else
   const clean = name.trim();
   const taken = active.some((a) => a.id !== account?.id && a.name.toLowerCase() === clean.toLowerCase());
   const signed = balance === null ? null : card ? -balance : balance; // money owed is kept as a negative balance
   const [info, setInfo] = useState<CardInfo>(account?.card ?? { limit: null, statementDay: null, dueDay: null });
   const [limiting, setLimiting] = useState(false);
-  const details = card && (info.limit !== null || info.statementDay !== null || info.dueDay !== null) ? info : null;
+  const details = card && (info.limit !== null || info.statementDay !== null || info.dueDay !== null || info.look) ? info : null;
   const save = async () => {
     if (account) return editAccount(account, clean, kind, signed, details);
     const made = await addAccount(clean, kind ?? 'savings', signed, details);
@@ -163,6 +163,7 @@ export function AccountSheet({ account, kind: first = 'savings', onClose, onSave
             <SelectField label="Payment due on" value={String(info.dueDay ?? '')} options={MONTH_DAYS} onChange={(v) => setInfo({ ...info, dueDay: Number(v) || null })} />
           </Group>
         )}
+        {card && <Group title="Look"><FacePicker value={info.look ?? FACES[Math.max(0, account ? cards.indexOf(account) : cards.length) % 3]!.id} onChange={(look) => setInfo({ ...info, look })} /></Group>}
         {limiting && <AmountSheet title="Credit Limit" start={info.limit ?? 0} allowZero={info.limit !== null} onClose={() => setLimiting(false)} hint="The most you can owe on the card." action={(amount) => (amount ? `Set ${formatINR(amount)}` : info.limit !== null ? 'Remove Limit' : 'Enter an amount')} save={(amount) => setInfo({ ...info, limit: amount || null })} />}
         {asking && <AmountSheet title={card ? 'Owed Now' : 'Balance Now'} start={balance ?? 0} allowZero onClose={() => setAsking(false)} hint={card ? 'What you owe on the card right now.' : 'What the account holds right now.'} action={(amount) => `Set to ${formatINR(amount)}`} save={setNewBalance} />}
         {account && (
@@ -173,6 +174,20 @@ export function AccountSheet({ account, kind: first = 'savings', onClose, onSave
     </Sheet>
   );
 }
+
+/** Nine small cards to choose from. */
+const FacePicker = ({ value, onChange }: { value: string; onChange: (id: string) => void }) => (
+  <fieldset className="grid min-w-0 grid-cols-3 gap-x-2 gap-y-2.5 p-3">
+    <legend className="sr-only">Look</legend>
+    {FACES.map((f) => (
+      <label key={f.id} className="relative flex flex-col items-center gap-1.5 rounded-[16px] pb-1 has-focus-visible:outline-3 has-focus-visible:outline-tint">
+        <input type="radio" name="face" aria-label={f.label} checked={f.id === value} onChange={() => onChange(f.id)} className="peer absolute inset-0 opacity-0" />
+        <span aria-hidden className="w-full rounded-[15px] border-2 border-transparent p-[3px] peer-checked:border-tint"><span className={`face face-${f.id} flex aspect-[1.55] items-center justify-center rounded-[10px] text-[20px] text-white`}>{f.id === value && <IoCheckmark />}</span></span>
+        <span aria-hidden className="text-foot text-second peer-checked:font-semibold peer-checked:text-label">{f.label}</span>
+      </label>
+    ))}
+  </fieldset>
+);
 
 // ---------- recurring ----------
 export function RecurringList() {

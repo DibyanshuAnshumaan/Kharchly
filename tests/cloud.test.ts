@@ -169,3 +169,35 @@ test('only a real change counts as something new to back up', () => {
   const a = emptyData(), b = structuredClone(a); b.settings.lastBackupAt = 5; b.settings.lastMode = 'cash'; b.settings.cloud = cloud(); assert.equal(contentOf(a), contentOf(b));
   b.people.push({ id: 'x', name: 'Aman', createdAt: 1, archived: false }); assert.notEqual(contentOf(a), contentOf(b));
 });
+test('made-up files that would freeze or overflow the app are refused', async () => {
+  const { emptyData } = await import('../src/lib/defaults.ts'); const { makeBackup, parseBackup } = await import('../src/lib/backup.ts'); const L = await import('../src/lib/bills.ts'); const { monthLabel } = await import('../src/lib/dates.ts');
+  const rule = (unit: string, every: number, start: string, id = 'r') => ({ id, name: 'x', amount: 100, categoryId: 'food', mode: 'upi', accountId: null, start, repeat: { unit, every }, paused: false, createdAt: 1, auto: true, processedThrough: null });
+  const big = { id: 'a', amount: 1e12, categoryId: 'food', note: '', mode: 'upi', accountId: null, date: '2026-12-25', createdAt: 1, time: '10:00', recurringId: null, link: null, shares: [], paidBy: null };
+  const read = (o: object) => parseBackup(makeBackup({ ...emptyData(), ...o } as never));
+  assert.ok(!read({ recurring: [rule('year', 3650, '2020-01-01')] }).ok); assert.ok(!read({ recurring: Array.from({ length: 50 }, (_, i) => rule('days', 1, '1970-01-01', `r${i}`)) }).ok);
+  assert.ok(read({ recurring: [rule('year', 10, '2020-01-01'), rule('days', 1, '2021-01-01', 'b')] }).ok);
+  assert.ok(!read({ entries: Array.from({ length: 9500 }, (_, i) => ({ ...big, id: `e${i}` })) }).ok); assert.ok(!read({ entries: [{ ...big, amount: 1e12 + 1 }] }).ok);
+  assert.ok(!parseBackup(' '.repeat(60_000_001)).ok);
+  // An expense whose id says it was added for a day that doesn't exist. Counting towards that day would never end.
+  for (const end of ['l:99-99-99', 'zzzz-zz-zz', '9999-12-31', '']) {
+    const got = read({ recurring: [rule('month', 1, '2026-01-31')], entries: [{ ...big, amount: 9, id: `bill:r:${end}`, recurringId: 'r' }] }); assert.ok(got.ok);
+    const { recurring, entries } = got.data; assert.equal(L.statusOf(recurring[0]!, entries, '2026-12-25').state, 'overdue'); assert.equal(L.targetOf(recurring[0]!, '2026-12-25', entries).due.length, 10);
+    for (const m of ['2026-12', '2027-01']) for (const b of L.billsIn(m, got.data, '2026-12-25')) assert.ok(monthLabel(b.date.slice(0, 7)));
+  }
+  const looks = read({ accounts: [{ id: 'c', name: 'C', kind: 'credit', order: 0, archived: false, opening: null, card: { limit: null, statementDay: null, dueDay: null, look: 'ocean' } }, { id: 'd', name: 'D', kind: 'credit', order: 1, archived: false, opening: null, card: { limit: null, statementDay: null, dueDay: null, look: '"><b>' } }] });
+  assert.ok(looks.ok); assert.deepEqual(looks.data.accounts.map((a) => a.card!.look), ['ocean', undefined]);
+});
+test('jumping ahead finds the same dates as counting from the start', async () => {
+  const R = await import('../src/lib/recurring.ts'); const { addDays } = await import('../src/lib/dates.ts'); let r = 11; const roll = (n: number) => { r = (r * 1103515245 + 12345) % 2147483648; return Math.floor((r / 2147483648) * n); };
+  for (let i = 0; i < 3000; i++) {
+    const unit = (['days', 'week', 'month', 'year'] as const)[roll(4)]!, s = { start: addDays('1990-01-31', roll(13000)), repeat: { unit, every: 1 + roll(unit === 'days' ? 90 : 6) } };
+    const after = addDays(s.start, roll(9000) - 200), through = addDays(after, roll(500)); const all: string[] = []; for (let n = 0; ; n++) { const d = R.dueDate(s, n); all.push(d); if (d > through) break; }
+    assert.deepEqual(R.dueBetween(s, after, through), all.filter((d) => d > after && d <= through)); assert.equal(R.nextDue(s, through), all.at(-1));
+  }
+});
+test('the proof of ownership is never handed on to another address', async () => {
+  const { listStored, keysOf, newCode } = await import('../src/lib/cloud.ts'); const was = globalThis.fetch; let how: RequestInit | undefined;
+  globalThis.fetch = (async (_: string, init: RequestInit) => { how = init; return new Response('{"backups":[]}'); }) as never;
+  try { await listStored('https://x', await keysOf(await newCode())); } finally { globalThis.fetch = was; }
+  assert.equal(how?.redirect, 'error');
+});

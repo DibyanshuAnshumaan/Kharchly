@@ -43,9 +43,27 @@ const css = await compile(await readFile('src/styles.css', 'utf8'), {
 const styles = await esbuild.transform(css.build([...words]), { loader: 'css', minify: true, target });
 await writeFile(`${OUT}/app.css`, NOTICE + styles.code);
 
+// Icons: only the shapes, drawn once here instead of every time on the phone.
+const icons = {
+  name: 'icons',
+  setup(build) {
+    build.onResolve({ filter: /^react-icons\/io5$/ }, () => ({ path: 'io5', namespace: 'icons' }));
+    build.onLoad({ filter: /.*/, namespace: 'icons' }, async () => {
+      const all = require('react-icons/io5'), { createElement } = require('react'), { renderToStaticMarkup } = require('react-dom/server');
+      const lines = [...words].flatMap((w) => w.match(/\bIo[A-Z]\w+/g) ?? []).filter((n, i, list) => all[n] && list.indexOf(n) === i).sort().map((n) => {
+        const [, start, shapes] = /^(<svg[^>]*>)(.*)<\/svg>$/s.exec(renderToStaticMarkup(createElement(all[n])));
+        if (!start.includes('viewBox="0 0 512 512"') || !start.includes('stroke-width="0"')) throw new Error(`${n} is drawn differently from the others`);
+        return `export const ${n} = icon(${JSON.stringify(shapes.replace(/><\/(path|circle|rect|ellipse|line|polyline|polygon)>/g, '/>'))});`;
+      });
+      return { contents: `import { icon } from './src/ui/svg.ts';\n${lines.join('\n')}`, resolveDir: process.cwd() };
+    });
+  },
+};
+
 // App
 await esbuild.build({
-  entryPoints: ['src/main.tsx'], outfile: `${OUT}/app.js`, bundle: true, minify: true, format: 'esm', target, jsx: 'automatic', legalComments: 'none', banner: { js: NOTICE },
+  plugins: [icons],
+  entryPoints: ['src/main.tsx'], outfile: `${OUT}/app.js`, bundle: true, minify: !process.env.PLAIN, format: 'esm', target, jsx: 'automatic', legalComments: 'none', banner: { js: NOTICE },
   define: { 'process.env.NODE_ENV': '"production"', __VERSION__: JSON.stringify(version), __CLOUD__: JSON.stringify(cloud) },
 });
 const html = (await readFile('src/index.html', 'utf8')).replace('<!--LAUNCH-->', launchTags).replace("default-src 'self';", `default-src 'self'; connect-src 'self' ${cloud};`);
@@ -55,6 +73,8 @@ await writeFile(`${OUT}/index.html`, html);
 const files = (await walk(OUT)).filter((f) => !f.includes('/launch/') && !f.includes('/shots/')).sort();
 const hash = createHash('sha256');
 for (const f of files) hash.update(f).update(await readFile(f));
-const list = ['./', ...files.map((f) => f.slice(OUT.length + 1)).filter((f) => f !== 'index.html')];
+// Only what the app itself opens. The phone fetches its big icons once, while installing, so they needn't be downloaded and kept here too.
+const UNUSED = ['index.html', 'icon-512.png', 'icon-maskable.png', 'apple-touch-icon.png', 'shortcut-add.png', 'licenses.txt'];
+const list = ['./', ...files.map((f) => f.slice(OUT.length + 1)).filter((f) => !UNUSED.includes(f))];
 await writeFile(`${OUT}/sw.js`, (await readFile('src/sw.js', 'utf8')).replace('__HASH__', hash.digest('hex').slice(0, 12)).replace('__FILES__', JSON.stringify(list)));
 for (const f of ['app.js', 'app.css']) console.log(f, Math.round((await readFile(`${OUT}/${f}`)).length / 1024) + ' KB');

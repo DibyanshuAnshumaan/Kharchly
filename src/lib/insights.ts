@@ -12,9 +12,7 @@ export function daily(entries: Entry[], month: MonthKey): Paise[] {
   return out;
 }
 export function monthly(entries: Entry[], last: MonthKey, count = 6): { month: MonthKey; amount: Paise }[] {
-  const sums = new Map<MonthKey, Paise>();
-  for (const e of entries) sums.set(monthOf(e.date), (sums.get(monthOf(e.date)) ?? 0) + e.amount);
-  return Array.from({ length: count }, (_, i) => { const month = shiftMonth(last, i - count + 1); return { month, amount: sums.get(month) ?? 0 }; });
+  return Array.from({ length: count }, (_, i) => { const month = shiftMonth(last, i - count + 1); return { month, amount: total(inMonth(entries, month)) }; });
 }
 
 export interface Comparison { now: Paise; before: Paise; /** The day last month's count stops at, or null for the whole month. */ until: ISODate | null }

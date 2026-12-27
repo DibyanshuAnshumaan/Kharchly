@@ -20,10 +20,11 @@ A private expense tracker for iPhone and Android that works offline and feels li
 - **Insights:** a chart by category, graphs by day and by month, and a fair comparison with last month, category by category
 - **Friends, both ways:** split what you paid, record what a friend paid for you, and settle one net amount per person
 - **Balances:** what each bank account and your wallet hold, with money received and moves between them
-- **Credit cards:** what you owe, how much of the limit is used, the next statement, and what to pay by when
+- **Credit cards:** what you owe, how much of the limit is used, the next statement, and what to pay by when, on a card with a look you choose
 - **Category limits:** a monthly limit for any category, with a warning at 80% and when it's passed
 - **Monthly summary:** total spent, budget left and spending by category
 - **History:** search every expense, tap to edit, swipe to delete, with undo
+- **Receipts and payment screenshots:** up to ten pictures with any expense, kept only on the phone and never in a backup
 - **Savings goals:** a target, a progress bar, and money added or withdrawn
 - **App lock:** Face ID, Touch ID or a fingerprint, a PIN, or both
 - **Cloud Backup:** an encrypted copy online, made daily, weekly or every 14 days. No account: a recovery code brings everything back on a new phone
@@ -57,6 +58,9 @@ A private expense tracker for iPhone and Android that works offline and feels li
 | Glass effects stuttering on cheaper phones | The app compares how evenly pictures arrive during its first movements with how fast the screen runs at rest. After three stutters it turns the blur off, and says so |
 | Android's Back button leaving the page behind an open sheet | Newer browsers close the sheet themselves. For older ones, each sheet adds one step to the history for Back to use up |
 | Thousands of expenses in one list | Only the first screenful is drawn at once, and more as the end comes near. Search words are prepared once, not on every letter |
+| Reading thousands of records at every start | All expenses are also kept as one packed text, column by column, which is read about five times as fast. Every change deletes that copy in the same database transaction, so it can never be out of date, and it's written again in a quiet moment |
+| The first tap on + being the slowest | The empty form is put together while nothing else happens. The tap only has to show it |
+| Pictures that must never leave the phone | They have a database of their own, which backups and exports don't know about. Each one is drawn anew from its pixels, so a photo's hidden place and time are gone |
 | No internet connection | A service worker keeps a full copy of the app on the phone |
 
 **Built with:** React, TypeScript, Tailwind CSS, IndexedDB, Web Crypto, esbuild, Cloudflare Workers and D1

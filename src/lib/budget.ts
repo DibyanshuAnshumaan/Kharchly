@@ -1,4 +1,5 @@
 import { daysLeftInMonth, endOfMonth, monthOf, type ISODate, type MonthKey } from './dates.ts';
+import { inMonth } from './index.ts';
 import type { Paise } from './money.ts';
 import { upcoming } from './recurring.ts';
 import type { Category, Entry, FromMonth, Recurring } from './types.ts';
@@ -13,7 +14,7 @@ export function budgetFor(budgets: FromMonth[], month: MonthKey): Paise | null {
 export const withBudget = (budgets: FromMonth[], month: MonthKey, amount: Paise): FromMonth[] =>
   [...budgets.filter((b) => b.from < month), { from: month, amount }];
 
-export const inMonth = (entries: Entry[], month: MonthKey): Entry[] => entries.filter((e) => monthOf(e.date) === month);
+export { inMonth };
 export const total = (entries: { amount: Paise }[]): Paise => entries.reduce((sum, e) => sum + e.amount, 0);
 
 export function byCategory(entries: Entry[]): { categoryId: string; amount: Paise }[] {

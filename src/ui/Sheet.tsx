@@ -6,10 +6,10 @@ const CloseContext = createContext<() => void>(() => {});
 export const useCloseSheet = () => useContext(CloseContext);
 
 // While a sheet is open the page behind stays still.
-let open = 0;
+let sheets = 0;
 function setOpen(by: number) {
-  open += by;
-  document.documentElement.classList.toggle('locked', open > 0);
+  sheets += by;
+  document.documentElement.classList.toggle('locked', sheets > 0);
 }
 
 // Android's Back button closes a dialog by itself in newer browsers (Chrome 126, Samsung Internet 28, Firefox 149).
@@ -28,11 +28,12 @@ if (helpBack) addEventListener('popstate', () => {
   top();
 });
 
-function useDialog(onClosed: () => void) {
+function useDialog(onClosed: () => void, open = true) {
   const ref = useRef<HTMLDialogElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const closing = useRef(false);
   useLayoutEffect(() => {
+    if (!open) return;
     const d = ref.current!;
     const before = document.activeElement as HTMLElement | null;
     d.showModal();
@@ -46,7 +47,7 @@ function useDialog(onClosed: () => void) {
     // Draw it below the screen first, then let it slide in.
     let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => d.setAttribute('data-open', '')); });
     return () => { gone = true; stack.splice(stack.indexOf(onBack), 1); cancelAnimationFrame(frame); if (d.open) d.close(); if (!closing.current) setOpen(-1); before?.focus?.({ preventScroll: true }); };
-  }, []);
+  }, [open]);
   const close = useCallback(() => {
     if (closing.current) return;
     closing.current = true;
@@ -63,10 +64,11 @@ function useDialog(onClosed: () => void) {
  * iOS sheet. Short ones float on glass above the bottom edge; tall ones fill the screen.
  * Swipe the top edge down, tap outside, press Escape or use the cross to close.
  */
-export function Sheet({ title, onClose, leading, trailing, children, tall = false }: {
+export function Sheet({ title, onClose, leading, trailing, children, tall = false, open = true }: {
+  /** False only makes it ready, out of sight, so that opening it takes no time. */ open?: boolean;
   title: string; onClose: () => void; leading?: ReactNode; trailing?: ReactNode; children: ReactNode; tall?: boolean;
 }) {
-  const { ref, panel, close } = useDialog(onClose);
+  const { ref, panel, close } = useDialog(onClose, open);
   const titleId = useId();
   const drag = useRef<{ y: number; t: number } | null>(null);
   const move = (dy: number) => { if (panel.current) { panel.current.style.transition = 'none'; panel.current.style.transform = `translateY(${Math.max(0, dy)}px)`; } };

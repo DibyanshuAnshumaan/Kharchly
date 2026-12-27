@@ -1,5 +1,6 @@
 import { words } from './bills.ts';
 import { diffDays, type ISODate } from './dates.ts';
+import { once } from './index.ts';
 import type { Paise } from './money.ts';
 import type { Entry, Mode } from './types.ts';
 
@@ -23,6 +24,28 @@ function usual(newest: Entry[]): Paise {
   return best;
 }
 
+/** Every name with its expenses, the newest first. Recurring expenses add themselves, and a shared one is different every time. */
+const groupsOf = once((entries: Entry[]) => {
+  const groups = new Map<string, Entry[]>();
+  for (const e of entries) {
+    if (!e.note || e.recurringId || e.paidBy || e.shares.length) continue;
+    const key = keyOf(e.note), seen = groups.get(key);
+    if (seen) seen.push(e); else if (key) groups.set(key, [e]);
+  }
+  for (const list of groups.values()) list.sort((a, b) => (a.date !== b.date ? (a.date < b.date ? 1 : -1) : b.createdAt - a.createdAt));
+  return groups;
+});
+/** How much an expense of that day still counts: half as much every 30 days. */
+let weights = { today: '', of: new Map<ISODate, number>() };
+function weight(date: ISODate, today: ISODate): number {
+  if (weights.today !== today) weights = { today, of: new Map() };
+  let w = weights.of.get(date);
+  if (w === undefined) weights.of.set(date, w = 0.5 ** (Math.max(0, diffDays(date, today)) / 30));
+  return w;
+}
+/** Does the sorting above ahead of time, while nobody is waiting for it. */
+export const prepare = (entries: Entry[]): void => { groupsOf(entries); };
+
 /**
  * Past expenses to offer while adding a new one, the likeliest first.
  * With nothing typed: the ones added most, and most of all around this time of day.
@@ -30,21 +53,13 @@ function usual(newest: Entry[]): Paise {
  */
 export function recall(entries: Entry[], typed: string, now: { date: ISODate; time: string }, usable: (e: Entry) => boolean = () => true, most = 6): Memory[] {
   const query = words(typed);
-  const groups = new Map<string, Entry[]>();
-  for (const e of entries) {
-    // Recurring expenses add themselves, and a shared one is different every time.
-    if (!e.note || e.recurringId || e.paidBy || e.shares.length || !usable(e)) continue;
-    const key = keyOf(e.note);
-    if (!key || (query && !` ${key}`.includes(` ${query}`))) continue;
-    const seen = groups.get(key);
-    if (seen) seen.push(e); else groups.set(key, [e]);
-  }
   const found: Memory[] = [];
-  for (const [key, list] of groups) {
-    if (!query && list.length < 2) continue;
-    list.sort((a, b) => (a.date !== b.date ? (a.date < b.date ? 1 : -1) : b.createdAt - a.createdAt));
+  for (const [key, all] of groupsOf(entries)) {
+    if (query ? !` ${key}`.includes(` ${query}`) : all.length < 2) continue;
+    const list = all.every(usable) ? all : all.filter(usable);
+    if (list.length < (query ? 1 : 2)) continue;
     let score = 0;
-    for (const e of list) score += 0.5 ** (Math.max(0, diffDays(e.date, now.date)) / 30) * (!query && e.time && apart(e.time, now.time) <= 90 ? 3 : 1);
+    for (const e of list) score += weight(e.date, now.date) * (!query && e.time && apart(e.time, now.time) <= 90 ? 3 : 1);
     if (query && key.startsWith(query)) score *= key === query ? 100 : 2;
     const { note, categoryId, mode, accountId } = list[0]!;
     found.push({ key, note, amount: usual(list), categoryId, mode, accountId, times: list.length, score });

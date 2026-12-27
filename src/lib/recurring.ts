@@ -1,4 +1,4 @@
-import { addDays, addMonths, type ISODate } from './dates.ts';
+import { addDays, addMonths, diffDays, type ISODate } from './dates.ts';
 import type { Entry, Recurring, Repeat } from './types.ts';
 
 type Schedule = Pick<Recurring, 'start' | 'repeat'>;
@@ -14,10 +14,16 @@ export function dueDate({ start, repeat }: Schedule, n: number): ISODate {
   }
 }
 
+/** Which due date to start counting at: not far before `after`, so a bill that began years ago isn't counted from its first day. */
+function near({ start, repeat }: Schedule, after: ISODate | null): number {
+  if (after === null || after <= start) return 0;
+  const longest = { days: 1, week: 7, month: 31, year: 366 }[repeat.unit] * Math.max(1, Math.floor(repeat.every));
+  return Math.max(0, Math.floor(diffDays(start, after) / longest) - 1);
+}
 /** Due dates later than `after` (null = from the very first) up to and including `through`. */
 export function dueBetween(s: Schedule, after: ISODate | null, through: ISODate): ISODate[] {
   const out: ISODate[] = [];
-  for (let n = 0; ; n++) {
+  for (let n = near(s, after); ; n++) {
     const date = dueDate(s, n);
     if (date > through) return out;
     if (after === null || date > after) out.push(date);
@@ -25,7 +31,7 @@ export function dueBetween(s: Schedule, after: ISODate | null, through: ISODate)
 }
 
 export function nextDue(s: Schedule, after: ISODate | null): ISODate {
-  for (let n = 0; ; n++) {
+  for (let n = near(s, after); ; n++) {
     const date = dueDate(s, n);
     if (after === null || date > after) return date;
   }

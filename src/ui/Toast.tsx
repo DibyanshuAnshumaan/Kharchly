@@ -6,6 +6,8 @@ let timer = 0;
 const subs = new Set<() => void>();
 const emit = () => { for (const s of subs) s(); };
 
+/** What is being said right now, if anything. */
+export const toastNow = (): Note | null => note;
 export function toast(text: string, action?: Note['action']) {
   note = { id: Date.now(), text, ...(action ? { action } : {}) };
   clearTimeout(timer);

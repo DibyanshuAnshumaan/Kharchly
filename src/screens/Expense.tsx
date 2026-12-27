@@ -1,38 +1,53 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { IoTrashOutline } from 'react-icons/io5';
 import { nextOpen, pay as payBill, statusOf, suggest, targetOf, words, type Match } from '../lib/bills.ts';
 import { clockTime, nearDate, todayISO, type ISODate } from '../lib/dates.ts';
 import { useCategories } from '../lib/look.ts';
 import { formatINR, type Paise } from '../lib/money.ts';
 import { sharesFor, splitOf } from '../lib/people.ts';
+import { isFresh, useReceipts, type Change, type Picture } from '../lib/receipts.ts';
 import { repeatLabel } from '../lib/recurring.ts';
 import { recall, type Memory } from '../lib/remember.ts';
-import { deleteEntry, saveExpense, useStore } from '../lib/store.ts';
+import { deleteEntry, getState, saveExpense, usePick, type State } from '../lib/store.ts';
 import { canPay, MODES, type Data, type Entry, type Mode, type Person, type Recurring } from '../lib/types.ts';
 import { AmountDisplay, AmountPad, Fields, Keys, PAD_FORM, useAmount, useTypedKeys } from '../ui/AmountPad.tsx';
 import { BigButton, StateLabel } from '../ui/List.tsx';
 import { CategoryPicker, PaymentPicker, WhenPill } from '../ui/Pickers.tsx';
 import { askChoice, DoneButton, RoundButton, Sheet, SheetBody, useCloseSheet } from '../ui/Sheet.tsx';
 import { LinkSheet, targetText } from './Bills.tsx';
+import { PictureButton, Pictures, PictureSheet } from './Receipts.tsx';
 import { SplitSheet } from './Split.tsx';
 
 /** What a new expense starts with: the bill it pays, the friend who paid, or a friend to split it with. */
 export interface Start { bill?: Recurring; paidBy?: string; withFriend?: string }
-export function ExpenseSheet({ entry, start: { bill, ...friends } = {}, onClose }: { entry?: Entry | undefined; start?: Start | undefined; onClose: () => void }) {
+const NONE: Start = {};
+/** `openedAt` is the clock time it was opened, or empty while it's only made ready. */
+export const ExpenseSheet = memo(({ entry, start = NONE, openedAt, onClose }: { entry?: Entry | undefined; start?: Start | undefined; openedAt: string | null; onClose: () => void }) => {
+  // Its receipts: the ones it has, less what was taken off, and what was just added.
+  const kept = useReceipts().get(entry?.id ?? '');
+  const [change, setChange] = useState<Change>({ add: [], remove: [] });
+  const [busy, setBusy] = useState(false), [looking, setLooking] = useState<string | null>(null);
+  const list: Picture[] = [...(kept ?? []).filter((r) => !change.remove.includes(r.id)), ...change.add];
+  const drop = (p: Picture) => setChange((c) => (isFresh(p) ? { ...c, add: c.add.filter((x) => x.id !== p.id) } : { ...c, remove: [...c.remove, p.id] }));
   return (
-    <Sheet tall title={entry ? 'Edit Expense' : bill ? 'Log Payment' : 'New Expense'} onClose={onClose} trailing={entry ? <DeleteButton entry={entry} /> : undefined}>
-      <ExpenseForm entry={entry} bill={bill} friends={friends} />
+    <Sheet tall open={openedAt !== null} title={entry ? 'Edit Expense' : start.bill ? 'Log Payment' : 'New Expense'} onClose={onClose}
+      trailing={<div className="flex gap-2"><PictureButton count={list.length} busy={busy} onBusy={setBusy} onAdd={(add) => setChange((c) => ({ ...c, add: [...c.add, ...add] }))} />{entry && <DeleteButton entry={entry} />}</div>}>
+      <ExpenseForm entry={entry} start={start} opened={openedAt ?? clockTime()} change={change} busy={busy} pictures={list.length || busy ? <Pictures list={list} busy={busy} onOpen={setLooking} /> : null}
+        pill={list.length ? <span className="hidden tiny:flex"><Tag on onClick={() => setLooking(list[0]!.id)}>{list.length === 1 ? '1 receipt' : `${list.length} receipts`}</Tag></span> : null} />
+      {looking !== null && <PictureSheet list={list} first={looking} onRemove={drop} onClose={() => setLooking(null)} />}
     </Sheet>
   );
-}
+});
 function DeleteButton({ entry }: { entry: Entry }) {
   const close = useCloseSheet();
   return <RoundButton danger label="Delete" onClick={() => { close(); void deleteEntry(entry); }}><IoTrashOutline aria-hidden /></RoundButton>;
 }
 
-function ExpenseForm({ entry, bill, friends }: { entry: Entry | undefined; bill: Recurring | undefined; friends: Omit<Start, 'bill'> }) {
+function ExpenseForm({ entry, start: { bill, ...friends }, opened, change, busy, pictures, pill }: { entry: Entry | undefined; start: Start; opened: string; /** What was done to its receipts, and how they look. */ change: Change; busy: boolean; pictures: ReactNode; pill: ReactNode }) {
   const close = useCloseSheet();
-  const { today, data } = useStore();
+  // Once it's saved the form is on its way out, and doesn't work anything out again.
+  const done = useRef<State | null>(null);
+  const { today, data } = usePick((s) => done.current ?? s);
   const { settings, accounts } = data;
   const from = entry ?? bill;
   const accountFor = (mode: Mode) => {
@@ -42,7 +57,6 @@ function ExpenseForm({ entry, bill, friends }: { entry: Entry | undefined; bill:
   const { raw, untouched, press, clear, amount } = useAmount(from?.amount ?? 0);
   const [categoryId, setCategoryId] = useState(from?.categoryId ?? '');
   const [note, setNote] = useState(entry?.note ?? bill?.name ?? '');
-  const [opened] = useState(() => clockTime());
   // Until the person picks a time, a new expense takes the moment it is saved, not the moment the sheet was opened.
   const [picked, setWhen] = useState<{ date: ISODate; time: string | null } | null>(entry ? { date: entry.date, time: entry.time } : null);
   const when = picked ?? { date: today, time: opened };
@@ -59,14 +73,14 @@ function ExpenseForm({ entry, bill, friends }: { entry: Entry | undefined; bill:
 
   // Past expenses to add again with one tap. A name typed in full also brings its category along.
   const { active } = useCategories();
-  const known = (id: string) => active.some((c) => c.id === id);
+  const known = useMemo(() => { const ids = new Set(active.map((c) => c.id)); return (e: Entry) => ids.has(e.categoryId); }, [active]);
   const remembers = settings.remember && !entry && !bill && !paidBy && !split.people.length;
-  const memories = useMemo(() => (remembers ? recall(data.entries, note, { date: when.date, time: when.time ?? clockTime() }, (e) => known(e.categoryId)) : []), [remembers, note, data.entries, data.categories]);
+  const memories = useMemo(() => (remembers ? recall(data.entries, note, { date: when.date, time: when.time ?? clockTime() }, known) : []), [remembers, note, data.entries, known, when.date, when.time]);
   const any = useMemo(() => remembers && data.entries.some((e) => e.note && !e.recurringId), [remembers, data.entries]);
   const exact = note.trim() ? memories.find((m) => m.key === words(note)) : undefined;
   const category = categoryId || exact?.categoryId || '';
   const priceOf = (m: Memory) => (amount > 0 ? amount : m.amount);
-  const ready = amount > 0 && category !== '' && shares !== null;
+  const ready = amount > 0 && category !== '' && shares !== null && !busy;
 
   // The recurring expense this pays. A new expense that looks like one is asked about when it's saved.
   const [choice, setChoice] = useState<string | null | undefined>(bill ? bill.id : entry ? entry.link?.ruleId ?? null : undefined);
@@ -92,7 +106,8 @@ function ExpenseForm({ entry, bill, friends }: { entry: Entry | undefined; bill:
       if (answer === null) return;
       if (answer === 'yes') ruleId = match.rule.id;
     }
-    void saveExpense(draft, entry ?? null, ruleId, newPeople.filter((p) => p.id === paidBy || shares.some((x) => x.personId === p.id)), !!quick);
+    done.current = getState();
+    void saveExpense(draft, entry ?? null, ruleId, newPeople.filter((p) => p.id === paidBy || shares.some((x) => x.personId === p.id)), !!quick, change);
     close();
   };
   const inside = useTypedKeys(press, () => void save());
@@ -107,12 +122,13 @@ function ExpenseForm({ entry, bill, friends }: { entry: Entry | undefined; bill:
       <input type="text" value={note} onChange={(e: any) => setNote(e.target.value)} placeholder="What was it for?" aria-label="Note" maxLength={80} enterKeyHint="done" autoComplete="off"
         onKeyDown={(e: any) => { if (e.key === 'Enter') e.target.blur(); }}
         className="h-11 w-full shrink-0 rounded-full bg-transparent px-4 text-center text-body outline-none" />
-      {any && <div className={`shrink-0 ${note.trim() ? '' : 'tiny:hidden'}`}><Memories list={note.trim() ? memories : memories.slice(0, 3)} priceOf={priceOf} onPick={(m) => void save(m)} /></div>}
+      {pictures ?? (any && <div className={`shrink-0 ${note.trim() ? '' : 'tiny:hidden'}`}><Memories list={note.trim() ? memories : memories.slice(0, 3)} priceOf={priceOf} onPick={(m) => void save(m)} /></div>)}
       <div className="mt-3 shrink-0 short:mt-1"><CategoryPicker value={category} onChange={setCategoryId} /></div>
       <div className="no-bar -mx-4 mt-2 shrink-0 overflow-x-auto px-4 short:mt-0">
         <div className="mx-auto flex w-max gap-2">
           <WhenPill small date={when.date} time={when.time} onChange={(date, time) => setWhen({ date, time })} />
           {!paidBy && <Tag on label={`Paid with ${payText}. Change`} onClick={() => setPaying(true)}>{payText}</Tag>}
+          {pill}
           <Tag on={split.people.length > 0 || paidBy !== null} onClick={() => setSplitting(true)}>{splitText}</Tag>
           {canLink && <Tag on={!!rule} onClick={() => setChoosing(true)}>{rule ? `${rule.name}, ${target ? targetText(target, today) : 'paid with this'}` : 'Link a bill'}</Tag>}
         </div>
@@ -120,7 +136,7 @@ function ExpenseForm({ entry, bill, friends }: { entry: Entry | undefined; bill:
       </Fields><Keys>
       <AmountPad press={press} clear={clear} className="max-h-[270px] min-h-[188px] flex-[3]" />
       <div className="sticky bottom-0 bg-bg pt-1.5">
-        <BigButton disabled={!ready} onClick={() => void save()}>{amount === 0 ? (paidBy ? 'Enter your share' : 'Enter an amount') : !category ? 'Choose a category' : shares === null ? 'Check the split' : `Save ${formatINR(amount)}`}</BigButton>
+        <BigButton disabled={!ready} onClick={() => void save()}>{busy ? 'Adding the picture…' : amount === 0 ? (paidBy ? 'Enter your share' : 'Enter an amount') : !category ? 'Choose a category' : shares === null ? 'Check the split' : `Save ${formatINR(amount)}`}</BigButton>
       </div>
       </Keys>
       {paying && <PaymentSheet mode={pay.mode} accountId={pay.accountId} onChange={choosePay} onClose={() => setPaying(false)} />}

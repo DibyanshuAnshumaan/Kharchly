@@ -15,6 +15,10 @@ export function Privacy() {
         <p>Everything you enter is kept on this {DEVICE}. Kharchly has no accounts, ads, trackers or analytics.</p>
         <p>Files you export, such as a backup or an Excel sheet, aren't encrypted. Keep them somewhere private.</p>
       </Part>
+      <Part title="Receipts and payment screenshots">
+        <p>Pictures you add stay on this {DEVICE}. They are never sent anywhere, and are left out of Cloud Backup and exported files.</p>
+        <p>Kharchly keeps a smaller copy, without the place and time a photo carries inside. The original in your photos isn't touched. A picture leaves this {DEVICE} only when you share it yourself.</p>
+      </Part>
       {HAS_CLOUD && (
         <>
           <Part title="Cloud Backup, if you turn it on">
@@ -38,7 +42,7 @@ export function Privacy() {
       <Part title="Questions">
         <p>Kharchly is made by Dibyanshu Anshumaan. Ask anything by <a className="font-medium text-tint underline" href="https://github.com/DibyanshuAnshumaan/Kharchly/issues" target="_blank" rel="noreferrer">opening an issue on GitHub</a>. Issues are public, so never post your recovery code or your expenses there.</p>
       </Part>
-      <p className="text-center text-foot text-second">Last changed 25 December 2026</p>
+      <p className="text-center text-foot text-second">Last changed 27 December 2026</p>
     </Page>
   );
 }
