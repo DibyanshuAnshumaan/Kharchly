@@ -15,12 +15,12 @@ import SwiftUI
 }
 
 /// What costs the most while a page scrolls is the blur along its edges, worked out again for every frame. With light effects
-/// the top is a plain colour in its place. The colour sits in the background, so switching never sends a page back to its top.
+/// the page passes behind a plain colour at the top in its place. That lies over the page, so switching never sends it back to its start.
 private struct Edges: ViewModifier {
     func body(content: Content) -> some View {
         let light = Tone.shared.light
         content.scrollEdgeEffectHidden(light, for: .all)
-            .background { if light { Color.clear.toolbarBackground(Look.page, for: .navigationBar).toolbarBackgroundVisibility(.visible, for: .navigationBar) } }
+            .overlay(alignment: .top) { if light { Look.page.ignoresSafeArea(edges: .top).frame(height: 0).allowsHitTesting(false).accessibilityHidden(true) } }
     }
 }
 extension ToolbarContent {

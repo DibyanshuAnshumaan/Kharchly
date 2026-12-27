@@ -221,7 +221,10 @@ final class FlowTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap(); try shown(app.buttons["Settings"], "Home"); app.swipeUp(velocity: .slow); sleep(1)
         // Nothing shows through the top of the page, and the bar stays whole.
         let bar = app.navigationBars.firstMatch.frame, ys = stride(from: CGFloat(58), to: bar.maxY - 3, by: 3).map { $0 }, seen = colours(22, ys) + colours(30, ys)
-        print("SEEN the top: \(bar) \(Set(seen.map(\.description)))"); XCTAssertTrue(seen.count > 10 && seen.allSatisfy { abs($0[0] - 0xF8) < 4 && abs($0[1] - 0xF9) < 4 && abs($0[2] - 0xFA) < 4 }, "something shows through the top"); write("light home")
+        func plain(_ c: [Int]) -> Bool { abs(c[0] - 0xF8) < 4 && abs(c[1] - 0xF9) < 4 && abs(c[2] - 0xFA) < 4 }
+        for (y, c) in zip(ys + ys, seen) where !plain(c) { print("SEEN through the top at \(y): \(c)") }
+        XCTAssertTrue(ys.count > 5 && !seen.isEmpty && seen.allSatisfy(plain), "something shows through the top")
+        XCTAssertFalse(colours(30, stride(from: bar.maxY + 6, to: bar.maxY + 300, by: 6).map { $0 }).allSatisfy(plain), "there is a page below it"); write("light home")
         for name in ["History", "Bills", "Money", "Home"] { try usable(tab(name), "\(name) after scrolling"); tab(name).tap(); XCTAssertTrue(tab(name).isSelected); app.swipeUp() }
         // The plain button and the plain notice do what the glass ones do.
         try tapped(tab("Add expense"), "+"); try shown(app.navigationBars["New Expense"], "Quick Add"); for k in ["4", "2"] { app.buttons[k].tap() }; app.buttons["Food"].firstMatch.tap(); write("light quick add")
