@@ -118,7 +118,7 @@ struct BillsView: View {
 }
 
 /// A plain month. Only days with a bill carry anything: its icon, or a tick once it's paid.
-private struct MonthGrid: View {
+struct MonthGrid: View {
     var month: MonthKey, today: ISODate, items: [BillItem]
     @Binding var day: ISODate?
     var body: some View {
