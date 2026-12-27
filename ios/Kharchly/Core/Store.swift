@@ -54,7 +54,7 @@ final class Store {
     /// After a file that can't be read: puts it aside under another name and begins empty.
     func startAgain() {
         do {
-            try FileManager.default.moveItem(at: file, to: file.deletingLastPathComponent().appending(path: "kharchly-unreadable-\(Int(Date().timeIntervalSince1970)).json"))
+            try FileManager.default.moveItem(at: file, to: file.deletingLastPathComponent().appending(path: "\(Self.aside)\(Int(Date().timeIntervalSince1970)).json"))
             data = AppData(); status = .ready; refresh()
         } catch { failure = "Couldn't start again: \(error.localizedDescription)" }
     }
@@ -294,7 +294,14 @@ final class Store {
     func order(_ categories: [Category]) { commit { d in for (n, c) in categories.enumerated() { if let i = d.categories.firstIndex(where: { $0.id == c.id }) { d.categories[i].order = n } } } }
 
     /// Back to an empty app. For a forgotten PIN.
-    func eraseAll() { commit { $0 = AppData() }; receipts.removeAll(); notice = nil }
+    func eraseAll() {
+        commit { $0 = AppData() }; receipts.removeAll(); notice = nil
+        // And what is easily forgotten: a damaged file that was put aside, spreadsheets made for sharing, and taps still waiting in the widgets.
+        let folder = file.deletingLastPathComponent()
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where name.hasPrefix(Self.aside) { try? FileManager.default.removeItem(at: folder.appending(path: name)) }
+        Picture.tidy(); try? FileManager.default.removeItem(at: Workbook.folder); Shelf.empty()
+    }
+    private static let aside = "kharchly-unreadable-"
 
     func setBudget(_ amount: Paise) { commit { $0.settings.budgets = Budget.setting($0.settings.budgets, from: Dates.month(today), to: amount) } }
     /// Replaces everything with what a backup holds.

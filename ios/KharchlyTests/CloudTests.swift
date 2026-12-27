@@ -15,10 +15,16 @@ final class FakeServer: URLProtocol {
     override func startLoading() {
         if Self.answer == 0 { client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet)); return }
         let parts = request.url!.path.split(separator: "/").map(String.init), vault = parts[1], method = request.httpMethod!
-        Self.asked.append(method)
+        Self.asked.append(request.url!.host() == "elsewhere.example" ? "ELSEWHERE" : method)
         func reply(_ status: Int, _ body: String = "") {
             client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: Data(body.utf8)); client?.urlProtocolDidFinishLoading(self)
+        }
+        // As if somebody in between sent the app to another address.
+        if Self.answer == 307, let away = URL(string: "https://elsewhere.example/v1/x") {
+            var next = request; next.url = away
+            client?.urlProtocol(self, wasRedirectedTo: next, redirectResponse: HTTPURLResponse(url: request.url!, statusCode: 307, httpVersion: nil, headerFields: ["Location": away.absoluteString])!)
+            client?.urlProtocolDidFinishLoading(self); return
         }
         if let status = Self.answer { return reply(status) }
         guard request.value(forHTTPHeaderField: "origin") == CloudServer.origin else { return reply(403) }
@@ -65,6 +71,10 @@ final class CloudTests: XCTestCase {
 
         do { _ = try await other.list(Vault.newCode()); XCTFail("found nothing's backups") } catch { XCTAssertEqual(error as? CloudServer.Trouble, .missing) }
         let gone = await keeper.erase(); XCTAssertNil(gone); XCTAssertNil(a.data.settings.cloud); XCTAssertTrue(FakeServer.backups.isEmpty)
+    }
+    func testItIsNeverSentElsewhere() async throws {
+        let (s, keeper) = make(); spend(s, 1000); FakeServer.answer = 307
+        let went = await keeper.start(Vault.newCode(), every: 7); XCTAssertNotNil(went, "not taken for a backup"); XCTAssertNil(s.data.settings.cloud?.last); XCTAssertEqual(FakeServer.asked, ["PUT"])
     }
     func testItRunsByItselfAndSurvivesTrouble() async throws {
         let (s, keeper) = make(); spend(s, 1000)

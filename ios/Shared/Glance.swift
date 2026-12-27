@@ -90,6 +90,8 @@ enum Shelf {
     }
     /// The app has taken these in.
     static func clear(taps: [Tap], undone: [String]) { for name in taps.map({ "add-\($0.id)" }) + undone.map({ "undo-\($0)" }) { try? FileManager.default.removeItem(at: inbox.appending(path: name)) } }
+    /// Forgets every tap. The app writes its own part anew.
+    static func empty() { for old in [inbox, last] { try? FileManager.default.removeItem(at: old) } }
     /// The newest tap, for as long as Undo is offered.
     static let undoTime = 90.0
     static func justAdded(_ now: Date) -> Tap? { read(Tap.self, last).flatMap { let age = now.timeIntervalSince1970 - Double($0.at) / 1000; return age >= -5 && age < undoTime ? $0 : nil } }

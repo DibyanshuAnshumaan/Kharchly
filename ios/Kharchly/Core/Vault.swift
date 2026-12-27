@@ -87,6 +87,11 @@ enum Gzip {
     }
 }
 
+/// The server never sends anyone elsewhere. So the proof of ownership isn't handed on to another address either.
+private final class StayPut: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? { nil }
+}
+
 /// Talks to the backup server.
 struct CloudServer {
     enum Trouble: Error, Equatable { case offline, missing, big, busy, full, server }
@@ -109,7 +114,7 @@ struct CloudServer {
         r.setValue("Bearer \(keys.token)", forHTTPHeaderField: "authorization"); r.setValue(Self.origin, forHTTPHeaderField: "origin")
         if let body { r.httpBody = Data(body.utf8); r.setValue("text/plain", forHTTPHeaderField: "content-type") }
         let got: (Data, URLResponse)
-        do { got = try await session.data(for: r) } catch { throw Trouble.offline }
+        do { got = try await session.data(for: r, delegate: StayPut()) } catch { throw Trouble.offline }
         switch (got.1 as? HTTPURLResponse)?.statusCode ?? 0 {
         case 200..<300: return got.0
         case 404: throw Trouble.missing

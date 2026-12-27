@@ -192,7 +192,7 @@ final class FlowTests: XCTestCase {
         // The iPhone's own photo picker. It comes from outside the app, and the app needs no permission for it.
         tab("Add expense").tap(); try shown(app.navigationBars["New Expense"], "Quick Add"); top("New Expense", "Add a receipt").tap(); try shown(app.buttons["Choose Photo or Screenshot"], "the menu"); write("picture menu"); app.buttons["Choose Photo or Screenshot"].tap()
         let photo = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'")).firstMatch
-        if photo.waitForExistence(timeout: 15) { sleep(1); photo.tap(); let add = app.buttons["Add"].firstMatch; if add.waitForExistence(timeout: 5) { add.tap() }; try shown(app.buttons["Receipt 1"], "the chosen photo"); write("photo chosen") } else { write("photo picker"); XCTFail("no photos to choose from") }
+        if photo.waitForExistence(timeout: 15) { sleep(2); photo.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).tap(); sleep(1); write("photo picker"); let add = app.buttons["Add"].firstMatch; if add.waitForExistence(timeout: 5) { add.tap() }; try shown(app.buttons["Receipt 1"], "the chosen photo"); write("photo chosen") } else { write("photo picker"); XCTFail("no photos to choose from") }
     }
     func testPersonalise() throws {
         open(["-screen", "personalise"])

@@ -144,6 +144,27 @@ final class HardTests: XCTestCase {
         let up = Store(file: file, day: "2026-12-25"); up.open(); await up.settle(); XCTAssertEqual(up.data.settings.cloud?.code, code); XCTAssertFalse(try String(contentsOf: file, encoding: .utf8).contains(code))
         up.eraseAll(); XCTAssertNil(Safe(account: file.path).read(), "gone with everything else")
     }
+    func testEraseLeavesNothingBehind() async throws {
+        let before = Shelf.folder; Shelf.folder = root.appending(path: "shelf"); defer { Shelf.folder = before }
+        let files = FileManager.default, file = root.appending(path: "home/kharchly.json")
+        try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true); try Data("Secret Chai, and damaged".utf8).write(to: file)
+        let s = Store(file: file, day: "2026-12-25"); s.open(); XCTAssertEqual(s.status, .broken); s.startAgain(); XCTAssertEqual(s.status, .ready)
+        for n in 0..<4 { s.save(Entry(id: "e\(n)", amount: 1500, categoryId: "food", note: "Secret Chai", mode: .upi, date: "2026-12-2\(n)", createdAt: n, time: "08:30"), replacing: nil) }
+        Shelf.save(Glance.make(s.data, today: s.today)); let usual = try XCTUnwrap(Shelf.load()?.usual.first?.first); XCTAssertNotNil(Shelf.add(usual.id)); XCTAssertEqual(Shelf.taps().count, 1)
+        let sheet = try Workbook(data: s.data, span: "2026").write(); await s.settle()
+        func left() -> [String] {
+            var out: [String] = []
+            for place in [root!, Workbook.folder] { for case let url as URL in files.enumerator(at: place, includingPropertiesForKeys: nil) ?? .init() { if let d = try? Data(contentsOf: url), d.range(of: Data("Secret Chai".utf8)) != nil, url.lastPathComponent != "glance.json" { out.append(url.lastPathComponent) } } }
+            return out
+        }
+        XCTAssertGreaterThanOrEqual(left().count, 4, "the data, the damaged file, and two from the widget: \(left())"); XCTAssertTrue(files.fileExists(atPath: sheet.path))
+        s.eraseAll(); await s.settle()
+        XCTAssertEqual(left(), []); XCTAssertFalse(files.fileExists(atPath: sheet.path)); XCTAssertEqual(Shelf.taps(), []); XCTAssertNil(Shelf.justAdded(Date()))
+    }
+    func testApplesPrivacyListIsInTheApp() throws {
+        let list = try XCTUnwrap(Bundle.main.url(forResource: "PrivacyInfo", withExtension: "xcprivacy")), d = try XCTUnwrap(NSDictionary(contentsOf: list))
+        XCTAssertEqual(d["NSPrivacyTracking"] as? Bool, false); XCTAssertEqual((d["NSPrivacyAccessedAPITypes"] as? [Any])?.count, 1)
+    }
     func testRemindersKeepAmountsBehindTheLock() {
         let s = Store(file: root.appending(path: "r.json"), day: "2026-12-25"); s.open()
         s.save(Recurring(id: "w", name: "Wi-Fi", amount: 79900, categoryId: "rent", mode: .upi, start: "2026-12-30", rhythm: Repeat(unit: .month, every: 1), paused: false, createdAt: 1, auto: false)); s.commit { $0.settings.reminders.on = true; $0.settings.lock = LockChoice(face: true) }
