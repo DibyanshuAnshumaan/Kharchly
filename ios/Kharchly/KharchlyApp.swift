@@ -25,6 +25,7 @@ struct KharchlyApp: App {
             _gate = State(initialValue: Gate(demo)); _keeper = State(initialValue: CloudKeeper(demo))
             Notifier.shared.start(demo, r); WidgetKeeper.shared.start(demo)
             Door.open = { r.enter($0) }
+            if let path = args.string(forKey: "meter") { Meter.start(path) }
             return
         }
         #endif
