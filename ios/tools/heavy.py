@@ -5,9 +5,11 @@ def close(to):
     while len(stack) > to:
         depth, n, name, lib, below = stack.pop()
         if n - below > 0: leaf[f"{name[:110]} ({lib})"] += n - below
-for line in open(sys.argv[1], errors="replace"):
+def lines():
+    for path in sys.argv[1:]: yield from open(path, errors="replace")
+for line in lines():
     if re.match(r"\s+\d+ Thread_", line): close(0); on = "main-thread" in line or "com.apple.main-thread" in line; total += int(line.split()[0]) if on else 0; continue
-    if line.startswith("Total number"): break
+    if line.startswith("Total number"): close(0); on = False
     m = re.match(r"^([\s+!:|]*)(\d+) (.+?)  \(in (.+?)\)", line)
     if not on or not m: continue
     depth, n, name, lib = len(m[1]), int(m[2]), m[3], m[4]

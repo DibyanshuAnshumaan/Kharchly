@@ -20,10 +20,10 @@ jobs:
           set -o pipefail
           ls -d /Applications/Xcode* | sed 's/^/SEEN /'; xcrun simctl list runtimes | grep iOS | sed 's/^/SEEN /'
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS-26' in k for x in d[k] if x['name'].startswith('iPhone 17')][0])")
-          (until PID=$(pgrep -f "Kharchly.app/Kharchly.*-meter"); do sleep 1; done; PID=$(echo $PID | cut -d' ' -f1); sample $PID 75 2 -mayDie -file sample.txt > /dev/null 2>&1; true) &
+          (until PID=$(pgrep -x Kharchly); do sleep 1; done; echo "SEEN process $PID"; for n in $(seq 40); do sudo sample $(pgrep -x Kharchly | head -1) 10 5 -mayDie -file "sample-$n.txt" > sampling.txt 2>&1 || break; done; true) &
           (while sleep 1; do echo "$(date +%s) $(ps -Ao time,comm | grep -E 'backboardd|Kharchly.app/Kharchly$' | awk '{print $1, $2}' | sed 's#/.*/##' | tr '\n' ' ')"; done > ps.txt) &
           xcodebuild test -project Kharchly.xcodeproj -scheme Kharchly -configuration Release -destination "id=$ID" -derivedDataPath build -only-testing:KharchlyUITests/SpeedTests ENABLE_TESTABILITY=YES SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO AD_HOC_CODE_SIGNING_ALLOWED=YES 2>&1 | tee build.log | grep -E "error:|Test Case.*(failed|passed)|Executed|TEST|SEEN" || { tail -60 build.log; exit 1; }
-          sleep 5; python3 tools/heavy.py sample.txt; sed 's/^/SEEN ps /' ps.txt | tail -150
+          sleep 12; tail -3 sampling.txt; ls sample-*.txt | wc -l; sudo chmod a+r sample-*.txt; python3 tools/heavy.py sample-*.txt || true; sed 's/^/SEEN ps /' ps.txt | tail -400
       - name: Test
         if: ${{ !contains(github.event.head_commit.message, 'Speed:') }}
         run: |
