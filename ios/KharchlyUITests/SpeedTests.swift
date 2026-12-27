@@ -7,10 +7,17 @@ final class SpeedTests: XCTestCase {
     private var app: XCUIApplication!
     private let path = "/tmp/kharchly-meter.txt"
     private func pause(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
-    private func read() -> String { notify_post("kharchly.meter"); pause(0.4); return (try? String(contentsOfFile: path, encoding: .utf8)) ?? "nothing" }
-    private func phase(_ name: String, _ work: () -> Void) {
+    private func read() -> String {
+        try? FileManager.default.removeItem(atPath: path); notify_post("kharchly.meter")
+        for _ in 0..<100 { pause(0.2); if let text = try? String(contentsOfFile: path, encoding: .utf8), !text.isEmpty { return text } }
+        return "nothing"
+    }
+    private let effects = ProcessInfo.processInfo.environment["EFFECTS"] ?? "full"
+    private func phase(_ what: String, _ work: () -> Void) {
+        let name = "\(effects), \(what)"
         pause(1); _ = read(); print("SEEN at \(Int(Date().timeIntervalSince1970)) \(name)"); work(); pause(0.8)
-        print("SEEN speed \(name): \(read())")
+        let lines = read().split(separator: "\n")
+        print("SEEN speed \(name): \(lines.first ?? "nothing")"); for l in lines.dropFirst() { print("HEAVY \(l)") }
     }
     /// Taps by place, because looking a button up keeps the app busy too.
     private func spot(_ e: XCUIElement) -> XCUICoordinate { let f = e.frame; return app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY)) }
@@ -22,8 +29,7 @@ final class SpeedTests: XCTestCase {
     func testSpeed() throws {
         app = XCUIApplication()
         let demo = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "tools/demo.json").path
-        let effects = ProcessInfo.processInfo.environment["EFFECTS"] ?? ""
-        app.launchArguments = ["-load", demo, "-day", "2026-12-25", "-meter", path] + (effects.isEmpty ? [] : ["-effects", effects])
+        app.launchArguments = ["-load", demo, "-day", "2026-12-25", "-meter", path] + ["-effects", effects]
         app.launch(); pause(3)
         let tabs = ["Home", "History", "Bills", "Money"].map { spot(app.tabBars.buttons[$0].firstMatch) }, plus = spot(app.tabBars.buttons["Add expense"].firstMatch)
         phase("first visit to each tab") { for t in tabs.dropFirst() + tabs.prefix(1) { t.tap(); pause(0.6) } }

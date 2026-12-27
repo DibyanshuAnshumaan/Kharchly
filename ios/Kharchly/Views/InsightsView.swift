@@ -21,7 +21,7 @@ struct InsightsView: View {
             }
             .padding(.horizontal, 16).padding(.bottom, 24)
         }
-        .background(Look.page).navigationTitle("Insights").navigationBarTitleDisplayMode(.inline)
+        .background(Look.page).edges().navigationTitle("Insights").navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("Show \(Dates.monthLabel(Dates.shift(month, -1)))", systemImage: "chevron.left") { picked = Dates.shift(month, -1) }.tint(.primary).disabled(month <= (store.index.first ?? now))

@@ -1,40 +1,11 @@
 import SwiftUI
 
 struct HomeView: View {
-    @Environment(Store.self) private var store
     @Environment(Router.self) private var router
-    @State private var picked: MonthKey?
-    @State private var explaining = false
-    @State private var budgeting = false
-
     var body: some View {
-        let now = Dates.month(store.today), month = min(picked ?? now, now), current = month == now, s = store.data.settings
-        let entries = store.index.costs(month), budget = Budget.amount(s.budgets, in: month), spent = entries.total
-        let safe = current ? budget.map { Budget.safe(budget: $0, entries: entries, rules: store.data.recurring, today: store.today, holdBills: s.holdBills) } : nil
         @Bindable var router = router
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 30) {
-                    top(month, spent: spent, budget: budget, safe: safe, current: current, hero: s.hero)
-                    CloudNotice()
-                    ForEach(s.home.filter(\.on)) { row in part(row.id, entries, month, current) }
-                    if entries.isEmpty { ContentUnavailableView(current ? "No expenses this month" : "Nothing spent", systemImage: "doc.text", description: Text(current ? "Tap + to add your first one." : "There are no expenses in \(Dates.monthLabel(month)).")) }
-                    if current && !entries.isEmpty { Button { router.page = .layout } label: { Text("Edit Home").font(.subheadline).foregroundStyle(Look.second).frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect) }.buttonStyle(.plain).padding(.top, -14) }
-                }
-                .padding(.horizontal, 16).padding(.bottom, 24)
-                .background(alignment: .top) { Glow(mood: budget.flatMap { mood($0, spent, safe) }) }
-            }
-            .background(Look.page)
-            .navigationTitle(month.prefix(4) == store.today.prefix(4) ? Dates.monthName(month) : Dates.monthLabel(month))
-            .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button("Show \(Dates.monthLabel(Dates.shift(month, -1)))", systemImage: "chevron.left") { picked = Dates.shift(month, -1) }.tint(.primary).disabled(month <= store.index.first ?? now)
-                    Button("Show \(Dates.monthLabel(Dates.shift(month, 1)))", systemImage: "chevron.right") { picked = Dates.shift(month, 1) }.tint(.primary).disabled(current)
-                }
-                ToolbarSpacer(.fixed, placement: .topBarTrailing)
-                ToolbarItem(placement: .topBarTrailing) { Button("Settings", systemImage: "gearshape") { router.page = .settings }.tint(.primary) }
-            }
-            .navigationDestination(item: $router.page) { page in
+            HomePage().navigationDestination(item: $router.page) { page in
                 switch page {
                 case .settings: SettingsView()
                 case .insights: InsightsView()
@@ -48,6 +19,42 @@ struct HomeView: View {
                 }
             }
         }
+    }
+}
+
+/// On its own, so that opening Settings or Insights doesn't draw Home again under it.
+private struct HomePage: View {
+    @Environment(Store.self) private var store
+    @Environment(Router.self) private var router
+    @State private var picked: MonthKey?
+    @State private var explaining = false
+    @State private var budgeting = false
+
+    var body: some View {
+        let now = Dates.month(store.today), month = min(picked ?? now, now), current = month == now, s = store.data.settings
+        let entries = store.index.costs(month), budget = Budget.amount(s.budgets, in: month), spent = entries.total
+        let safe = current ? budget.map { Budget.safe(budget: $0, entries: entries, rules: store.data.recurring, today: store.today, holdBills: s.holdBills) } : nil
+        ScrollView {
+            VStack(alignment: .leading, spacing: 30) {
+                top(month, spent: spent, budget: budget, safe: safe, current: current, hero: s.hero)
+                CloudNotice()
+                ForEach(s.home.filter(\.on)) { row in part(row.id, entries, month, current) }
+                if entries.isEmpty { ContentUnavailableView(current ? "No expenses this month" : "Nothing spent", systemImage: "doc.text", description: Text(current ? "Tap + to add your first one." : "There are no expenses in \(Dates.monthLabel(month)).")) }
+                if current && !entries.isEmpty { Button { router.page = .layout } label: { Text("Edit Home").font(.subheadline).foregroundStyle(Look.second).frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect) }.buttonStyle(.plain).padding(.top, -14) }
+            }
+            .padding(.horizontal, 16).padding(.bottom, 24)
+            .background(alignment: .top) { if !Tone.shared.light { Glow(mood: budget.flatMap { mood($0, spent, safe) }) } }
+        }
+        .background(Look.page).edges()
+        .navigationTitle(month.prefix(4) == store.today.prefix(4) ? Dates.monthName(month) : Dates.monthLabel(month))
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button("Show \(Dates.monthLabel(Dates.shift(month, -1)))", systemImage: "chevron.left") { picked = Dates.shift(month, -1) }.tint(.primary).disabled(month <= store.index.first ?? now)
+                Button("Show \(Dates.monthLabel(Dates.shift(month, 1)))", systemImage: "chevron.right") { picked = Dates.shift(month, 1) }.tint(.primary).disabled(current)
+            }
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            ToolbarItem(placement: .topBarTrailing) { Button("Settings", systemImage: "gearshape") { router.page = .settings }.tint(.primary) }
+        }
         .sheet(isPresented: $explaining) { if let safe { MathSheet(safe: safe) } }
         .sheet(isPresented: $budgeting) { BudgetSheet() }
     }
@@ -58,7 +65,7 @@ struct HomeView: View {
     }
     @ViewBuilder private func part(_ id: HomePart, _ entries: [Entry], _ month: MonthKey, _ current: Bool) -> some View {
         switch id {
-        case .graph: if !entries.isEmpty { SpendChart(entries: store.index.pair(month), month: month, today: store.today) { router.page = .insights }.id(month) }
+        case .graph: if !entries.isEmpty { SpendChart(entries: store.index.pair(month), month: month, today: store.today) { router.page = .insights }.equatable().id(month) }
         case .due: if current { due }
         case .limits: limits(entries: entries, month: month, current: current)
         case .recent: if current { recent(month) }

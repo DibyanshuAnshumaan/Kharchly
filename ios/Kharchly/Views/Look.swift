@@ -221,13 +221,14 @@ struct MainButton: View {
     var title: String
     var action: () -> Void
     var body: some View {
-        Button(action: action) { Text(title).fontWeight(.semibold).foregroundStyle(enabled ? AnyShapeStyle(Look.onAccent) : AnyShapeStyle(Look.second)).frame(maxWidth: .infinity, minHeight: 38) }.buttonStyle(.glassProminent)
+        let label = Text(title).fontWeight(.semibold).foregroundStyle(enabled ? AnyShapeStyle(Look.onAccent) : AnyShapeStyle(Look.second)).frame(maxWidth: .infinity, minHeight: 38)
+        if Tone.shared.light { Button(action: action) { label }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule) } else { Button(action: action) { label }.buttonStyle(.glassProminent) }
     }
 }
 
 /// The app's own colours behind a list or form.
 extension View {
-    func kharchlyPage() -> some View { scrollContentBackground(.hidden).background(Look.page) }
+    func kharchlyPage() -> some View { scrollContentBackground(.hidden).background(Look.page).edges() }
 }
 
 /// How much of something is used: what's spent, and what's held back behind it.
@@ -246,14 +247,28 @@ struct Tube: View {
     }
 }
 
+/// A part of a page that keeps itself up to date. What only this part reads can then change without going through the whole page.
+struct Apart<Content: View>: View {
+    @ViewBuilder var content: () -> Content
+    var body: some View { content() }
+}
+/// The amount being typed. Kept out of the page's own state, so that a digit draws the number and the button again, and nothing else.
+@Observable final class Typed {
+    var raw = ""
+    /// An amount that was there before is replaced by the first digit.
+    var fresh = false
+    var amount: Paise { Money.paise(raw) }
+    func start(_ paise: Paise) { raw = Money.raw(paise); fresh = paise > 0 }
+}
+/// Counts the taps on number keys, for the vibration.
+@Observable private final class Taps { var count = 0 }
+
 /// The app's number pad. Reacts as the finger lands, so fast typing never drops a digit.
 struct Keypad: View {
     @Environment(Store.self) private var store
-    @Binding var raw: String
-    /// An amount that was there before is replaced by the first digit.
-    @Binding var fresh: Bool
+    var typed: Typed
     var height: CGFloat = 54
-    @State private var taps = 0
+    @State private var taps = Taps()
     var body: some View {
         Grid(horizontalSpacing: 6, verticalSpacing: 4) {
             GridRow { key(.digit(1)); key(.digit(2)); key(.digit(3)) }
@@ -261,10 +276,10 @@ struct Keypad: View {
             GridRow { key(.digit(7)); key(.digit(8)); key(.digit(9)) }
             GridRow { key(.dot); key(.digit(0)); key(.back) }
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: taps) { _, _ in store.data.settings.buzz }
+        .background { Apart { Color.clear.sensoryFeedback(.impact(weight: .light), trigger: taps.count) { _, _ in store.data.settings.buzz } } }
     }
     private func key(_ k: PadKey) -> some View {
-        Button { raw = Money.press(fresh && k != .back ? "" : raw, k); fresh = false; taps += 1 } label: {
+        Button { typed.raw = Money.press(typed.fresh && k != .back ? "" : typed.raw, k); if typed.fresh { typed.fresh = false }; taps.count += 1 } label: {
             Group {
                 switch k {
                 case .digit(let n): Text(String(n))
@@ -305,22 +320,23 @@ struct AmountSheet: View {
     var most = Paise.max, tooMuch = ""
     var action: (Paise) -> String
     var save: (Paise) -> Void
-    @State private var raw = ""
-    @State private var fresh = false
+    @State private var typed = Typed()
     var body: some View {
-        let amount = Money.paise(raw)
         NavigationStack {
             VStack(spacing: 14) {
-                AmountText(raw: raw, fresh: fresh).padding(.top, 8)
+                Apart { AmountText(raw: typed.raw, fresh: typed.fresh) }.padding(.top, 8)
                 Text(hint).font(.footnote).foregroundStyle(Look.second).multilineTextAlignment(.center)
-                Keypad(raw: $raw, fresh: $fresh)
-                MainButton(title: amount > most ? tooMuch : action(amount)) { save(amount); dismiss() }.disabled((amount == 0 && !allowZero) || amount > most)
+                Keypad(typed: typed)
+                Apart {
+                    let amount = typed.amount
+                    MainButton(title: amount > most ? tooMuch : action(amount)) { save(typed.amount); dismiss() }.disabled((amount == 0 && !allowZero) || amount > most)
+                }
             }
             .padding(.horizontal, 20).padding(.bottom, 12)
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() }.tint(.primary) } }
         }
         .presentationDetents([.height(520)])
-        .onAppear { raw = Money.raw(start); fresh = start > 0 }
+        .onAppear { typed.start(start) }
     }
 }

@@ -12,8 +12,7 @@ struct ExpenseView: View {
     /// Opens on choosing a picture.
     var scanning = false
 
-    @State private var raw = ""
-    @State private var fresh = false
+    @State private var typed = Typed()
     @State private var note = ""
     @State private var category = ""
     @State private var mode = Mode.upi
@@ -42,7 +41,8 @@ struct ExpenseView: View {
     @State private var remembered: [Memory] = []
     @FocusState private var typing: Bool
 
-    private var amount: Paise { Money.paise(raw) }
+    /// Only for what happens at a tap, and inside Apart. Read by the page itself, it would draw the whole page again for every digit.
+    private var amount: Paise { typed.amount }
     private var when: Date { picked ?? entry.map { Dates.moment($0.date, $0.time) } ?? opened }
     /// What each friend owes. Nothing when the split doesn't fit the amount.
     private var shares: [Share]? { paidBy != nil || split.people.isEmpty ? [] : Friends.shares(amount, split) }
@@ -54,16 +54,16 @@ struct ExpenseView: View {
         NavigationStack {
             VStack(spacing: 10) {
                 Spacer(minLength: 0)
-                AmountText(raw: raw, fresh: fresh)
+                Apart { AmountText(raw: typed.raw, fresh: typed.fresh) }
                 Spacer(minLength: 0)
                 TextField("Note", text: $note, prompt: Text("What was it for?").foregroundStyle(Look.second)).accessibilityLabel("Note").multilineTextAlignment(.center).focused($typing).submitLabel(.done).frame(minHeight: 44).contentShape(.rect).onTapGesture { typing = true }
                     .onChange(of: note) { if note.count > 80 { note = String(note.prefix(80)) }; remember() }
                 linked
-                if !pictures.isEmpty || reading || remark != nil { receipts } else if !memories.isEmpty { suggestions(note.isEmpty ? Array(memories.prefix(3)) : memories) }
+                if !pictures.isEmpty || reading || remark != nil { receipts } else if !memories.isEmpty { Apart { suggestions(note.isEmpty ? Array(memories.prefix(3)) : memories) } }
                 CategoryPicker(chosen: chosen, keep: entry?.categoryId) { category = $0 }.equatable()
-                pills
-                if !typing { Keypad(raw: $raw, fresh: $fresh, height: 60) }
-                MainButton(title: reading ? "Reading the picture…" : label(chosen)) { save(chosen) }.disabled(reading || amount == 0 || chosen.isEmpty || shares == nil)
+                Apart { pills }
+                if !typing { Keypad(typed: typed, height: 60) }
+                Apart { MainButton(title: reading ? "Reading the picture…" : label(chosen)) { save(chosen) }.disabled(reading || amount == 0 || chosen.isEmpty || shares == nil) }
             }
             .padding(.horizontal, 20).padding(.bottom, 10)
             .background(Look.page)
@@ -129,7 +129,7 @@ struct ExpenseView: View {
         case nil: break
         }
         var filled = false
-        if amount == 0, let sum = found.amount { raw = Money.raw(sum); fresh = true; filled = true }
+        if amount == 0, let sum = found.amount { typed.start(sum); filled = true }
         if note.isEmpty, !found.name.isEmpty { note = found.name; filled = true }
         if picked == nil, let day = found.date, day != store.today || found.time != nil {
             // With no time on it, the middle of that day.
@@ -151,9 +151,9 @@ struct ExpenseView: View {
         ruleId = bill?.id ?? entry?.link?.ruleId
         if let entry { pictures = store.receipts.of(entry.id) }
         if let entry {
-            raw = Money.raw(entry.amount); fresh = true; note = entry.note; category = entry.categoryId; mode = entry.mode; account = entry.accountId; split = Friends.split(entry.amount, entry.shares); paidBy = entry.paidBy
+            typed.start(entry.amount); note = entry.note; category = entry.categoryId; mode = entry.mode; account = entry.accountId; split = Friends.split(entry.amount, entry.shares); paidBy = entry.paidBy
         } else if let bill {
-            raw = Money.raw(bill.amount); fresh = true; note = bill.name; category = bill.categoryId; mode = bill.mode; account = bill.accountId
+            typed.start(bill.amount); note = bill.name; category = bill.categoryId; mode = bill.mode; account = bill.accountId
         } else {
             mode = store.data.settings.lastMode; account = store.data.usualAccount(mode)
             if let friend { if theyPaid { paidBy = friend } else { split.people = [.init(id: friend, fixed: nil)] } }
@@ -209,7 +209,7 @@ struct ExpenseView: View {
             .scrollIndicators(.hidden).scrollClipDisabled().defaultScrollAnchor(.center, for: .alignment).fixedSize(horizontal: false, vertical: true)
             // Three long ones don't fit side by side. Who shares it matters most then.
             .onAppear { if shared { bar.scrollTo("split", anchor: .trailing) } }
-            .onChange(of: splitText) { if shared { withAnimation { bar.scrollTo("split", anchor: .trailing) } } }
+            .onChange(of: splitText) { if shared { withAnimation(Tone.shared.light ? nil : .default) { bar.scrollTo("split", anchor: .trailing) } } }
         }
     }
     private var shared: Bool { paidBy != nil || !split.people.isEmpty }

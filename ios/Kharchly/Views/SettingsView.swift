@@ -79,6 +79,7 @@ struct PersonaliseView: View {
                         }
                     }
                 }
+                Section { Picker("Effects", selection: store.setting(\.effects)) { ForEach(Effects.allCases) { Text($0.label).tag($0) } }.pickerStyle(.segmented).labelsHidden() } header: { Text("Effects") } footer: { Text(about(s.effects)) }
                 Section { Picker("Text size", selection: store.setting(\.text)) { ForEach(TextSize.allCases) { Text($0.label).tag($0) } } } footer: { Text("Automatic follows your iPhone.") }
                 Section("Home") {
                     NavigationLink { HomeLayoutView() } label: { LabeledContent("Home Screen", value: "\(shown) \(shown == 1 ? "section" : "sections")") }
@@ -93,6 +94,13 @@ struct PersonaliseView: View {
             .listRowBackground(Look.card)
         }
         .kharchlyPage().navigationTitle("Personalise").navigationBarTitleDisplayMode(.inline)
+    }
+    private func about(_ e: Effects) -> String {
+        switch e {
+        case .auto: "Glass, soft light and movement. Automatic is using \(Tone.shared.light ? "Light" : "Full") now, and switches to Light in Low Power Mode or when your iPhone is hot."
+        case .full: "Glass, soft light and movement, even in Low Power Mode. Choose Light if Kharchly feels slow."
+        case .light: "Plain surfaces and little movement. Quickest, and easy on the battery."
+        }
     }
 }
 /// What Home shows, in which order, and the number at its top.

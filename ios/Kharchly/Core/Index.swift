@@ -20,7 +20,8 @@ import Foundation
     /// The same at what they cost the person, in the order they were added.
     func costs(_ month: MonthKey) -> [Entry] { costsByMonth[month] ?? [] }
     /// A month together with the one before it, which is all that a comparison needs.
-    func pair(_ month: MonthKey) -> [Entry] { costs(Dates.shift(month, -1)) + costs(month) }
+    func pair(_ month: MonthKey) -> [Entry] { if let p = pairs[month] { return p }; let p = costs(Dates.shift(month, -1)) + costs(month); pairs[month] = p; return p }
+    private var pairs: [MonthKey: [Entry]] = [:]
     /// The month of the first expense.
     private(set) lazy var first: MonthKey? = entriesByMonth.keys.min()
 

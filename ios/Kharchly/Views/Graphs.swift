@@ -28,7 +28,9 @@ private extension View {
 }
 
 /// This month's spending as it adds up, beside the month before. Drag along it to read a day.
-struct SpendChart: View {
+struct SpendChart: View, Equatable {
+    /// The same expenses draw the same graph.
+    nonisolated static func == (a: SpendChart, b: SpendChart) -> Bool { a.month == b.month && a.today == b.today && a.entries == b.entries }
     var entries: [Entry], month: MonthKey, today: ISODate
     /// Opens Insights.
     var more: () -> Void

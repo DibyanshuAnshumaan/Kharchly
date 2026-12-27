@@ -11,12 +11,23 @@ enum Accent: String, CaseIterable, Identifiable {
     /// Made once, so a list can see that a colour hasn't changed.
     private static let made: [Accent: Color] = [.indigo: Color(light: 0x5D60EF, dark: 0x818CF8), .blue: Color(light: 0x2563EB, dark: 0x60A5FA), .teal: Color(light: 0x0F7D74, dark: 0x2DD4BF), .rose: Color(light: 0xCF2168, dark: 0xF472B6), .graphite: Color(light: 0x2B333F, dark: 0xDCE1E8)]
 }
+/// How much glass, light and movement the app draws. The same three as in the web app.
+enum Effects: String, CaseIterable, Identifiable {
+    case auto, full, light
+    var id: String { rawValue }
+    var label: String { switch self { case .auto: "Automatic"; case .full: "Full"; case .light: "Light" } }
+}
 /// What the person picked that every screen draws with. Reading it in a view is enough for that view to follow a change.
 @Observable final class Tone {
     enum Hours: String { case auto, h24 = "24", h12 = "12" }
     static let shared = Tone()
     var accent = Accent.indigo
     var hours = Hours.auto
+    var effects = Effects.auto
+    /// True in Low Power Mode and while the iPhone is hot. Its processor and graphics are held back then.
+    var strained = false
+    /// Draw only what's needed.
+    var light: Bool { effects == .light || (effects == .auto && strained) }
 }
 
 /// The web app's colours, and Apple's own symbols in place of its icons.

@@ -8,23 +8,29 @@ import WidgetKit
     private var store: Store?
     private var waiting: Task<Void, Never>?
     private var last: Glance?
+    /// Something has changed since the widgets were last worked out.
+    private var stale = false
 
     func start(_ store: Store) { self.store = store; last = nil; store.changed.append { [weak self] in self?.soon() } }
-    /// A little later, so a run of quick changes is worked out once.
+    /// Nobody sees a widget while the app is open, so that waits until it is left. A reminder can mark a bill paid without opening it, and
+    /// then it happens a little later, so a run of quick changes is worked out once.
     private func soon() {
+        stale = true
+        if UIApplication.shared.applicationState == .active { return }
         waiting?.cancel()
         waiting = Task { try? await Task.sleep(for: .milliseconds(700)); if !Task.isCancelled { await update() } }
     }
     /// The app is being left, so not later but now.
     func hurry() {
-        guard waiting != nil else { return }
-        waiting?.cancel()
+        guard stale else { return }
+        stale = false; waiting?.cancel()
         let more = UIApplication.shared.beginBackgroundTask()
         Task { await update(); UIApplication.shared.endBackgroundTask(more) }
     }
     func update() async {
         waiting = nil
         guard let store, store.status == .ready else { return }
+        stale = false
         let data = store.data, today = store.today, before = last
         let next = await Task.detached(priority: .utility) { () -> Glance? in
             let g = Glance.make(data, today: today)

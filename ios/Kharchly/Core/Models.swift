@@ -202,6 +202,7 @@ struct Settings: Codable, Equatable {
     private mutating func setPhone(_ key: String, _ value: JSONValue) { var o = raw["phone"]?.object ?? [:]; o[key] = value; raw["phone"] = .object(o) }
     var text: TextSize { get { phone("text")?.string.flatMap(TextSize.init) ?? .auto } set { setPhone("text", .string(newValue.rawValue)) } }
     var hours: Tone.Hours { get { phone("hours")?.string.flatMap(Tone.Hours.init) ?? .auto } set { setPhone("hours", .string(newValue.rawValue)) } }
+    var effects: Effects { get { phone("effects")?.string.flatMap(Effects.init) ?? .auto } set { setPhone("effects", .string(newValue.rawValue)) } }
     /// A light tap on number keys.
     var buzz: Bool { get { phone("buzz")?.bool ?? true } set { setPhone("buzz", .bool(newValue)) } }
     /// Whether widgets and reminders may show amounts while App Lock is on.

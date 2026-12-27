@@ -10,6 +10,7 @@ struct KharchlyApp: App {
     @Environment(\.scenePhase) private var phase
 
     init() {
+        Power.watch()
         #if DEBUG
         // For the automatic pictures: open a made-up backup on a fixed day, in a throwaway place.
         let args = UserDefaults.standard
@@ -26,6 +27,7 @@ struct KharchlyApp: App {
             Notifier.shared.start(demo, r); WidgetKeeper.shared.start(demo)
             Door.open = { r.enter($0) }
             if let path = args.string(forKey: "meter") { Meter.start(path) }
+            if let choice = args.string(forKey: "effects").flatMap(Effects.init) { demo.commit { $0.settings.effects = choice } }
             return
         }
         #endif
@@ -46,7 +48,8 @@ struct KharchlyApp: App {
                     if phase == .active { Clock.forget(); store.refresh(); WidgetKeeper.shared.collect() }
                     if phase != .inactive { Task { await keeper.auto() } }
                     // What was deleted goes for good, unless Undo is still on the screen.
-                    if phase == .background { if store.notice?.undo == nil { store.receipts.sweep() }; WidgetKeeper.shared.hurry() }
+                    if phase == .background, store.notice?.undo == nil { store.receipts.sweep() }
+                    if phase != .active { WidgetKeeper.shared.hurry() }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in store.refresh() }
         }

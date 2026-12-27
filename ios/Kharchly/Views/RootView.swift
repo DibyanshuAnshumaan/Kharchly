@@ -3,33 +3,16 @@ import SwiftUI
 struct RootView: View {
     @Environment(Store.self) private var store
     @Environment(Router.self) private var router
-    @Environment(\.accessibilityVoiceOverEnabled) private var spoken
-    @Environment(\.accessibilitySwitchControlEnabled) private var switched
     var body: some View {
-        @Bindable var store = store
         @Bindable var router = router
         Group {
             switch store.status {
             case .loading: Look.page.ignoresSafeArea()
             case .broken: BrokenView()
-            case .ready:
-                if store.data.settings.onboarded {
-                    TabView(selection: $router.tab) {
-                        Tab("Home", systemImage: "house", value: Router.Page.home) { HomeView() }
-                        Tab("History", systemImage: "clock", value: Router.Page.history) { HistoryView() }
-                        Tab("Bills", systemImage: "calendar", value: Router.Page.bills) { BillsView() }
-                        Tab("Money", systemImage: "wallet.bifold", value: Router.Page.money) { MoneyView() }
-                        // Apart from the others, as its own round button.
-                        Tab("Add expense", systemImage: "plus", value: Router.Page.add, role: .apart) { Look.page.ignoresSafeArea() }.accessibilityLabel("Add expense")
-                    }
-                    // On iOS 27 a shrunken bar hides the + from VoiceOver and Switch Control, so with those it stays whole.
-                    .tabBarMinimizeBehavior(spoken || switched ? .never : .onScrollDown)
-                    .onChange(of: router.tab) { old, new in if new == .add { router.tab = old == .add ? .home : old; router.show(.expense(nil)) } }
-                    .overlay(alignment: .bottom) { Toast().padding(.horizontal, 18).padding(.bottom, 74) }
-                } else { WelcomeView() }
+            case .ready: if store.frame.onboarded { Tabs().overlay(alignment: .bottom) { Toast().padding(.horizontal, 18).padding(.bottom, 74) } } else { WelcomeView() }
             }
         }
-        .preferredColorScheme(store.data.settings.theme == "dark" ? .dark : store.data.settings.theme == "light" ? .light : nil)
+        .preferredColorScheme(store.frame.theme == "dark" ? .dark : store.frame.theme == "light" ? .light : nil)
         .sheet(item: $router.panel, onDismiss: Picture.tidy) { panel in
             switch panel.what {
             case .expense(let entry): ExpenseView(entry: entry)
@@ -47,7 +30,28 @@ struct RootView: View {
             }
         }
         .alert("Not saved", isPresented: .init(get: { store.failure != nil }, set: { if !$0 { store.failure = nil } })) { Button("OK") {} } message: { Text(store.failure ?? "") }
-        .modifier(Dressed(text: store.data.settings.text))
+        .modifier(Dressed(text: store.frame.text))
+    }
+}
+
+/// The four pages and the +. On its own, so that opening a sheet or saving something doesn't go through all of them.
+private struct Tabs: View {
+    @Environment(Router.self) private var router
+    @Environment(\.accessibilityVoiceOverEnabled) private var spoken
+    @Environment(\.accessibilitySwitchControlEnabled) private var switched
+    var body: some View {
+        @Bindable var router = router
+        TabView(selection: $router.tab) {
+            Tab("Home", systemImage: "house", value: Router.Page.home) { HomeView() }
+            Tab("History", systemImage: "clock", value: Router.Page.history) { HistoryView() }
+            Tab("Bills", systemImage: "calendar", value: Router.Page.bills) { BillsView() }
+            Tab("Money", systemImage: "wallet.bifold", value: Router.Page.money) { MoneyView() }
+            // Apart from the others, as its own round button.
+            Tab("Add expense", systemImage: "plus", value: Router.Page.add, role: .apart) { Look.page.ignoresSafeArea() }.accessibilityLabel("Add expense")
+        }
+        // On iOS 27 a shrunken bar hides the + from VoiceOver and Switch Control, so with those it stays whole. Changing its shape during a scroll also takes the most work.
+        .tabBarMinimizeBehavior(spoken || switched || Tone.shared.light ? .never : .onScrollDown)
+        .onChange(of: router.tab) { old, new in if new == .add { router.tab = old == .add ? .home : old; router.show(.expense(nil)) } }
     }
 }
 
@@ -55,19 +59,22 @@ struct RootView: View {
 struct Toast: View {
     @Environment(Store.self) private var store
     var body: some View {
+        let light = Tone.shared.light
         ZStack {
             if let notice = store.notice {
                 HStack(spacing: 14) {
                     Text(notice.text).font(.subheadline)
                     if let undo = notice.undo { TextButton(title: notice.button) { store.notice = nil; undo() }.font(.subheadline.weight(.semibold)) }
                 }
-                .padding(.horizontal, 20).frame(minHeight: 48).glassEffect(.regular, in: .rect(cornerRadius: 24))
+                .padding(.horizontal, 20).frame(minHeight: 48)
+                .background { if light { RoundedRectangle(cornerRadius: 24).fill(Look.card).strokeBorder(Look.second.opacity(0.35), lineWidth: 1) } }
+                .glassEffect(light ? .identity : .regular, in: .rect(cornerRadius: 24))
                 .transition(.opacity)
                 .task(id: notice.id) { try? await Task.sleep(for: .seconds(notice.undo == nil ? 4 : 6)); if !Task.isCancelled, store.notice?.id == notice.id { store.notice = nil } }
                 .onAppear { AccessibilityNotification.Announcement(notice.text).post() }
             }
         }
-        .animation(.snappy(duration: 0.2), value: store.notice?.id)
+        .animation(light ? nil : .snappy(duration: 0.2), value: store.notice?.id)
     }
 }
 

@@ -1,58 +1,64 @@
 import SwiftUI
 
 struct MoneyView: View {
-    @Environment(Store.self) private var store
     @Environment(Router.self) private var router
     var body: some View {
         @Bindable var router = router
+        NavigationStack(path: $router.places) {
+            MoneyPage().navigationDestination(for: String.self) { if $0.hasPrefix("friend:") { FriendView(id: String($0.dropFirst(7))) } else { PlaceView(place: $0) } }
+        }
+    }
+}
+/// On its own, so that opening an account doesn't go through this page again.
+private struct MoneyPage: View {
+    @Environment(Store.self) private var store
+    @Environment(Router.self) private var router
+    var body: some View {
         let d = store.data, banks = d.activeAccounts.filter { !$0.isCard }, cards = d.activeAccounts.filter(\.isCard)
         let held = (banks.map(\.id) + [Balance.cash]).compactMap { store.index.balance($0) }, owed = cards.reduce(0) { $0 - (store.index.balance($1.id) ?? 0) }
-        NavigationStack(path: $router.places) {
-            List {
-                PlainSection {
-                    VStack(alignment: .leading, spacing: 6) {
-                        if held.isEmpty {
-                            Text("See what's in each account").font(.title3.bold())
-                            Text("Open an account or Cash and enter what it holds today. Expenses lower it, and money you receive raises it.").font(.subheadline).foregroundStyle(Look.second)
-                        } else {
-                            Text("You have").font(.subheadline.weight(.medium)).foregroundStyle(Look.second)
-                            BigAmount(amount: held.reduce(0, +), danger: held.reduce(0, +) < 0)
-                            if owed > 0 { Text("\(Money.inr(owed)) owed on \(cards.count == 1 ? cards[0].name : "credit cards")").font(.subheadline).foregroundStyle(Look.second) }
-                        }
-                        HStack(spacing: 10) {
-                            WideButton(title: "Money In", symbol: "arrow.down") { router.show(.flow(nil, from: nil, to: banks.first?.id ?? Balance.cash)) }
-                            WideButton(title: "Move", symbol: "arrow.left.arrow.right") { router.show(.flow(nil, from: banks.first?.id ?? Balance.cash, to: banks.isEmpty ? cards.first?.id : Balance.cash)) }.disabled(d.activeAccounts.isEmpty)
-                        }
-                        .padding(.top, 10)
+        List {
+            PlainSection {
+                VStack(alignment: .leading, spacing: 6) {
+                    if held.isEmpty {
+                        Text("See what's in each account").font(.title3.bold())
+                        Text("Open an account or Cash and enter what it holds today. Expenses lower it, and money you receive raises it.").font(.subheadline).foregroundStyle(Look.second)
+                    } else {
+                        Text("You have").font(.subheadline.weight(.medium)).foregroundStyle(Look.second)
+                        BigAmount(amount: held.reduce(0, +), danger: held.reduce(0, +) < 0)
+                        if owed > 0 { Text("\(Money.inr(owed)) owed on \(cards.count == 1 ? cards[0].name : "credit cards")").font(.subheadline).foregroundStyle(Look.second) }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 10) {
+                        WideButton(title: "Money In", symbol: "arrow.down") { router.show(.flow(nil, from: nil, to: banks.first?.id ?? Balance.cash)) }
+                        WideButton(title: "Move", symbol: "arrow.left.arrow.right") { router.show(.flow(nil, from: banks.first?.id ?? Balance.cash, to: banks.isEmpty ? cards.first?.id : Balance.cash)) }.disabled(d.activeAccounts.isEmpty)
+                    }
+                    .padding(.top, 10)
                 }
-                Section {
-                    ForEach(banks) { a in place(a.id, a.name, a.kind?.label ?? "Account", "building.columns") }
-                    place(Balance.cash, "Cash", "In your wallet", "banknote")
-                    Button("Add Account", systemImage: "plus") { router.show(.account(nil, .savings)) }
-                } header: { Text("Accounts").foregroundStyle(Look.second) } footer: { if banks.isEmpty { Text("Use any name you like, such as the bank's. Never enter an account number.") } }
-                .listRowBackground(Look.card)
-                Section {
-                    ForEach(cards) { a in NavigationLink(value: a.id) { CardRow(account: a) } }
-                    Button("Add Credit Card", systemImage: "plus") { router.show(.account(nil, .credit)) }
-                } header: { Text("Credit cards").foregroundStyle(Look.second) } footer: { if cards.isEmpty { Text("Add a card with its limit and due dates to see how much is used, and what to pay by when.") } }
-                .listRowBackground(Look.card)
-                Section {
-                    ForEach(FriendRow.all(store), id: \.person.id) { f in NavigationLink(value: "friend:\(f.person.id)") { FriendRow(person: f.person, net: f.net) } }
-                    Button("Add a Friend", systemImage: "plus") { router.show(.person(nil)) }
-                } header: { Text("Friends").foregroundStyle(Look.second) } footer: { if !d.people.contains(where: { !$0.archived }) { Text("When you pay for friends, or one pays for you, tap Split while adding the expense. Kharchly keeps one amount per person.") } }
-                .listRowBackground(Look.card)
-                Section {
-                    ForEach(d.goals.stableSorted { $0.createdAt < $1.createdAt }) { g in Button { router.show(.goal(g.id)) } label: { GoalRow(goal: g) }.buttonStyle(.plain) }
-                    Button("New Goal", systemImage: "plus") { router.show(.goalForm(nil)) }
-                } header: { Text("Goals").foregroundStyle(Look.second) } footer: { if d.goals.isEmpty { Text("Save up for something, and see how far you've come.") } }
-                .listRowBackground(Look.card)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .listSectionSpacing(.compact).kharchlyPage()
-            .navigationTitle("Money")
-            .navigationDestination(for: String.self) { if $0.hasPrefix("friend:") { FriendView(id: String($0.dropFirst(7))) } else { PlaceView(place: $0) } }
+            Section {
+                ForEach(banks) { a in place(a.id, a.name, a.kind?.label ?? "Account", "building.columns") }
+                place(Balance.cash, "Cash", "In your wallet", "banknote")
+                Button("Add Account", systemImage: "plus") { router.show(.account(nil, .savings)) }
+            } header: { Text("Accounts").foregroundStyle(Look.second) } footer: { if banks.isEmpty { Text("Use any name you like, such as the bank's. Never enter an account number.") } }
+            .listRowBackground(Look.card)
+            Section {
+                ForEach(cards) { a in NavigationLink(value: a.id) { CardRow(account: a) } }
+                Button("Add Credit Card", systemImage: "plus") { router.show(.account(nil, .credit)) }
+            } header: { Text("Credit cards").foregroundStyle(Look.second) } footer: { if cards.isEmpty { Text("Add a card with its limit and due dates to see how much is used, and what to pay by when.") } }
+            .listRowBackground(Look.card)
+            Section {
+                ForEach(FriendRow.all(store), id: \.person.id) { f in NavigationLink(value: "friend:\(f.person.id)") { FriendRow(person: f.person, net: f.net) } }
+                Button("Add a Friend", systemImage: "plus") { router.show(.person(nil)) }
+            } header: { Text("Friends").foregroundStyle(Look.second) } footer: { if !d.people.contains(where: { !$0.archived }) { Text("When you pay for friends, or one pays for you, tap Split while adding the expense. Kharchly keeps one amount per person.") } }
+            .listRowBackground(Look.card)
+            Section {
+                ForEach(d.goals.stableSorted { $0.createdAt < $1.createdAt }) { g in Button { router.show(.goal(g.id)) } label: { GoalRow(goal: g) }.buttonStyle(.plain) }
+                Button("New Goal", systemImage: "plus") { router.show(.goalForm(nil)) }
+            } header: { Text("Goals").foregroundStyle(Look.second) } footer: { if d.goals.isEmpty { Text("Save up for something, and see how far you've come.") } }
+            .listRowBackground(Look.card)
         }
+        .listSectionSpacing(.compact).kharchlyPage()
+        .navigationTitle("Money")
     }
     private func place(_ id: String, _ name: String, _ detail: String, _ symbol: String) -> some View {
         let balance = store.index.balance(id)
@@ -340,8 +346,7 @@ struct FlowView: View {
     /// Set when a friend pays back, or is paid back. Then `to` is empty.
     var friend: String?
     @State private var ready = false
-    @State private var raw = ""
-    @State private var fresh = false
+    @State private var typed = Typed()
     @State private var note = ""
     @State private var source = Balance.cash
     @State private var target = Balance.cash
@@ -354,11 +359,11 @@ struct FlowView: View {
     private func isCard(_ id: String?) -> Bool { store.data.accounts.first { $0.id == id }?.isCard == true }
 
     var body: some View {
-        let amount = Money.paise(raw), toCard = isCard(to), who = store.data.people.first { $0.id == friend }?.name ?? "Your friend", most = limit, when = picked ?? flow.map { Dates.moment($0.date, $0.time) } ?? opened
+        let toCard = isCard(to), who = store.data.people.first { $0.id == friend }?.name ?? "Your friend", most = limit, when = picked ?? flow.map { Dates.moment($0.date, $0.time) } ?? opened
         NavigationStack {
             VStack(spacing: 10) {
                 Spacer(minLength: 0)
-                AmountText(raw: raw, fresh: fresh)
+                Apart { AmountText(raw: typed.raw, fresh: typed.fresh) }
                 Spacer(minLength: 0)
                 TextField("Note", text: $note, prompt: Text(moving || toCard || friend != nil ? "Add a note" : "Salary, pocket money…").foregroundStyle(Look.second)).accessibilityLabel("Note").multilineTextAlignment(.center).focused($typing).submitLabel(.done).frame(minHeight: 44).contentShape(.rect).onTapGesture { typing = true }
                     .onChange(of: note) { if note.count > 80 { note = String(note.prefix(80)) } }
@@ -370,8 +375,8 @@ struct FlowView: View {
                 }
                 .background(Look.card, in: .rect(cornerRadius: 22))
                 WhenPill(when: when, hasTime: flow == nil || flow?.time != nil || picked != nil, picked: $picked)
-                if !typing { Keypad(raw: $raw, fresh: $fresh, height: 60) }
-                MainButton(title: amount == 0 ? "Enter an amount" : amount > most ? (repaying ? "You owe \(Money.inr(most))" : "\(who) owes \(Money.inr(most))") : "\(flow != nil || friend != nil ? "Save" : moving ? (toCard ? "Pay" : "Move") : "Add") \(Money.inr(amount))") { save(amount) }.disabled(amount == 0 || amount > most || (moving && source == target))
+                if !typing { Keypad(typed: typed, height: 60) }
+                Apart { let amount = typed.amount; MainButton(title: amount == 0 ? "Enter an amount" : amount > most ? (repaying ? "You owe \(Money.inr(most))" : "\(who) owes \(Money.inr(most))") : "\(flow != nil || friend != nil ? "Save" : moving ? (toCard ? "Pay" : "Move") : "Add") \(Money.inr(amount))") { save(amount) }.disabled(amount == 0 || amount > most || (moving && source == target)) }
             }
             .padding(.horizontal, 20).padding(.bottom, 10).background(Look.page)
             .navigationTitle(friend != nil ? (repaying ? "Pay Back" : "Got Money Back") : moving ? (toCard ? "Pay Card Bill" : "Move Money") : (toCard ? "Refund" : "Money In")).navigationBarTitleDisplayMode(.inline)
@@ -402,12 +407,12 @@ struct FlowView: View {
         guard !ready else { return }
         ready = true
         source = from ?? Balance.cash; target = to ?? Balance.cash
-        if let flow { raw = Money.raw(flow.amount); fresh = true; note = flow.note; return }
-        if friend != nil { raw = Money.raw(max(0, limit)); fresh = true; return }
+        if let flow { typed.start(flow.amount); note = flow.note; return }
+        if friend != nil { typed.start(max(0, limit)); return }
         // Paying a card starts with what is due, or with everything owed.
         if moving, let card = store.data.accounts.first(where: { $0.id == to && $0.isCard }) {
             let s = Cards.status(card, store.data, today: store.today), due = s.bill?.left ?? 0
-            raw = Money.raw(due > 0 ? due : max(0, s.owed)); fresh = !raw.isEmpty
+            typed.start(due > 0 ? due : max(0, s.owed))
         }
     }
     private func save(_ amount: Paise) {

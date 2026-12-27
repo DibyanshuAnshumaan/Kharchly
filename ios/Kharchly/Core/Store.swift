@@ -14,6 +14,9 @@ final class Store {
     private(set) var costs: [Entry] = []
     private(set) var paidBack: [String: Paise] = [:]
     private(set) var index = Index()
+    /// The few settings the outermost view needs, so that it stays out of every other change.
+    struct Frame: Equatable { var onboarded = false, theme = "system", text = TextSize.auto }
+    private(set) var frame = Frame()
     var notice: Notice?
     var failure: String?
 
@@ -94,6 +97,9 @@ final class Store {
         let tone = Tone.shared, s = data.settings
         if tone.accent != s.accent { tone.accent = s.accent }
         if tone.hours != s.hours { tone.hours = s.hours; Clock.forget() }
+        if tone.effects != s.effects { tone.effects = s.effects }
+        let now = Frame(onboarded: s.onboarded, theme: s.theme, text: s.text)
+        if frame != now { frame = now }
     }
     private func tell() { for c in changed { c() } }
 
