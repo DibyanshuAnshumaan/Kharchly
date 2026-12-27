@@ -88,7 +88,7 @@ enum Gzip {
 }
 
 /// The server never sends anyone elsewhere. So the proof of ownership isn't handed on to another address either.
-private final class StayPut: NSObject, URLSessionTaskDelegate {
+final class StayPut: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? { nil }
 }
 

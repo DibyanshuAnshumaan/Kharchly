@@ -24,7 +24,7 @@ final class FakeServer: URLProtocol {
         if Self.answer == 307, let away = URL(string: "https://elsewhere.example/v1/x") {
             var next = request; next.url = away
             client?.urlProtocol(self, wasRedirectedTo: next, redirectResponse: HTTPURLResponse(url: request.url!, statusCode: 307, httpVersion: nil, headerFields: ["Location": away.absoluteString])!)
-            client?.urlProtocolDidFinishLoading(self); return
+            client?.urlProtocol(self, didFailWithError: CocoaError(.userCancelled)); return // how Apple's own example hands over a redirect
         }
         if let status = Self.answer { return reply(status) }
         guard request.value(forHTTPHeaderField: "origin") == CloudServer.origin else { return reply(403) }
@@ -73,6 +73,11 @@ final class CloudTests: XCTestCase {
         let gone = await keeper.erase(); XCTAssertNil(gone); XCTAssertNil(a.data.settings.cloud); XCTAssertTrue(FakeServer.backups.isEmpty)
     }
     func testItIsNeverSentElsewhere() async throws {
+        let from = URL(string: CloudServer.address)!, away = URLRequest(url: URL(string: "https://elsewhere.example")!), session = URLSession(configuration: .ephemeral)
+        let next = await StayPut().urlSession(session, task: session.dataTask(with: from), willPerformHTTPRedirection: HTTPURLResponse(url: from, statusCode: 307, httpVersion: nil, headerFields: nil)!, newRequest: away)
+        XCTAssertNil(next)
+    }
+    func testARedirectIsNoBackup() async throws {
         let (s, keeper) = make(); spend(s, 1000); FakeServer.answer = 307
         let went = await keeper.start(Vault.newCode(), every: 7); XCTAssertNotNil(went, "not taken for a backup"); XCTAssertNil(s.data.settings.cloud?.last); XCTAssertEqual(FakeServer.asked, ["PUT"])
     }
